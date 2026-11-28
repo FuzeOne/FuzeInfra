@@ -194,7 +194,7 @@ env:
   # per step, because it uses `runner.temp` and the `runner` context does NOT exist at
   # workflow or job level - actionlint rejects it there, and at run time it would silently
   # expand to the empty string, i.e. write the fleet list to "/ruleset-fleet.json".
-  FLEET_SOURCE_REPO: izzywdev/FuzeSDLC
+  FLEET_SOURCE_REPO: FuzeOne/FuzeSDLC
   FLEET_SOURCE_PATH: governance/ruleset-fleet.json
 
 jobs:
