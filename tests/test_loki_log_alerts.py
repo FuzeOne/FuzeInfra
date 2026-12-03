@@ -71,7 +71,44 @@ def prod():
 def test_rules_exist():
     names = {r["alert"] for r in _rules()}
     assert {"VolumeFilesystemCorrupt", "VolumeMountFailing", "ArgoSyncWaitingOnHealth",
-            "ArgoControllerSilent", "PrometheusSilent"} <= names
+            "ArgoControllerSilent", "PrometheusSilent", "PostgresVolumeCorrupted",
+            "ApplicationFilesystemIOError"} <= names
+
+
+def test_application_io_alerts_distinguish_postgres_from_other_workloads():
+    rules = {rule["alert"]: rule for rule in _rules()}
+    postgres = rules["PostgresVolumeCorrupted"]
+    other = rules["ApplicationFilesystemIOError"]
+    selectors = {
+        name: [dict((key, (op, value)) for key, op, value in _MATCHER.findall(body))
+               for body in _SELECTOR.findall(rule["expr"])]
+        for name, rule in (("postgres", postgres), ("other", other))
+    }
+
+    def matches(selector, labels):
+        return all((labels.get(key, "") == value) == (op == "=")
+                   for key, (op, value) in selector.items())
+
+    examples = [
+        ({"namespace": "fuzeinfra", "app": "postgres", "container": "postgres"}, "postgres"),
+        ({"namespace": "fuzeinfra", "app": "postgres", "container": "sidecar"}, "other"),
+        ({"namespace": "fuzeinfra", "app": "loki", "container": "loki"}, "other"),
+        ({"namespace": "fuzeinfra", "container": "unknown"}, "other"),
+        ({"namespace": "fuzeagent", "app": "postgres", "container": "postgres"}, "other"),
+        ({"namespace": "fuzeagent", "app": "agent", "container": "agent"}, "other"),
+        ({"namespace": "elsewhere", "app": "postgres", "container": "postgres"}, None),
+    ]
+    for labels, expected in examples:
+        found = [name for name, group in selectors.items()
+                 if any(matches(selector, labels) for selector in group)]
+        assert found == ([expected] if expected else []), labels
+    for rule in (postgres, other):
+        assert "`Input/output error|Bad message`" in rule["expr"]
+        assert "sum by (namespace, pod)" in rule["expr"]
+    assert postgres["labels"]["action"] == "auto-remediate"
+    assert "action" not in other["labels"]
+    assert "component" not in other["labels"]
+    assert "Automated remediation triggered" not in postgres["annotations"]["description"]
 
 
 def test_ruler_loads_rules_from_the_tenant_directory(prod):
