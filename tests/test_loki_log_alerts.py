@@ -105,6 +105,9 @@ def test_application_io_alerts_distinguish_postgres_from_other_workloads():
     for rule in (postgres, other):
         assert "`Input/output error|Bad message`" in rule["expr"]
         assert "sum by (namespace, pod)" in rule["expr"]
+        assert rule["labels"]["severity"] == "critical"
+    assert other["expr"].count("count_over_time(") == 3
+    assert len(re.findall(r"^\s*or\s*$", other["expr"], re.MULTILINE)) == 2
     assert postgres["labels"]["action"] == "auto-remediate"
     assert "action" not in other["labels"]
     assert "component" not in other["labels"]
