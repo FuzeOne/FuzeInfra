@@ -1,0 +1,7 @@
+# Runner-pod placement override for the organization-scoped low-priority scale set.
+# Exact node label verified on the cluster: fuzeinfra-ci-runner-1
+# (the node referred to as ci-1).
+template:
+  spec:
+    nodeSelector:
+      kubernetes.io/hostname: fuzeinfra-ci-runner-1
