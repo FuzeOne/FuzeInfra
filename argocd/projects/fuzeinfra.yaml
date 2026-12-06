@@ -8,6 +8,11 @@ spec:
   description: FuzeInfra shared infrastructure platform
   sourceRepos:
     - https://github.com/izzywdev/FuzeInfra.git
+    # FuzeOne org remote — required by arc-runners-low-priority-runner Application
+    # (argocd/applications/arc-runners.yaml) which sources its values from the
+    # FuzeOne/FuzeInfra remote. Without this entry Argo rejects it with
+    #   InvalidSpecError: repo ... is not permitted in project 'fuzeinfra'
+    - https://github.com/FuzeOne/FuzeInfra.git
     # OCI Helm registry for the ARC runner scale-set chart. Required by the
     # arc-runner-scale-sets ApplicationSet (multi-source: OCI chart + git values).
     # Without this entry Argo rejects those Applications with
