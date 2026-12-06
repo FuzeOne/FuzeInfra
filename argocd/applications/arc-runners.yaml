@@ -1572,3 +1572,73 @@ spec:
         duration: 10s
         factor: 2
         maxDuration: 3m
+
+---
+# -----------------------------------------------------------------------------
+# low-priority-runner -> org-scoped and intentionally not targeted by workflows
+#
+# The dedicated GitHub runner group must be created first with access limited
+# to selected repositories and no repositories selected. This prevents this
+# org-level pool from becoming available to every repository by default.
+# The GitHub App used by arc-runner-github-app must also be installed for the
+# FuzeOne organization with Actions runner registration permissions.
+#
+# Runner pods are pinned to the node referred to as ci-1. In this cluster the
+# node name and kubernetes.io/hostname label are fuzeinfra-ci-runner-1.
+# -----------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners-low-priority-runner
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: arc-runners
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: fuzeinfra
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: "0.14.2"
+      helm:
+        releaseName: low-priority-runner
+        valueFiles:
+          - $values/runners/arc/runner-scale-set-values.yaml
+          - $values/runners/arc/low-priority-runner-values.yaml
+        parameters:
+          - name: githubConfigUrl
+            value: "https://github.com/FuzeOne"
+          - name: runnerScaleSetName
+            value: "low-priority-runner"
+          - name: runnerGroup
+            value: "low-priority-runner"
+          - name: maxRunners
+            value: "1"
+          - name: minRunners
+            value: "0"
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  ignoreDifferences:
+    - group: actions.github.com
+      kind: EphemeralRunnerSet
+      jsonPointers:
+        - /spec/replicas
+        - /spec/patchID
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
