@@ -474,8 +474,8 @@
       "capability": "workflows",
       "mode": "stamped",
       "sourcePath": "workflow-templates/fuze-auto-pr.yml",
-      "sourceSha256": "48d8bf4fac1a437eecb15790e93d297b281a793ec0a327ae7d47a3065dd04413",
-      "renderedSha256": "48d8bf4fac1a437eecb15790e93d297b281a793ec0a327ae7d47a3065dd04413",
+      "sourceSha256": "a066aa0c1fb0843482ad74445ba2783b90aa41bfdb6cc908c11cc2d2d81c4889",
+      "renderedSha256": "a066aa0c1fb0843482ad74445ba2783b90aa41bfdb6cc908c11cc2d2d81c4889",
       "renderVars": {
         "defaultBranch": "main",
         "baselineRef": "v1",
@@ -523,8 +523,8 @@
       "capability": "workflows",
       "mode": "stamped",
       "sourcePath": "workflow-templates/fuze.yml",
-      "sourceSha256": "c0cfa6bc86200b87386ee8e17198c3225056284f548ad9b77a9a4bb4a3100e86",
-      "renderedSha256": "c0cfa6bc86200b87386ee8e17198c3225056284f548ad9b77a9a4bb4a3100e86",
+      "sourceSha256": "065a77cf5f8fe1838ea09a0c7529d3fc2e5e68b1e026dc5ed8acd93e56597638",
+      "renderedSha256": "065a77cf5f8fe1838ea09a0c7529d3fc2e5e68b1e026dc5ed8acd93e56597638",
       "renderVars": {
         "defaultBranch": "main",
         "baselineRef": "v1",

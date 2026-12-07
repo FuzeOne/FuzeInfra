@@ -5,9 +5,9 @@ name: Governance Sync
 # SELF-CONTAINED BY DESIGN — this deliberately does NOT `uses:` a reusable workflow from
 # FuzeSDLC. A cross-repo `uses:` against a PRIVATE FuzeSDLC fails to RESOLVE unless the hub's
 # Actions "access" setting allows it, and an unresolvable `uses:` fails the whole RUN before
-# any job (no `continue-on-error` can save it) => a red X on every PR in every repo. This repo
-# temporarily fetches the canonical with its FuzeSDLC-scoped service token while deploy-key
-# creation is disabled. The RECONCILIATION LOGIC still lives in the hub (scripts/governance_sync.py,
+# any job (no `continue-on-error` can save it) => a red X on every PR in every repo. Fetching
+# the canonical with the read-only deploy key instead keeps the fleet independent of that org
+# setting. The RECONCILIATION LOGIC still lives in the hub (scripts/governance_sync.py,
 # fetched below) — only this thin shim is per-repo.
 #
 # Behaviour: fetch the FuzeSDLC canonical at this repo's baselineRef, reconcile the managed
@@ -22,8 +22,8 @@ name: Governance Sync
 # Until then, and for any unmarked workflow (a repo's own, or a marker deliberately removed to
 # fork one), this stays exactly the old detect-only, report-for-a-human behaviour.
 #
-# No FUZESDLC_READONLY_TOKEN_1D secret -> SKIPS with a notice (never red). Safe to land before
-# the token is available.
+# No FUZESDLC_DEPLOY_KEY secret -> SKIPS with a notice (never red). Safe to land before the
+# key is distributed.
 
 on:
   pull_request:
@@ -33,7 +33,6 @@ permissions:
 
 jobs:
   governance-sync:
-    environment: fuzesdlc-readonly
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (PR head)
@@ -43,16 +42,16 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           fetch-depth: 0
 
-      - name: Skip if not onboarded or FuzeSDLC token absent
+      - name: Skip if not onboarded or key absent
         id: guard
         env:
-          TOKEN: ${{ secrets.FUZESDLC_READONLY_TOKEN_1D }}
+          KEY: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
         run: |
           if [ ! -f .fuze/manifest.json ]; then
             echo "::notice::no .fuze/manifest.json — repo not onboarded; skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$TOKEN" ]; then
-            echo "::notice::FUZESDLC_READONLY_TOKEN_1D not set — cannot fetch the canonical; skipping."
+          elif [ -z "$KEY" ]; then
+            echo "::notice::FUZESDLC_DEPLOY_KEY not set — cannot fetch the canonical; skipping (set the read-only key to enable)."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
@@ -65,14 +64,13 @@ jobs:
           BR=$(python3 -c "import json;print(json.load(open('.fuze/manifest.json')).get('baselineRef','main'))")
           echo "ref=${BR:-main}" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch FuzeSDLC canonical (scoped service token)
+      - name: Fetch FuzeSDLC canonical (read-only key)
         if: steps.guard.outputs.ok == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          repository: FuzeOne/FuzeSDLC
+          repository: izzywdev/FuzeSDLC
           ref: ${{ steps.ref.outputs.ref }}
-          token: ${{ secrets.FUZESDLC_READONLY_TOKEN_1D }}
-          persist-credentials: false
+          ssh-key: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
           path: .fuzesdlc-canonical
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
