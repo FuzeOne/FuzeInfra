@@ -159,6 +159,7 @@ spec:
         duration: 10s
         factor: 2
         maxDuration: 3m
+
 ---
 # -----------------------------------------------------------------------------
 # mendysrobotics  ->  workflows target it with `runs-on: mendysrobotics`
@@ -1613,6 +1614,74 @@ spec:
             value: "low-priority-runner"
           - name: runnerGroup
             value: "low-priority-runner"
+          - name: maxRunners
+            value: "1"
+          - name: minRunners
+            value: "1"
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  ignoreDifferences:
+    - group: actions.github.com
+      kind: EphemeralRunnerSet
+      jsonPointers:
+        - /spec/replicas
+        - /spec/patchID
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+---
+# -----------------------------------------------------------------------------
+# high-priority-runner -> org-scoped and not targeted by workflows in this PR
+#
+# Create the dedicated GitHub runner group with selected-repository access to
+# FuzeInfra only. The group must not be available to every organization repo.
+# The GitHub App referenced by arc-runner-github-app must already have the
+# organization runner-registration permissions required by ARC.
+#
+# Runner pods are pinned to ci-2 by the per-set values file below. The exact
+# Kubernetes hostname label was verified as fuzeinfra-ci-runner-2.
+# -----------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners-high-priority-runner
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: arc-runners
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: fuzeinfra
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: "0.14.2"
+      helm:
+        releaseName: high-priority-runner
+        valueFiles:
+          - $values/runners/arc/runner-scale-set-values.yaml
+          - $values/runners/arc/high-priority-runner-values.yaml
+        parameters:
+          - name: githubConfigUrl
+            value: "https://github.com/FuzeOne"
+          - name: runnerScaleSetName
+            value: "high-priority-runner"
+          - name: runnerGroup
+            value: "high-priority-runner"
           - name: maxRunners
             value: "1"
           - name: minRunners
