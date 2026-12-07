@@ -22,7 +22,7 @@ name: Governance Sync
 # Until then, and for any unmarked workflow (a repo's own, or a marker deliberately removed to
 # fork one), this stays exactly the old detect-only, report-for-a-human behaviour.
 #
-# No FUZESDLC_AGENT_PUSH_TOKEN secret -> SKIPS with a notice (never red). Safe to land before
+# No FUZESDLC_READONLY_TOKEN_1D secret -> SKIPS with a notice (never red). Safe to land before
 # the token is available.
 
 on:
@@ -33,6 +33,7 @@ permissions:
 
 jobs:
   governance-sync:
+    environment: fuzesdlc-readonly
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (PR head)
@@ -45,13 +46,13 @@ jobs:
       - name: Skip if not onboarded or FuzeSDLC token absent
         id: guard
         env:
-          TOKEN: ${{ secrets.FUZESDLC_AGENT_PUSH_TOKEN }}
+          TOKEN: ${{ secrets.FUZESDLC_READONLY_TOKEN_1D }}
         run: |
           if [ ! -f .fuze/manifest.json ]; then
             echo "::notice::no .fuze/manifest.json — repo not onboarded; skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           elif [ -z "$TOKEN" ]; then
-            echo "::notice::FUZESDLC_AGENT_PUSH_TOKEN not set — cannot fetch the canonical; skipping."
+            echo "::notice::FUZESDLC_READONLY_TOKEN_1D not set — cannot fetch the canonical; skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
@@ -70,7 +71,7 @@ jobs:
         with:
           repository: FuzeOne/FuzeSDLC
           ref: ${{ steps.ref.outputs.ref }}
-          token: ${{ secrets.FUZESDLC_AGENT_PUSH_TOKEN }}
+          token: ${{ secrets.FUZESDLC_READONLY_TOKEN_1D }}
           persist-credentials: false
           path: .fuzesdlc-canonical
 

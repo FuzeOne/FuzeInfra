@@ -87,6 +87,7 @@ jobs:
 
   gate-workflow-drift:
     needs: [pick-runner]
+    environment: fuzesdlc-readonly
     runs-on: ${{ needs.pick-runner.outputs.runner }}
     steps:
       - name: Checkout
@@ -123,7 +124,7 @@ jobs:
         with:
           repository: FuzeOne/FuzeSDLC
           ref: ${{ steps.ref.outputs.ref }}
-          token: ${{ secrets.FUZESDLC_AGENT_PUSH_TOKEN }}
+          token: ${{ secrets.FUZESDLC_READONLY_TOKEN_1D }}
           persist-credentials: false
           fetch-depth: 0
           path: .fuzesdlc-canonical
@@ -132,10 +133,10 @@ jobs:
         if: steps.guard.outputs.ok == 'true'
         id: keyguard
         env:
-          TOKEN: ${{ secrets.FUZESDLC_AGENT_PUSH_TOKEN }}
+          TOKEN: ${{ secrets.FUZESDLC_READONLY_TOKEN_1D }}
         run: |
           if [ -z "$TOKEN" ]; then
-            echo "::notice title=gate-workflow-drift::FUZESDLC_AGENT_PUSH_TOKEN not set — cannot fetch the canonical; skipping."
+            echo "::notice title=gate-workflow-drift::FUZESDLC_READONLY_TOKEN_1D not set — cannot fetch the canonical; skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
