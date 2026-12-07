@@ -16,3 +16,10 @@ services:
   # aborting the entire docker-compose up.  Skip it in CI.
   minio:
     profiles: ["object-storage"]
+
+  # dnsmasq tries to bind host port 53/udp, which systemd-resolved already
+  # holds on GitHub-hosted Ubuntu runners — causing docker-compose up to fail
+  # with "address already in use".  No CI test exercises dnsmasq (*.dev.local
+  # DNS resolution is a developer-local feature only), so skip it in CI.
+  dnsmasq:
+    profiles: ["local-dns"]
