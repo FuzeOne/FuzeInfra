@@ -117,24 +117,25 @@ jobs:
       # releases a drifted file is behind. A shallow clone here would make every drift look
       # like "unknown provenance" (advisory-only, by design — see the script's docstring),
       # silently disabling the ratchet rather than failing loudly.
-      - name: Fetch FuzeSDLC canonical (read-only key, full history)
+      - name: Fetch FuzeSDLC canonical (scoped service token, full history)
         if: steps.guard.outputs.ok == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: FuzeOne/FuzeSDLC
           ref: ${{ steps.ref.outputs.ref }}
-          ssh-key: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
+          token: ${{ secrets.FUZESDLC_AGENT_PUSH_TOKEN }}
+          persist-credentials: false
           fetch-depth: 0
           path: .fuzesdlc-canonical
 
-      - name: No deploy key — cannot check, skip rather than fail
+      - name: No FuzeSDLC token — cannot check, skip rather than fail
         if: steps.guard.outputs.ok == 'true'
         id: keyguard
         env:
-          KEY: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
+          TOKEN: ${{ secrets.FUZESDLC_AGENT_PUSH_TOKEN }}
         run: |
-          if [ -z "$KEY" ]; then
-            echo "::notice title=gate-workflow-drift::FUZESDLC_DEPLOY_KEY not set — cannot fetch the canonical; skipping (set the read-only key to enable)."
+          if [ -z "$TOKEN" ]; then
+            echo "::notice title=gate-workflow-drift::FUZESDLC_AGENT_PUSH_TOKEN not set — cannot fetch the canonical; skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
