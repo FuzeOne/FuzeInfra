@@ -5,7 +5,7 @@
 # repo OWNS the chart the rest of the family deploys onto, so its copy (194 lines) also
 # asserts contracts the canonical has no notion of. FuzeInfra-only steps:
 #
-#   * `runs-on: staging` — the in-cluster ARC runner.
+#   * Standard fleet runner selection for portable chart validation.
 #   * "Validate + unit-test Prometheus alert rules" — promtool check + rule unit tests.
 #   * "Cache Kubernetes JSON schemas (v1.29.0)" — kubeconform schema cache.
 #   * "Render & validate LiteLLM (gate forced on)" — renders the service whose `enabled`
@@ -14,8 +14,8 @@
 #     contract" — chart-level invariants that consuming repos depend on and that a plain
 #     `helm lint` cannot express.
 #
-# Stamping would delete all four assertions and move the job off the in-cluster runner,
-# while the remaining generic lint kept reporting green.
+# Stamping would delete all four assertions while the remaining generic lint kept
+# reporting green. Preserve this fork's full validation suite.
 
 name: Helm Chart Validation
 
@@ -29,12 +29,33 @@ on:
     branches: [main]
 
 jobs:
+  # Chart lint, template rendering, schema checks and rule tests do not need
+  # cluster access. Use the existing fleet chooser (public repos use hosted
+  # runners) so an unavailable staging ARC pool cannot indefinitely queue CI.
+  # Explicit administrator runner overrides still apply.
+  pick-runner:
+    runs-on: ${{ vars.HARDEN_GATE_RUNNER || vars.CI_RUNNER_LABELS || 'ubuntu-latest' }}
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - name: Checkout pick-runner action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          sparse-checkout: .github/actions/pick-runner
+          persist-credentials: false
+      - id: pick
+        uses: ./.github/actions/pick-runner
+        with:
+          force-runner: ${{ vars.HARDEN_GATE_RUNNER }}
+          pool: ${{ vars.CI_RUNNER_POOL }}
+          is-private: ${{ github.event.repository.private }}
+          owner: ${{ github.repository_owner }}
+          budget-token: ${{ secrets.CI_BUDGET_TOKEN }}
+
   validate:
     name: Lint & schema-validate chart
-    # Use the scale-set NAME, not [self-hosted, staging]. The controller self-heal
-    # CronJob (arc-systems) auto-recovers stuck-controller and missing-pool-label
-    # failure modes. Self-hosted = no GitHub Actions minutes consumed.
-    runs-on: staging
+    needs: [pick-runner]
+    runs-on: ${{ needs.pick-runner.outputs.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1
