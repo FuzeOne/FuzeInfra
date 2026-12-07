@@ -118,7 +118,7 @@ jobs:
           fallback-chain: ${{ vars.FUZE_LLM_FALLBACK_CHAIN || 'anthropic,openai,gemini' }}
           fallback-anthropic-key: ${{ secrets.ANTHROPIC_API_KEY }}
           fallback-openai-key: ${{ secrets.OPENAI_API_KEY }}
-          fallback-gemini-key: ${{ secrets.GEMINI_API_KEY }}
+          fallback-gemini-key: ${{ secrets.GEMINI_API_KEY_FREE_TIER || secrets.GEMINI_API_KEY }}
 
   mcp-maintain:
     needs: preflight
@@ -202,7 +202,7 @@ jobs:
           fallback-chain: ${{ vars.FUZE_LLM_FALLBACK_CHAIN || 'anthropic,openai,gemini' }}
           fallback-anthropic-key: ${{ secrets.ANTHROPIC_API_KEY }}
           fallback-openai-key: ${{ secrets.OPENAI_API_KEY }}
-          fallback-gemini-key: ${{ secrets.GEMINI_API_KEY }}
+          fallback-gemini-key: ${{ secrets.GEMINI_API_KEY_FREE_TIER || secrets.GEMINI_API_KEY }}
 
       - name: Skip on last-commit marker
         id: marker
@@ -379,4 +379,4 @@ jobs:
           litellm-key: ${{ secrets.LITELLM_FUZE_KEY }}
           litellm-ci-key: ${{ secrets.LITELLM_CI_KEY }}
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY_FREE_TIER || secrets.GEMINI_API_KEY }}
