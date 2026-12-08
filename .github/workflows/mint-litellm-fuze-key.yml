@@ -8,7 +8,7 @@ name: Mint LITELLM_FUZE_KEY
 #
 # Write targets:
 #   izzywdev/FuzeInfra  — fuze.yml reads LITELLM_FUZE_KEY directly from here
-#   izzywdev/FuzeSDLC   — provision_secrets.py (FuzeSDLC#181) distributes it
+#   FuzeOne/FuzeSDLC   — provision_secrets.py (FuzeSDLC#181) distributes it
 #                         to every repo declaring a2a.enabled or mcp.enabled
 #
 # Prerequisites (secrets that must already exist in the repo):
@@ -78,5 +78,5 @@ jobs:
           #    provision_secrets.py distributes LITELLM_FUZE_KEY to every repo
           #    whose .fuze/manifest.json declares a2a.enabled or mcp.enabled.
           printf '%s' "$KEY" | gh secret set LITELLM_FUZE_KEY \
-            --repo izzywdev/FuzeSDLC
-          echo "::notice::LITELLM_FUZE_KEY handed off to izzywdev/FuzeSDLC fleet provisioner"
+            --repo FuzeOne/FuzeSDLC
+          echo "::notice::LITELLM_FUZE_KEY handed off to FuzeOne/FuzeSDLC fleet provisioner"

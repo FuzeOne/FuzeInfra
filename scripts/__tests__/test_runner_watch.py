@@ -408,7 +408,7 @@ class FleetAndPolicy(unittest.TestCase):
         repos = rw.fleet_repos(fixture)
         self.assertIn("izzywdev/FuzeHub", repos)
         self.assertNotIn("izzywdev/FuzeInfra", repos, "`excluded` must be honoured")
-        self.assertNotIn("izzywdev/FuzeSDLC", repos)
+        self.assertNotIn("FuzeOne/FuzeSDLC", repos)
 
     def test_an_absent_fleet_file_raises_rather_than_sweeping_nothing(self):
         """The default FLEET_FILE path does NOT exist in a FuzeInfra checkout, by design.
