@@ -297,3 +297,54 @@ groups:
             change. The log line names the file and rule. A file under
             /etc/prometheus/rules-discovered/ comes from a labeled ConfigMap in
             another namespace: fix it in the repo that owns that namespace.
+
+      # -----------------------------------------------------------------------
+      # The fsck watchdog (templates/volume-fsck.yaml) reports every pass as
+      # `FSCK_WATCHDOG target=<n> result=<r>`. These are Loki rules for the same
+      # reason as the rest of the file: the watchdog's whole job is the case where
+      # Prometheus itself is the wedged workload, so Prometheus cannot be what pages
+      # on it. `failed` / `mapping_mismatch` mean automation tried (or refused) and a
+      # human must look: the volume is still corrupt, or Git names a volume the
+      # claim is no longer bound to. `repaired` is a warning so an auto-repair is
+      # never silent: it is a data event someone should read.
+      # -----------------------------------------------------------------------
+      - alert: VolumeFsckWatchdogFailed
+        expr: |
+          sum by (pod) (
+            count_over_time(
+              {namespace="fuzeinfra", app="volume-fsck-watchdog", container="watchdog"}
+                |~ `FSCK_WATCHDOG .*result=(failed|mapping_mismatch)`
+              [20m]
+            )
+          ) > 0
+        labels:
+          severity: critical
+          namespace: fuzeinfra
+        annotations:
+          summary: "Volume fsck watchdog could not repair or restore a volume ({{ $labels.pod }})"
+          description: >-
+            The fsck watchdog logged result=failed or result=mapping_mismatch. Read
+            its log line (target, reason) and the repair Job log (FSCK_REPAIR lines).
+            reason=restore_replicas_failed means the workload may still be at 0
+            replicas: the next watchdog pass restores it from the
+            fuzeinfra.io/fsck-restore-replicas annotation. Do not repair in place by
+            hand; change helm/fuzeinfra values and let Argo sync.
+
+      - alert: VolumeFsckAutoRepaired
+        expr: |
+          sum by (pod) (
+            count_over_time(
+              {namespace="fuzeinfra", app="volume-fsck-watchdog", container="watchdog"}
+                |~ `FSCK_WATCHDOG .*result=repaired`
+              [20m]
+            )
+          ) > 0
+        labels:
+          severity: warning
+          namespace: fuzeinfra
+        annotations:
+          summary: "The fsck watchdog repaired a volume and restarted its workload"
+          description: >-
+            An automatic e2fsck repair completed. Read the repair Job log
+            (FSCK_REPAIR lines) to see what was changed, and check the workload for
+            data loss (e.g. a TSDB gap).

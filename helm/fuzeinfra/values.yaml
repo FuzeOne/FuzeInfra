@@ -695,6 +695,44 @@ prometheus:
       requests: { cpu: 10m, memory: 32Mi }
       limits:   { cpu: 100m, memory: 128Mi }
 
+# -----------------------------------------------------------------------------
+# Longhorn volume fsck repair + self-healing watchdog (templates/volume-fsck.yaml)
+# Off by default; only meaningful where Longhorn is the storage class (contabo).
+# -----------------------------------------------------------------------------
+volumeFsck:
+  enabled: false
+  # Needs e2fsprogs (e2fsck). Ubuntu's base image ships it; the `diagnose` run is
+  # what proves that on a given cluster, before anything is ever written.
+  image: ubuntu:24.04
+  # Same image the other kubectl-using templates use (bitnami/kubectl was removed).
+  kubectlImage: bitnamilegacy/kubectl:1.31.4
+  nodeSelector: {}
+  activeDeadlineSeconds: 3600
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: "1", memory: 512Mi }
+  # One entry per volume that may be repaired. NOTHING is discovered; a volume not
+  # named here is never touched.
+  #   - name: prom-retired            # DNS label
+  #     longhornVolume: pvc-<uuid>    # explicit Longhorn volume (== PV) name
+  #     size: 20Gi                    # must equal the live volume size
+  #     mode: diagnose                # diagnose (read-only) | preen | repair (-y)
+  #     run: ""                       # non-empty => Argo creates a one-shot Job
+  #     watch:                        # optional: opt in to the watchdog
+  #       deployment: fuzeinfra-prometheus
+  #       claim: fuzeinfra-prometheus-data-v2
+  #       podLabel: app.kubernetes.io/name=prometheus
+  targets: []
+  watchdog:
+    enabled: false
+    # Detect and log (FSCK_WATCHDOG ... result=would_repair), mutate nothing.
+    dryRun: true
+    schedule: "*/10 * * * *"
+    minPendingSeconds: 300
+    eventMaxAgeSeconds: 1800
+    minIntervalSeconds: 86400
+    jobTimeoutSeconds: 1800
+
 grafana:
   enabled: true
   image: grafana/grafana:latest

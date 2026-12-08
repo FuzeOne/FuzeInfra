@@ -226,6 +226,43 @@ prometheus:
   # namespaces via ConfigMaps labeled `prometheus_rule: "1"`.
   ruleSidecar:
     enabled: true
+# Longhorn fsck repair + watchdog (templates/volume-fsck.yaml). VolumeFilesystemCorrupt
+# kept firing after the 2026-10-14 migration because nothing could ever run a real
+# e2fsck on a Longhorn volume kubelet refuses to mount.
+#
+# ROLLOUT, in order (each step is a Git commit; none is a manual prod action):
+#   1. (this PR) mechanism deployed; `run` empty and watchdog dryRun=true => no Job
+#      runs, no replica is touched.
+#   2. set prom-retired `run: diag1` => read-only `e2fsck -fn` on the retired,
+#      detached claim. Read the Job log (cluster-query `logs`) for FSCK_REPAIR lines.
+#      This also proves e2fsck + raw-device access work on this cluster.
+#   3. only then flip `watchdog.dryRun: false` (owner decision: `repair` mode uses
+#      `e2fsck -y`, which is not reversible and there is no Longhorn backup target).
+volumeFsck:
+  enabled: true
+  nodeSelector:
+    node.longhorn.io/create-default-disk: "true"
+  targets:
+    # The retired, ext4-corrupt claim (pvc-88752815, detached, 3 stopped replicas).
+    # Nothing mounts it; repairing it recovers <=15d of TSDB history for forensics.
+    - name: prom-retired
+      longhornVolume: pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113
+      size: 20Gi
+      mode: diagnose
+      run: ""
+    # The ACTIVE claim (fuzeinfra-prometheus-data-v2): if it ever wedges the same way,
+    # the watchdog repairs it in place instead of burning another PVC.
+    - name: prom-active
+      longhornVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
+      size: 40Gi
+      mode: repair
+      watch:
+        deployment: fuzeinfra-prometheus
+        claim: fuzeinfra-prometheus-data-v2
+        podLabel: app.kubernetes.io/name=prometheus
+  watchdog:
+    enabled: true
+    dryRun: true
 grafana:
   # Auto-load dashboards from any namespace via ConfigMaps labeled
   # `grafana_dashboard: "1"`.
