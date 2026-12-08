@@ -130,7 +130,7 @@ FuzeInfra is PUBLIC, where Actions is free and unmetered, so the same hosted-onl
 has no billing dependency at all; it is also the infra repo, which makes fleet runner
 health its natural domain.
 
-    gh api repos/izzywdev/FuzeSDLC --jq .private   => true
+    gh api repos/FuzeOne/FuzeSDLC --jq .private   => true
     gh api repos/izzywdev/FuzeInfra --jq .private   => false
 
 MEASURED, NOT ASSUMED (2026-09-01). The move was prompted by a report that FuzeSDLC's

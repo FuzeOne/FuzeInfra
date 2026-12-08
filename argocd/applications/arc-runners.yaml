@@ -704,7 +704,7 @@ spec:
 #
 # Uniform-runner convention (FuzeSDLC governance/ci-runners.md): the job-matching
 # key `runnerScaleSetName` is the family-wide constant `fuze-runner`, while the
-# Helm `releaseName` (fuzesdlc) and `githubConfigUrl` (izzywdev/FuzeSDLC) stay
+# Helm `releaseName` (fuzesdlc) and `githubConfigUrl` (FuzeOne/FuzeSDLC) stay
 # repo-scoped — on a personal account each set is repo-scoped, so many sets can
 # share the name `fuze-runner` without colliding. releaseName is left UNCHANGED so
 # this is an in-place rename of the existing set, not a second set (no orphan, no
@@ -726,7 +726,7 @@ spec:
 # `false` (see below), Argo never deleted it. Confirmed live via cluster-query:
 #   kubectl -n arc-runners get autoscalingrunnersets
 #     -> BOTH `fuzesdlc` and `fuze-runner` exist, both spec.githubConfigUrl
-#        https://github.com/izzywdev/FuzeSDLC, both phase: Running
+#        https://github.com/FuzeOne/FuzeSDLC, both phase: Running
 #   kubectl -n arc-systems get pods
 #     -> BOTH `fuzesdlc-<hash>-listener` and `fuze-runner-<hash>-listener` are
 #        1/1 Running right now — two live listeners polling GitHub for the same
@@ -765,7 +765,7 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeSDLC"
+            value: "https://github.com/FuzeOne/FuzeSDLC"
           - name: runnerScaleSetName
             value: "fuze-runner"
           - name: maxRunners

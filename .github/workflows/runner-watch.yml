@@ -34,7 +34,7 @@
 # design carries no billing dependency at all. It is also the infra repo, which makes fleet
 # runner health its domain.
 #
-#     gh api repos/izzywdev/FuzeSDLC --jq .private   => true
+#     gh api repos/FuzeOne/FuzeSDLC --jq .private   => true
 #     gh api repos/izzywdev/FuzeInfra --jq .private   => false
 #
 # HONEST STATE OF THAT ARGUMENT, MEASURED 2026-09-01 rather than assumed. The move was
@@ -194,7 +194,7 @@ env:
   # per step, because it uses `runner.temp` and the `runner` context does NOT exist at
   # workflow or job level - actionlint rejects it there, and at run time it would silently
   # expand to the empty string, i.e. write the fleet list to "/ruleset-fleet.json".
-  FLEET_SOURCE_REPO: izzywdev/FuzeSDLC
+  FLEET_SOURCE_REPO: FuzeOne/FuzeSDLC
   FLEET_SOURCE_PATH: governance/ruleset-fleet.json
 
 jobs:
