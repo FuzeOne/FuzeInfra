@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/provider"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/provider"
 )
 
 // elasticUserDataTemplates lists every cloud-init template that provisions an

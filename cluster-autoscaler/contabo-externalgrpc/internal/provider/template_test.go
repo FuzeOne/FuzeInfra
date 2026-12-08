@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/provider"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/provider"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"

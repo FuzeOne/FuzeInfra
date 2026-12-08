@@ -63,7 +63,7 @@ name: Fuze Code Review
 # An outage on a non-sensitive PR PASSES; on a sensitive one it FAILS (outage_blocking).
 # Neither carries findings, so fuze-ci-autofix never tries to "fix" either. Outage comments
 # carry `<!-- fuze-code-review-outage -->` and are PATCHed in place on a re-run.
-# (Narrowing mirrored from izzywdev/FuzeFront#1266.)
+# (Narrowing mirrored from FuzeOne/FuzeFront#1266.)
 #
 # SAFETY PROPERTIES PRESERVED VERBATIM from the pre-mandatory version:
 #   - `gh pr review --approve` fires ONLY on a schema-valid, self-consistent

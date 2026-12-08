@@ -41,7 +41,7 @@ Legend used below: **[MODEL: Haiku]**, **[MODEL: Sonnet]**, **[MODEL: Opus/orche
 ## File Structure
 
 **New — Go gRPC provider** (`cluster-autoscaler/contabo-externalgrpc/`):
-- `go.mod`, `go.sum` — module `github.com/izzywdev/fuzeinfra/contabo-externalgrpc`.
+- `go.mod`, `go.sum` — module `github.com/FuzeOne/FuzeInfra/contabo-externalgrpc`.
 - `proto/externalgrpc.proto` + generated `*.pb.go` — vendored upstream CA externalgrpc proto.
 - `internal/contabo/client.go` — thin Contabo REST client (auth, create, delete, list-by-tag).
 - `internal/contabo/client_test.go` — client tests against an httptest server.

@@ -30,7 +30,7 @@
 # Usage:
 #   scripts/setup-fuzesdlc-deploy-key.sh                 # auto-discover + provision + verify
 #   scripts/setup-fuzesdlc-deploy-key.sh --dry-run       # show what it WOULD do, touch nothing
-#   scripts/setup-fuzesdlc-deploy-key.sh izzywdev/FuzeX  # restrict to explicit repos
+#   scripts/setup-fuzesdlc-deploy-key.sh FuzeOne/FuzeX  # restrict to explicit repos
 set -uo pipefail
 
 OWNER=izzywdev

@@ -1,4 +1,4 @@
-module github.com/izzywdev/fuzeinfra/contabo-externalgrpc
+module github.com/FuzeOne/FuzeInfra/contabo-externalgrpc
 
 go 1.26.0
 

@@ -306,7 +306,7 @@
     },
     "FuzeFinance": {
       "visibility": "private",
-      "no_ruleset": "NO ruleset at all — `gh api repos/izzywdev/FuzeFinance/rulesets` returns []. The default branch is UNPROTECTED. Not a required-checks question; flagged because it is the same audit and it is worse than any finding here."
+      "no_ruleset": "NO ruleset at all — `gh api repos/FuzeOne/FuzeFinance/rulesets` returns []. The default branch is UNPROTECTED. Not a required-checks question; flagged because it is the same audit and it is worse than any finding here."
     },
     "fuzeservice": {
       "visibility": "private"

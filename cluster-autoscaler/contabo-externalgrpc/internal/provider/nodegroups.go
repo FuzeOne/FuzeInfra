@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
 )
 
 // NodeGroups returns all node groups the cloud provider supports.

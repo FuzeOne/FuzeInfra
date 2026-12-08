@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/notify"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/notify"
 )
 
 // fullEnv returns a fully-populated, valid environment map covering every

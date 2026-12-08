@@ -5,8 +5,8 @@ import (
 	"net"
 	"testing"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/provider"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/provider"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"

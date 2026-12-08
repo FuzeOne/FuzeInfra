@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/contabo"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/provider"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/contabo"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/provider"
 )
 
 func TestNodeGroups_ReturnsOneGroup(t *testing.T) {

@@ -7,7 +7,7 @@ metadata:
 spec:
   description: FuzeInfra shared infrastructure platform
   sourceRepos:
-    - https://github.com/izzywdev/FuzeInfra.git
+    - https://github.com/FuzeOne/FuzeInfra.git
     # Org repository is the values source for the new low-priority ARC scale set.
     - https://github.com/FuzeOne/FuzeInfra.git
     # OCI Helm registry for the ARC runner scale-set chart. Required by the

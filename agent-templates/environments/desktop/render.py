@@ -94,7 +94,7 @@ MAPPING = {
         # whoever pastes not to blow away the manually-added values that are already live.
         "secrets": [
             ("FUZEINFRA_DISPATCH_TOKEN",
-             "GitHub PAT, `workflow` scope on izzywdev/fuzeinfra — lets a DevOps-env session "
+             "GitHub PAT, `workflow` scope on FuzeOne/FuzeInfra — lets a DevOps-env session "
              "trigger cluster-query.yml via repository_dispatch instead of only workflow_dispatch."),
             ("CONTABO_CLIENT_ID", "Contabo API OAuth2 client id (node/VLAN provisioning)."),
             ("CONTABO_CLIENT_SECRET", "Contabo API OAuth2 client secret."),

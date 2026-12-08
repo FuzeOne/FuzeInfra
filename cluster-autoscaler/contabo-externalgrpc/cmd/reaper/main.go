@@ -19,8 +19,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/contabo"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/reaper"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/contabo"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/reaper"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )

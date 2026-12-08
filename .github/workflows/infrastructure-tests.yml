@@ -8,7 +8,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: izzywdev/fuzeinfra
+  IMAGE_NAME: FuzeOne/FuzeInfra
 
 # Add permissions for GitHub token to create check runs
 permissions:

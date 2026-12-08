@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/contabo"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/contabo"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
 )
 
 // instanceDiag rate-limits the per-instance diagnostic below. CA polls this
