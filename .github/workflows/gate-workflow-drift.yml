@@ -1,4 +1,4 @@
-# fuze:managed template=gate-workflow-drift.yml baseline=v1 digest=sha256:7034f66272f2c3b28b8a947dfc3ff54d37635e90c315582147da99875aaf421f
+# FuzeInfra-local authentication: the v1 template uses deploy keys, which FuzeOne has disabled.
 name: gate-workflow-drift
 
 # REQUIRED-check ratchet on `fuze:managed` workflow-file drift (governance/file-ownership.md).
@@ -111,42 +111,58 @@ jobs:
           BR=$(python3 -c "import json;print(json.load(open('.fuze/manifest.json')).get('baselineRef','main'))")
           echo "ref=${BR:-main}" >> "$GITHUB_OUTPUT"
 
+      - name: Check FuzeSDLC read App credentials
+        id: appguard
+        if: steps.guard.outputs.ok == 'true'
+        env:
+          APP_ID: ${{ secrets.FUZESDLC_READ_APP_ID }}
+          APP_KEY: ${{ secrets.FUZESDLC_READ_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APP_ID" ] && [ -z "$APP_KEY" ]; then
+            echo "::notice title=gate-workflow-drift::FuzeSDLC read App credentials unavailable (expected on fork PRs); skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "::error title=gate-workflow-drift::FuzeSDLC read App credentials are incomplete."
+            exit 1
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint FuzeSDLC read token
+        id: sdlc_read_token
+        if: steps.appguard.outputs.ok == 'true'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.FUZESDLC_READ_APP_ID }}
+          private-key: ${{ secrets.FUZESDLC_READ_APP_PRIVATE_KEY }}
+          owner: FuzeOne
+          repositories: FuzeSDLC
+          permission-contents: read
+
       # FULL history (fetch-depth: 0), not the shallow default — the version-count ramp in
       # scripts/gate_workflow_drift.py walks `workflow-templates/<template>`'s own commit
       # history and `governance/baseline-version.txt`'s release history to compute how many
       # releases a drifted file is behind. A shallow clone here would make every drift look
       # like "unknown provenance" (advisory-only, by design — see the script's docstring),
       # silently disabling the ratchet rather than failing loudly.
-      - name: Fetch FuzeSDLC canonical (read-only key, full history)
-        if: steps.guard.outputs.ok == 'true'
+      - name: Fetch FuzeSDLC canonical (read-only App token, full history)
+        if: steps.appguard.outputs.ok == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: FuzeOne/FuzeSDLC
           ref: ${{ steps.ref.outputs.ref }}
-          ssh-key: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
+          token: ${{ steps.sdlc_read_token.outputs.token }}
+          persist-credentials: false
           fetch-depth: 0
           path: .fuzesdlc-canonical
 
-      - name: No deploy key — cannot check, skip rather than fail
-        if: steps.guard.outputs.ok == 'true'
-        id: keyguard
-        env:
-          KEY: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::notice title=gate-workflow-drift::FUZESDLC_DEPLOY_KEY not set — cannot fetch the canonical; skipping (set the read-only key to enable)."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
-        if: steps.guard.outputs.ok == 'true' && steps.keyguard.outputs.ok == 'true'
+        if: steps.appguard.outputs.ok == 'true'
         with:
           python-version: "3.12"
 
       - name: Evaluate drift
-        if: steps.guard.outputs.ok == 'true' && steps.keyguard.outputs.ok == 'true'
+        if: steps.appguard.outputs.ok == 'true'
         run: |
           python3 .fuzesdlc-canonical/scripts/gate_workflow_drift.py \
             --canonical .fuzesdlc-canonical --repo . \

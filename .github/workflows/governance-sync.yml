@@ -6,7 +6,7 @@ name: Governance Sync
 # FuzeSDLC. A cross-repo `uses:` against a PRIVATE FuzeSDLC fails to RESOLVE unless the hub's
 # Actions "access" setting allows it, and an unresolvable `uses:` fails the whole RUN before
 # any job (no `continue-on-error` can save it) => a red X on every PR in every repo. Fetching
-# the canonical with the read-only deploy key instead keeps the fleet independent of that org
+# the canonical with a repository-scoped read-only App token keeps the fleet independent of that org
 # setting. The RECONCILIATION LOGIC still lives in the hub (scripts/governance_sync.py,
 # fetched below) — only this thin shim is per-repo.
 #
@@ -22,8 +22,7 @@ name: Governance Sync
 # Until then, and for any unmarked workflow (a repo's own, or a marker deliberately removed to
 # fork one), this stays exactly the old detect-only, report-for-a-human behaviour.
 #
-# No FUZESDLC_DEPLOY_KEY secret -> SKIPS with a notice (never red). Safe to land before the
-# key is distributed.
+# Missing App credentials on fork PRs -> SKIPS with a notice (never red).
 
 on:
   pull_request:
@@ -42,17 +41,21 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           fetch-depth: 0
 
-      - name: Skip if not onboarded or key absent
+      - name: Skip if not onboarded or App credentials absent
         id: guard
         env:
-          KEY: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
+          APP_ID: ${{ secrets.FUZESDLC_READ_APP_ID }}
+          APP_KEY: ${{ secrets.FUZESDLC_READ_APP_PRIVATE_KEY }}
         run: |
           if [ ! -f .fuze/manifest.json ]; then
             echo "::notice::no .fuze/manifest.json — repo not onboarded; skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$KEY" ]; then
-            echo "::notice::FUZESDLC_DEPLOY_KEY not set — cannot fetch the canonical; skipping (set the read-only key to enable)."
+          elif [ -z "$APP_ID" ] && [ -z "$APP_KEY" ]; then
+            echo "::notice::FuzeSDLC read App credentials unavailable (expected on fork PRs); skipping."
             echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "::error::FuzeSDLC read App credentials are incomplete."
+            exit 1
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
@@ -64,13 +67,25 @@ jobs:
           BR=$(python3 -c "import json;print(json.load(open('.fuze/manifest.json')).get('baselineRef','main'))")
           echo "ref=${BR:-main}" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch FuzeSDLC canonical (read-only key)
+      - name: Mint FuzeSDLC read token
+        id: sdlc_read_token
+        if: steps.guard.outputs.ok == 'true'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.FUZESDLC_READ_APP_ID }}
+          private-key: ${{ secrets.FUZESDLC_READ_APP_PRIVATE_KEY }}
+          owner: FuzeOne
+          repositories: FuzeSDLC
+          permission-contents: read
+
+      - name: Fetch FuzeSDLC canonical (read-only App token)
         if: steps.guard.outputs.ok == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: FuzeOne/FuzeSDLC
           ref: ${{ steps.ref.outputs.ref }}
-          ssh-key: ${{ secrets.FUZESDLC_DEPLOY_KEY }}
+          token: ${{ steps.sdlc_read_token.outputs.token }}
+          persist-credentials: false
           path: .fuzesdlc-canonical
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
