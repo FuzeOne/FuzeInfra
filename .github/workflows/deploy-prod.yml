@@ -17,6 +17,12 @@ on:
       - 'runners/arc/gitops/**'
       - '.github/workflows/deploy-prod.yml'
   workflow_dispatch:
+    inputs:
+      retire_fuzefront_runner:
+        description: "Delete the legacy arc-runners-fuzefront Application and its managed scale-set resources."
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   validate-and-sync:
@@ -181,6 +187,22 @@ jobs:
               -p '{"operation":{"initiatedBy":{"username":"ci"},"sync":{}}}'
             echo "sync triggered for $app"
           done
+
+      # One-time retirement path for the legacy izzywdev/FuzeFront ARC scale set.
+      # This is opt-in and deletes only the named Application; its finalizer
+      # cascades deletion to the scale-set resources it owns.
+      - name: Retire legacy FuzeFront runner scale set
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.retire_fuzefront_runner }}
+        run: |
+          set -euo pipefail
+          export KUBECONFIG=/tmp/kubeconfig
+          kubectl -n argocd delete application arc-runners-fuzefront \
+            --ignore-not-found=true --wait=true --timeout=300s
+          if kubectl -n argocd get application arc-runners-fuzefront >/dev/null 2>&1; then
+            echo "::error::arc-runners-fuzefront still exists after deletion."
+            exit 1
+          fi
+          echo "Retired arc-runners-fuzefront and its managed resources."
 
       # Until this step existed the job ended here, two seconds after the last
       # patch call — so a green "Deploy FuzeInfra – Production" meant only that a

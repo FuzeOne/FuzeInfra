@@ -770,63 +770,6 @@ spec:
         maxDuration: 3m
 ---
 # -----------------------------------------------------------------------------
-# fuzefront  ->  workflows target it with `runs-on: fuzefront`
-# -----------------------------------------------------------------------------
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: arc-runners-fuzefront
-  namespace: argocd
-  labels:
-    app.kubernetes.io/part-of: arc-runners
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
-spec:
-  project: fuzeinfra
-  sources:
-    - repoURL: ghcr.io/actions/actions-runner-controller-charts
-      chart: gha-runner-scale-set
-      targetRevision: "0.14.2"
-      helm:
-        releaseName: fuzefront
-        valueFiles:
-          - $values/runners/arc/runner-scale-set-values.yaml
-        parameters:
-          - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeFront"
-          - name: runnerScaleSetName
-            value: "fuzefront"
-          - name: maxRunners
-            value: "5"
-          - name: minRunners
-            value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
-      targetRevision: main
-      ref: values
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: arc-runners
-  ignoreDifferences:
-    - group: actions.github.com
-      kind: EphemeralRunnerSet
-      jsonPointers:
-        - /spec/replicas
-        - /spec/patchID
-  syncPolicy:
-    automated:
-      selfHeal: true
-      prune: false
-    syncOptions:
-      - CreateNamespace=true
-      - ServerSideApply=true
-    retry:
-      limit: 5
-      backoff:
-        duration: 10s
-        factor: 2
-        maxDuration: 3m
----
-# -----------------------------------------------------------------------------
 # fuzeagent  ->  workflows target it with `runs-on: fuzeagent`
 # -----------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
@@ -1651,9 +1594,9 @@ spec:
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
           - name: maxRunners
-            value: "1"
+            value: "3"
           - name: minRunners
-            value: "1"
+            value: "3"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
