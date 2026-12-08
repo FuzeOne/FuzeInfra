@@ -1,4 +1,4 @@
-# fuze:managed template=fuze.yml baseline=v1 digest=sha256:70ce3154f7684e5e43f5921751c23d7ce330c328ed209d69a22421285e0d15f7
+# fuze:managed template=fuze.yml baseline=v1 digest=sha256:c9f14cc5e89b7c5b6844e2688bda8f11b13004e3d025a0441295275ec1c93fa6
 name: Fuze
 
 # THE CANONICAL `@fuze` ENTRYPOINT. Every onboarded repo gets this file, and this is the
@@ -84,7 +84,7 @@ name: Fuze
 # therefore reachable by whoever wrote the PR (a prompt-injected CLAUDE.md, a
 # `.claude/settings.json` hook, a `package.json` script the agent runs). Masking
 # (`add-mask`) only redacts logs. So the job must never reference the fleet-shared coder PAT
-# (FUZEONEAGENT_TOKEN) or the bot PAT (GH_RELEASE_PAT): it gets a short-lived, repo-scoped
+# (FUZE_CODER_TOKEN) or the bot PAT (GH_RELEASE_PAT): it gets a short-lived, repo-scoped
 # fuze-agent App installation token (see "CODER IDENTITY" below), else GITHUB_TOKEN.
 # `scripts/gate_credential_exposure.py` fails hub CI if a PAT is ever referenced in a job that
 # also checks out or fetches a PR head. The App PRIVATE KEY is still referenced by this job
@@ -371,7 +371,7 @@ jobs:
       # NO PAT RUNG HERE, DELIBERATELY. This job runs an agent over attacker-controlled text and
       # a PR head the commenter did not write, and claude-code-action exports its `github_token`
       # input as GH_TOKEN in the model process and writes it into git credential config. The
-      # fleet-shared PAT (FUZEONEAGENT_TOKEN, `repo`+`workflow`) must therefore never be
+      # fleet-shared PAT (FUZE_CODER_TOKEN, `repo`+`workflow`) must therefore never be
       # referenced by this job, not even as a probed fallback: a secret referenced anywhere in a
       # job is in the runner process every step of that job shares. The PAT is used only by
       # fuze-auto-pr.yml, whose credential-bearing job executes nothing from a PR or branch.
@@ -381,7 +381,7 @@ jobs:
       - name: Mint fuze-agent App token (coder identity)
         id: coder_app
         continue-on-error: true
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.FUZE_AGENT_APP_ID }}
           private-key: ${{ secrets.FUZE_AGENT_APP_PRIVATE_KEY }}

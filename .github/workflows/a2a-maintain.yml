@@ -1,4 +1,4 @@
-# fuze:managed template=a2a-maintain.yml baseline=v1 digest=sha256:98362f450d33913117f7a933666351c4564ebefc1300b8551a26bfe9c906b60d
+# fuze:managed template=a2a-maintain.yml baseline=v1 digest=sha256:358b386dcbb903888aca25c760e2327521f2188288d107c7253507d08c8f355d
 name: A2A Maintain
 
 # Keeps this repo's agent-to-agent (A2A) surface current, as part of CI. On every PR it
@@ -58,7 +58,7 @@ name: A2A Maintain
 # instead of printing a clean "completed" it has not earned.
 #
 # Nothing FuzeInfra-specific came across: no `ANTHROPIC_BASE_URL` pointing at that repo's
-# in-cluster gateway (llm-endpoint probes it generically), no `runs-on: high-priority-runner` pin (see
+# in-cluster gateway (llm-endpoint probes it generically), no `runs-on: staging` pin (see
 # the preflight comment below), and no `helm/litellm/**` references.
 #
 # The `a2a-maintainer`

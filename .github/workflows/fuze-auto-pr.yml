@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-auto-pr.yml baseline=v1 digest=sha256:3ee3350f9679b2e7d896b905200a48b50086cc6b93c06f06ebdd9149e3f0e52d
+# fuze:managed template=fuze-auto-pr.yml baseline=v1 digest=sha256:1eaa479d9d956f15bc12552778bc2c28a761a05ae8a7bb11e6829114c0af2fdb
 name: Auto-PR from agent branches
 
 # RENAMED from `claude-auto-pr.yml` (and `name:` from "Auto-PR from claude branches") for
@@ -21,7 +21,7 @@ name: Auto-PR from agent branches
 # SECURITY — WHY THIS NO LONGER TRIGGERS ON `push`, AND WHERE THE TRUST BOUNDARY IS NOW.
 #
 # This file used to be `on: push: branches: [claude/**, fuze/**]` and held the long-lived
-# coder PAT (FUZEONEAGENT_TOKEN), the bot PAT (GH_RELEASE_PAT) and the fuze-agent App private
+# coder PAT (FUZE_CODER_TOKEN), the bot PAT (GH_RELEASE_PAT) and the fuze-agent App private
 # key. A `push` workflow is defined by THE PUSHED REF: GitHub runs the copy of this file that
 # exists at the pushed commit, not the default branch's. So anyone who could push a
 # `claude/**` or `fuze/**` branch could edit this file on that branch (or add any new
@@ -37,7 +37,7 @@ name: Auto-PR from agent branches
 # What that does and does NOT buy — read before relying on it:
 #   * It closes "edit THIS workflow on a pushed ref to exfiltrate the PAT".
 #   * It does NOT, by itself, stop a writer from adding a NEW workflow on their branch that
-#     references `secrets.FUZEONEAGENT_TOKEN`: repo-level secrets are readable by every
+#     references `secrets.FUZE_CODER_TOKEN`: repo-level secrets are readable by every
 #     workflow in the repo, on every branch. The structural fix is an Actions ENVIRONMENT
 #     with a deployment-branch policy (default branch only) holding the credentials — this
 #     job opts into one via the `FUZE_CODER_ENVIRONMENT` repository variable (below). Until
@@ -75,7 +75,7 @@ on:
       - 'claude/**'
       - 'fuze/**'
   schedule:
-    - cron: '58 * * * *'   # fuze:cron-minute-spread — hourly safety net; minute is derived per repo at install time so the fleet does not fire together
+    - cron: '47 * * * *'   # fuze:cron-minute-spread — hourly safety net; minute is derived per repo at install time so the fleet does not fire together
   workflow_dispatch:
 
 permissions:
@@ -110,18 +110,19 @@ jobs:
       # Agent-PR identity (governance/hardening-convention.md §8): open the PR under a
       # collaborator-backed identity so its head actually gets CI. A PR opened by the default
       # GITHUB_TOKEN is frozen as action_required (public) or gets no runs at all (private).
-      # The coder is the org-wide `fuze-agent` App (docs/identity-and-roles.md) — the retired
-      # `fuzeoneagent` user account (suspended by GitHub 2026-10-14) is no longer the coder.
+      # The coder is the org-wide `fuze-agent` App (docs/identity-and-roles.md); the `fuze-coder`
+      # user account (FUZE_CODER_TOKEN) is the validated fallback. The retired `fuzeoneagent`
+      # account (suspended by GitHub 2026-10-14) is no longer used.
       # The App installation token is short-lived (~1h) and scoped to THIS repository with
       # only the two permissions this job uses. The App bot authoring the PR keeps
       # author != reviewer intact.
       # fuze:secret-sourcing FUZE_AGENT_APP_ID=fleet — provision-secrets.yml (FLEET_SOURCED); durable coder identity
       # fuze:secret-sourcing FUZE_AGENT_APP_PRIVATE_KEY=fleet — provision-secrets.yml (FLEET_SOURCED); durable coder identity
-      # fuze:secret-sourcing FUZEONEAGENT_TOKEN=fleet — provision-secrets.yml (FLEET_SOURCED); least-privilege coder (validated fallback)
+      # fuze:secret-sourcing FUZE_CODER_TOKEN=fleet — provision-secrets.yml (FLEET_SOURCED); least-privilege coder (validated fallback)
       - name: Mint fuze-agent App token (coder identity)
         id: app_token
         continue-on-error: true
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.FUZE_AGENT_APP_ID }}
           private-key: ${{ secrets.FUZE_AGENT_APP_PRIVATE_KEY }}
@@ -130,7 +131,7 @@ jobs:
 
       # IDENTITY LADDER — and every rung is VALIDATED before it is chosen.
       #
-      # It used to select FUZEONEAGENT_TOKEN by PRESENCE ALONE. A revoked, expired or
+      # It used to select the coder PAT by PRESENCE ALONE. A revoked, expired or
       # mis-scoped PAT therefore won the ladder, every later `gh` call failed with an auth
       # error (gh exits 4), and the `|| true` / `|| echo` wrappers swallowed it: a GREEN run
       # that opened no PR. Each candidate is now probed with an authenticated read of this
@@ -144,13 +145,14 @@ jobs:
       # `POST /pulls` failure below instead. A failing rung is skipped with a visible ::warning:: naming it, and the ladder falls through; if NO
       # rung validates, the job FAILS LOUDLY.
       #
-      # Order: fuze-agent App (the durable coder) -> fuzeoneagent PAT -> GH_RELEASE_PAT bot PAT
-      # -> GITHUB_TOKEN. The PAT rungs are fallbacks now; a suspended or revoked one (the
-      # fuzeoneagent account was suspended 2026-10-14) fails validation and is skipped.
+      # Order: fuze-agent App (the durable coder) -> fuze-coder PAT (FUZE_CODER_TOKEN) ->
+      # GH_RELEASE_PAT bot PAT -> GITHUB_TOKEN. The PAT rungs are fallbacks; a suspended or
+      # revoked one fails validation and is skipped (the retired fuzeoneagent account was
+      # suspended 2026-10-14, which is why FUZEONEAGENT_TOKEN is no longer referenced anywhere).
       - name: Resolve and validate agent-PR identity
         id: identity
         env:
-          CODER_TOKEN: ${{ secrets.FUZEONEAGENT_TOKEN }}
+          CODER_TOKEN: ${{ secrets.FUZE_CODER_TOKEN }}
           APP_TOKEN: ${{ steps.app_token.outputs.token }}
           BOT_PAT: ${{ secrets.GH_RELEASE_PAT }}
           GH_DEFAULT: ${{ secrets.GITHUB_TOKEN }}
@@ -185,12 +187,12 @@ jobs:
           # END fuze:identity-ladder
           if pick "fuze-agent[bot] (fuze-agent App installation token — durable coder)" "${APP_TOKEN:-}"; then
             :
-          elif pick "fuzeoneagent (FUZEONEAGENT_TOKEN — least-privilege coder, validated fallback)" "${CODER_TOKEN:-}"; then
+          elif pick "fuze-coder (FUZE_CODER_TOKEN — least-privilege coder, validated fallback)" "${CODER_TOKEN:-}"; then
             :
           elif pick "GH_RELEASE_PAT (deprecated bot PAT fallback)" "${BOT_PAT:-}"; then
-            echo "::warning title=agent-identity::fuze-agent App secrets unset (or the App token could not be minted) and FUZEONEAGENT_TOKEN unset or rejected — opening this PR as GH_RELEASE_PAT (deprecated fallback). Set FUZE_AGENT_APP_ID / FUZE_AGENT_APP_PRIVATE_KEY to author agent PRs as fuze-agent[bot] (docs/identity-and-roles.md)."
+            echo "::warning title=agent-identity::fuze-agent App secrets unset (or the App token could not be minted) and FUZE_CODER_TOKEN unset or rejected — opening this PR as GH_RELEASE_PAT (deprecated fallback). Set FUZE_AGENT_APP_ID / FUZE_AGENT_APP_PRIVATE_KEY to author agent PRs as fuze-agent[bot] (docs/identity-and-roles.md)."
           elif pick "GITHUB_TOKEN" "${GH_DEFAULT:-}"; then
-            echo "::warning title=agent-identity::No fuze-agent App secrets, no working FUZEONEAGENT_TOKEN, and no working GH_RELEASE_PAT on this repo — opening this PR as GITHUB_TOKEN, whose head gets NO CI (hardening-convention.md §8). Set the fuze-agent App secrets (docs/identity-and-roles.md) to fix."
+            echo "::warning title=agent-identity::No fuze-agent App secrets, no working FUZE_CODER_TOKEN, and no working GH_RELEASE_PAT on this repo — opening this PR as GITHUB_TOKEN, whose head gets NO CI (hardening-convention.md §8). Set the fuze-agent App secrets (docs/identity-and-roles.md) to fix."
           else
             echo "::error title=agent-identity::NO usable credential: every identity-ladder rung that was set failed validation (see the warnings above) or was unset. Failing loudly instead of reporting a green run that opened no PR."
             exit 1
