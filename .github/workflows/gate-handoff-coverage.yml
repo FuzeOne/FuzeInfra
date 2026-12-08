@@ -59,4 +59,4 @@ jobs:
             echo "::error title=handoff-coverage::GH_TOKEN is not set. A repo-scoped token cannot read consumer manifests and would report a false all-clear." >&2
             exit 1
           fi
-          python scripts/check_handoff_coverage.py --org izzywdev
+          python scripts/check_handoff_coverage.py --org FuzeOne
