@@ -300,6 +300,62 @@ restricted key produces a hard failure, not a fallover. `models: []` means "all
 models"; the `litellm-sync-key-models` PostSync hook enforces that on every
 sync, and `clear-key-models` does it on demand.
 
+## Tiered access for CI (FuzeOne/FuzeInfra#724)
+
+LLM-driven CI (`fuze-code-review`, every `.github/actions/fuze-code-action` caller)
+resolves its endpoint through `.github/actions/llm-endpoint`. Which credential a repo
+holds decides which tier it can reach:
+
+| Tier | Who | Path | Credential | Models |
+|---|---|---|---|---|
+| **1a. Gateway, in-cluster** | private repos on self-hosted `fuze-runner` | `litellm.fuzeinfra.svc` (service DNS) | `LITELLM_FUZE_KEY` (full) | all, incl. `claude-*` + fallback hops |
+| **1b. Gateway, public host** | public / GitHub-hosted-runner repos | `https://litellm.prod.fuzefront.com` behind Cloudflare Access | CF Access service token + **hosted-tier** `LITELLM_CI_KEY` | **fallback tier only**: `gpt-4.1`, `gpt-4.1-mini`, `gemini-flash-latest`, `gemini-flash-lite-latest` |
+| **2. Runner-local LiteLLM** | any repo, gateway unreachable | `docker run` LiteLLM | repo's own vendor keys | whatever the repo holds |
+| **3. `fuze-code-action` rung chain** | last resort | claude, codex, gemini rungs | repo's own vendor keys | whatever the repo holds |
+
+The action already implements the routing (in-cluster probe, then the public gateway
+when CF Access creds and `litellm-ci-key` are all present, then runner-local); this
+repo supplies the **key tiers** and the gateway-side guarantees:
+
+- **`scripts/mint-litellm-ci-key.sh --tier hosted`** (or the `mint-litellm-ci-key`
+  workflow with `tier: hosted`) mints alias `ci-hosted-fallback`, `$5/7d`, with a model
+  allowlist of the fallback targets only and `metadata.tier=hosted`. The default
+  `--tier full` is unchanged (`a2a-maintain-ci`, `$25/30d`). The hosted key is written
+  **only** to FuzeSDLC `SRC_LITELLM_CI_KEY_HOSTED`; it never overwrites this repo's own
+  full-privilege `LITELLM_CI_KEY`.
+- **The `litellm-sync-key-models` PostSync hook and `litellm-admin clear-key-models`
+  skip hosted-tier keys.** Without that carve-out the next Argo sync would reset the
+  restricted key to `models: []` (all models) and silently void the tier.
+- **Callers on the hosted tier pin their model** to a fallback-tier name (for example
+  `ANTHROPIC_MODEL=gpt-4.1`); asking for `claude-*` is refused by the key's ACL by design.
+  Anthropic-shape `/v1/messages` against a non-Claude model is best-effort, as for any
+  fallback hop above.
+
+Security properties (the review points raised on #724):
+
+- No provider key and no master key ever reaches a public repo; a leaked hosted key is
+  bounded to `$5/7d` of cheap-model inference, is not an admin key (it carries no master-key
+  privileges), and is rotated independently (delete alias in the UI, re-mint).
+- Fork PRs get no secrets (`pull_request`, never `pull_request_target`; pinned by
+  `tests/test_litellm_ci_routing.py`), so a fork cannot present either credential.
+- Keys travel only as existing secrets or masked outputs, never as workflow inputs; the
+  mint workflow's inputs are alias/budget/window/tier only.
+- Hosted-runner egress IPs are shared and cannot be allow-listed, so identity is the CF
+  Access service token (`litellm_service_ci_token`, action `non_identity`, scoped to the
+  `litellm.<prod>` Access app) **plus** the capped virtual key. A GitHub-OIDC Access
+  policy would remove the static service token from public repos' secrets entirely; it
+  needs an upstream FuzeSDLC change (below) and a Cloudflare IdP decision, and is not
+  part of this change.
+
+**Upstream FuzeSDLC work (managed files; this repo's copies are reverted by
+governance-sync, so they are not edited here):**
+`.github/actions/llm-endpoint/action.yml` (+ `fuze-code-action`) need no change for the
+key tiering above. They would need: (1) a GitHub-OIDC token exchange in place of the
+static `cf-access-client-*` inputs, and (2) `provision_secrets.py` sourcing
+`SRC_LITELLM_CI_KEY_HOSTED` into public/hosted-runner repos' `LITELLM_CI_KEY`, and
+`OPENAI_API_KEY`/`GEMINI_API_KEY` into `FLEET_SOURCED` (issue work item 1), with the
+parity test.
+
 ## The admin UI
 
 `https://litellm.prod.fuzefront.com/ui`, reached from the Cloudflare App

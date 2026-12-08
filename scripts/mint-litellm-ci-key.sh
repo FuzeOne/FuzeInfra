@@ -33,21 +33,40 @@
 #   --budget <usd>    Max spend before the key is refused (default: 25).
 #   --window <dur>    Budget window, LiteLLM duration string (default: 30d).
 #   --base-url <url>  Gateway base URL (default: http://localhost:4000).
+#   --tier <t>        full (default) | hosted. See "Tiers" below.
 #   --dry-run         Print the request body and exit without calling anything.
+#
+# ── Tiers (FuzeOne/FuzeInfra#724) ────────────────────────────────────────────
+#   full    The in-cluster/self-hosted-runner key: claude-* AND their fallback
+#           hops. Alias a2a-maintain-ci, $25/30d. Unchanged default.
+#   hosted  The key a PUBLIC / GitHub-hosted-runner repo presents to the PUBLIC
+#           gateway (litellm.<prod>, behind Cloudflare Access). It travels the
+#           public internet and sits in a public repo's Actions secrets, so it is
+#           the least-privileged key we mint: ONLY the fallback-tier models
+#           (gpt-4.1*, gemini-*) -- no claude-* -- and a small, short budget. A leak
+#           buys an attacker a few dollars of cheap-model inference, not the
+#           frontier models, not the admin API (virtual keys cannot reach /key/*),
+#           not the master key. Alias ci-hosted-fallback, $5/7d.
+#           Callers on this tier must pin their model(s) to the allowlist
+#           (e.g. ANTHROPIC_MODEL=gpt-4.1); asking for claude-* is refused by the
+#           key's own ACL by design.
 #
 set -euo pipefail
 
 ALIAS="a2a-maintain-ci"
 BUDGET="25"
 WINDOW="30d"
+TIER="full"
+ALIAS_SET=false; BUDGET_SET=false; WINDOW_SET=false
 BASE_URL="${LITELLM_BASE_URL:-http://localhost:4000}"
 DRY_RUN=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --alias)    ALIAS="$2"; shift 2 ;;
-    --budget)   BUDGET="$2"; shift 2 ;;
-    --window)   WINDOW="$2"; shift 2 ;;
+    --alias)    ALIAS="$2"; ALIAS_SET=true; shift 2 ;;
+    --budget)   BUDGET="$2"; BUDGET_SET=true; shift 2 ;;
+    --window)   WINDOW="$2"; WINDOW_SET=true; shift 2 ;;
+    --tier)     TIER="$2"; shift 2 ;;
     --base-url) BASE_URL="$2"; shift 2 ;;
     --dry-run)  DRY_RUN=true; shift ;;
     -h|--help)  sed -n '2,45p' "$0" >&2; exit 0 ;;
@@ -77,6 +96,27 @@ MODELS='[
   "gemini-flash-latest",
   "gemini-flash-lite-latest"
 ]'
+
+# Hosted tier: the fallback TARGETS only -- every hop in routerSettings.fallbacks,
+# and nothing Anthropic. tests/test_litellm_tiered_ci.py asserts this set is a
+# subset of the gateway's fallback hops and contains no claude-*.
+HOSTED_MODELS='[
+  "gpt-4.1",
+  "gpt-4.1-mini",
+  "gemini-flash-latest",
+  "gemini-flash-lite-latest"
+]'
+
+case "$TIER" in
+  full) ;;
+  hosted)
+    MODELS="$HOSTED_MODELS"
+    [ "$ALIAS_SET" = true ]  || ALIAS="ci-hosted-fallback"
+    [ "$BUDGET_SET" = true ] || BUDGET="5"
+    [ "$WINDOW_SET" = true ] || WINDOW="7d"
+    ;;
+  *) echo "unknown --tier: ${TIER} (full|hosted)" >&2; exit 2 ;;
+esac
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DELIBERATELY NO rpm_limit / tpm_limit.
@@ -109,7 +149,8 @@ BODY=$(cat <<JSON
   "metadata": {
     "owner": "FuzeInfra CI",
     "workflow": ".github/workflows/a2a-maintain.yml",
-    "purpose": "a2a-maintainer agent; scoped replacement for LITELLM_MASTER_KEY"
+    "tier": "${TIER}",
+    "purpose": "CI agent; scoped replacement for LITELLM_MASTER_KEY"
   }
 }
 JSON
