@@ -1614,6 +1614,8 @@ spec:
             value: "low-priority-runner"
           - name: runnerGroup
             value: "low-priority-runner"
+          - name: githubConfigSecret
+            value: arc-fuzeone-org-runners
           - name: maxRunners
             value: "1"
           - name: minRunners
@@ -1682,6 +1684,8 @@ spec:
             value: "high-priority-runner"
           - name: runnerGroup
             value: "high-priority-runner"
+          - name: githubConfigSecret
+            value: arc-fuzeone-org-runners
           - name: maxRunners
             value: "1"
           - name: minRunners
