@@ -39,8 +39,36 @@ group is therefore its own flag, flipped at its own announced date.
 | Group | Effect when enforced |
 |---|---|
 | `selectionLists` | prefix `selection-lists.`: WRITE/DESCRIBE/CREATE/ALTER/\*_CONFIGS only `selection-list-service`; READ for `readers`; literal `selection-lists.seed.requested`: owner is DENIED write and may READ, WRITE only `seedRequestedWriters`; group prefix `selection-list-service-group` for the owner |
-| `identity` | prefix `identity.`: WRITE only `identity-producer`; READ for `readers`; `anonymousRead: true` keeps unmigrated PLAINTEXT consumers reading during migration |
+| `identity` | prefix `identity.`: WRITE only `identity-producer`; READ for `readers`; `anonymousRead: true` keeps unmigrated PLAINTEXT consumers reading during migration; `dlqWriters`: literal `identity.*.dlq` topics a consumer may WRITE/DESCRIBE (see below) |
 | `topicJob` | CREATE/DESCRIBE/ALTER/DESCRIBE_CONFIGS/ALTER_CONFIGS for `kafka-topics-job` on `selection-lists.` and `identity.`; add `notify.`/`billing.` with `includeNotifyBilling` only at their own cut-over (an ACL there closes them to every PLAINTEXT client) |
+
+### selection-list-service: exact grants (from FuzeFront)
+
+Source of truth in FuzeFront: `services/selection-list-service/src/events/consumer.ts`
+(`clientId` and default group `selection-list-service-group`; groups are
+`${KAFKA_GROUP_ID}-{org-created,org-updated,seed-requested,org-deleted,user-deleted}`),
+`outboxRelay.ts` / `outboxPublisher.ts` (producer; parks to `<topic>.dlq`), and
+`docs/planning/selection-lists-events.md` section "ACLs". Principal: `selection-list-service`.
+
+| Role | Topics | ACL |
+|---|---|---|
+| Producer | `selection-lists.*` (list/item/translation/access/visibility/seed.completed/seed.failed events + their `.dlq`) | WRITE, DESCRIBE (+ CREATE/ALTER/\*_CONFIGS from the owner rule) on prefix `selection-lists.` |
+| Consumer | `selection-lists.seed.requested` | READ (WRITE denied; only `seedRequestedWriters` may write it) |
+| Consumer | `identity.org.created`, `identity.org.updated`, `identity.org.deleted`, `identity.user.deleted` | READ, DESCRIBE on prefix `identity.` via `identity.readers` |
+| Consumer groups | the five groups above | READ, DESCRIBE on group prefix `selection-list-service-group` |
+| DLQ parking | `identity.org.created.dlq`, `identity.org.updated.dlq`, `identity.org.deleted.dlq`, `identity.user.deleted.dlq` | WRITE, DESCRIBE on those four literal topics (`identity.dlqWriters`) |
+
+The DLQ row is the gap this closed: those DLQs live under `identity.`, where only
+`identity-producer` may write, so enforcing `identity` would otherwise make the service's
+poison-message parking fail. Literal topics are used on purpose: a prefix would let the
+service write real `identity.*` events. The template rejects any `dlqWriters` topic that
+is not `identity.*.dlq` and any principal not in `kafka.sasl.users`. Nothing is rendered
+until the `identity` group is `enforce: true`, so this is inert today (SASL is off in prod).
+Topic creation stays with `kafka-topics-job` (`topicJob`); the service does not need CREATE
+on `identity.`. Other FuzeFront consumers of `selection-lists.*` (events doc: "READ for any
+authenticated FuzeFront principal, group ACLs per consumer group") have no named principal
+yet: add one to `users` + `selectionLists.readers` plus its group prefix when a service is
+named, with its own sealed key.
 
 DLQ topics named `<base>.dlq` fall under the same prefix as their base topic, so they
 are covered by the owning service's WRITE. A cross-prefix `*.dlq` rule is not

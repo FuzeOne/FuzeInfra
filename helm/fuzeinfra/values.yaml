@@ -540,6 +540,19 @@ kafka:
         readers: [selection-list-service]
         # Existing PLAINTEXT consumers of identity.* keep READ until they migrate.
         anonymousRead: true
+        # Dead-letter topics a CONSUMER of identity.* writes to. They sit under the
+        # identity. prefix (only `producer` may WRITE it), so without these entries
+        # a consumer's poison-message parking fails once the group is enforced.
+        # Literal topics, never a prefix: the writer gets exactly these and no more.
+        # selection-list-service consumers (FuzeFront services/selection-list-service/
+        # src/events/consumer.ts) park to <topic>.dlq.
+        dlqWriters:
+          - principal: selection-list-service
+            topics:
+              - identity.org.created.dlq
+              - identity.org.updated.dlq
+              - identity.org.deleted.dlq
+              - identity.user.deleted.dlq
       topicJob:
         enforce: false
         principal: kafka-topics-job
