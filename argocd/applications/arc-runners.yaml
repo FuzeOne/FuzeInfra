@@ -176,7 +176,7 @@ spec:
         factor: 2
         maxDuration: 3m
 ---
-# Selected private FuzeOne repos; public access is disabled. Pinned to ci-1.
+# Default pool for FuzeOne repos (FuzeSDLC routes required gates here). Pinned to ci-1.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -206,8 +206,13 @@ spec:
             value: "low-priority-runner"
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
+          # Every FuzeOne repo's required gates target this pool since the
+          # FuzeSDLC rollout of 2026-12-08, so one runner serialises the whole
+          # fleet. 3 fits ci-1 (4 vCPU / 8Gi; a runner+dind pair requests
+          # ~1 vCPU / 2Gi) with headroom; the scheduler, not this number, is
+          # the hard ceiling (see runner-scale-set-values.yaml, ISSUE #586).
           - name: maxRunners
-            value: "1"
+            value: "3"
           - name: minRunners
             value: "1"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
