@@ -16,7 +16,7 @@ concurrency:
 jobs:
   probe:
     # This is the same repo-scoped ARC scale-set name used by FuzeSDLC.
-    runs-on: fuze-runner
+    runs-on: high-priority-runner
     timeout-minutes: 5
     steps:
       - name: Verify ZeptoMail STARTTLS and implicit-TLS egress
