@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-cluster.yml baseline=v1 digest=sha256:5609f62a36ed467b017d3dfb42af0a552739caa994d696720a8373b833f97b76
+# fuze:managed template=fuze-cluster.yml baseline=v1 digest=sha256:29d24fc8ad9e06d7f4ce15309671c51fc47b5b7de1e3b4157ef88c5cc5ec909f
 name: Fuze (cluster-capable)
 
 # THE PRIVILEGED HALF OF THE `@fuze` ENTRYPOINT. Identical trigger surface to
@@ -81,7 +81,7 @@ jobs:
           github.event.assignee.login == 'fuze' &&
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
       )
-    runs-on: high-priority-runner
+    runs-on: staging
     permissions:
       contents: write
       pull-requests: write

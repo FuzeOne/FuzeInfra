@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-code-review.yml baseline=v1 digest=sha256:75e211b0c67018f0f55516916fc74e95b9f33611fb39e0b76f60ae0233171a06
+# fuze:managed template=fuze-code-review.yml baseline=v1 digest=sha256:d5fc9a5215b19482f4299fd0cea9fd0212731adb91fca6381ae17786c5d5514e
 name: Fuze Code Review
 
 # THE CANONICAL LLM CODE REVIEW + APPROVAL GATE — now a MANDATORY approve-or-fail check.

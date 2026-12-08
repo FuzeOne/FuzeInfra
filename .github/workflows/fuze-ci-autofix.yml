@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-ci-autofix.yml baseline=v1 digest=sha256:586e8d6c24923efb42b62be2980fe91881189a212614b3e85afd280b5cc5c9e4
+# fuze:managed template=fuze-ci-autofix.yml baseline=v1 digest=sha256:8e6eb4c35bea0e4e268a408f1dce3e0bd70c98d940c920bd83ead88adf08eff4
 name: Fuze Auto-Fix CI
 
 # RENAMED from claude-ci-autofix.yml (the claude-* -> fuze-* fleet rename; see

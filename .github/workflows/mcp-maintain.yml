@@ -1,4 +1,4 @@
-# fuze:managed template=mcp-maintain.yml baseline=v1 digest=sha256:6d7ae20d4d826e173c50fe607f2dda87b2f61a26b4705d67ccc29b619728c10e
+# fuze:managed template=mcp-maintain.yml baseline=v1 digest=sha256:b768c2ae0b80969541b0fcfb816b88cce3cb5fdc67bc5d2c96a843ac5d481c2f
 name: MCP Maintain
 
 # Keeps this repo's Model Context Protocol (MCP) surface current, as part of CI. The
