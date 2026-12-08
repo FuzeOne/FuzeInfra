@@ -152,22 +152,6 @@ jobs:
             echo "registered $app"
           done
 
-      # One-time retirement path for the legacy izzywdev/FuzeFront ARC scale set.
-      # This is opt-in and only deletes the exact Application; its finalizer
-      # cascades deletion to the scale set resources it owns.
-      - name: Retire legacy FuzeFront runner scale set
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.retire_fuzefront_runner }}
-        run: |
-          set -euo pipefail
-          export KUBECONFIG=/tmp/kubeconfig
-          kubectl -n argocd delete application arc-runners-fuzefront \
-            --ignore-not-found=true --wait=true --timeout=300s
-          if kubectl -n argocd get application arc-runners-fuzefront >/dev/null 2>&1; then
-            echo "::error::arc-runners-fuzefront still exists after deletion."
-            exit 1
-          fi
-          echo "Retired arc-runners-fuzefront and its managed resources."
- 
           # If an Argo Application has a Running sync operation from a previous
           # commit, `kubectl patch` to start a new sync is silently ignored —
           # the old operation must complete or be terminated first. This caused a
@@ -223,6 +207,22 @@ jobs:
       #            make prod deploys red for pre-existing conditions and train
       #            people to ignore the result — the same failure in a new place.
       # Health is still reported, as a warning, so a degraded app stays visible.
+      # One-time retirement path for the legacy izzywdev/FuzeFront ARC scale set.
+      # This is opt-in and deletes only the named Application; its finalizer
+      # cascades deletion to the scale-set resources it owns.
+      - name: Retire legacy FuzeFront runner scale set
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.retire_fuzefront_runner }}
+        run: |
+          set -euo pipefail
+          export KUBECONFIG=/tmp/kubeconfig
+          kubectl -n argocd delete application arc-runners-fuzefront \
+            --ignore-not-found=true --wait=true --timeout=300s
+          if kubectl -n argocd get application arc-runners-fuzefront >/dev/null 2>&1; then
+            echo "::error::arc-runners-fuzefront still exists after deletion."
+            exit 1
+          fi
+          echo "Retired arc-runners-fuzefront and its managed resources."
+
       - name: Wait for ArgoCD syncs to land
         run: |
           set -euo pipefail
