@@ -15,7 +15,7 @@ import yaml
 
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,38}$")
 IDENT = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
-REPO = re.compile(r"^izzywdev/[A-Za-z0-9_.-]+$")
+REPO = re.compile(r"^(?:izzywdev|FuzeOne)/[A-Za-z0-9_.-]+$")
 BRANCH = re.compile(r"^[A-Za-z0-9._/-]{1,120}$")
 PATH = re.compile(r"^deploy/[A-Za-z0-9._/-]+\.ya?ml$")
 
