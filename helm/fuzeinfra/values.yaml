@@ -610,7 +610,7 @@ kafkaUi:
       # The same Authentik group already gates Grafana (grafana.oidc
       # .roleAttributePath) and ArgoCD (argocd/cluster-settings/argocd-rbac-cm
       # .yaml -> `g, fuzeinfra-admins, role:admin`). It is created by the
-      # groups-fuzeinfra-admins.yaml blueprint in izzywdev/FuzeFront. Renaming it
+      # groups-fuzeinfra-admins.yaml blueprint in FuzeOne/FuzeFront. Renaming it
       # in one consumer silently removes everyone's access in that consumer only.
       adminGroup: fuzeinfra-admins
       # Name of the kafka-ui role the group is mapped onto. Internal identifier

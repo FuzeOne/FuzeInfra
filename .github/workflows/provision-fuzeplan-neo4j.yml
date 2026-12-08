@@ -113,7 +113,7 @@ jobs:
                   helm/fuzeinfra/values-contabo.yaml
           git commit -m "feat(neo4j): provision FuzePlan dedicated Neo4j instance (#157)"
           git push origin "$branch"
-          pr_body="Provisions the FuzePlan dedicated Neo4j StatefulSet via GitOps. Adds strict-scoped ciphertext for the fuzeinfra/neo4j-fuzeplan-credentials Secret (key: password) and flips serviceNeo4jInstances[fuzeplan].enabled to true. FUZEPLAN_NEO4J_PASSWORD is now set on izzywdev/FuzePlan. No plaintext secret material. After merge, Argo applies the SealedSecret; the controller decrypts it and the StatefulSet boots with NEO4J_AUTH=neo4j/\$(NEO4J_PASSWORD). Bolt address: bolt://fuzeinfra-neo4j-fuzeplan.fuzeinfra.svc.cluster.local:7687. Resolves the GitOps gap from #157."
+          pr_body="Provisions the FuzePlan dedicated Neo4j StatefulSet via GitOps. Adds strict-scoped ciphertext for the fuzeinfra/neo4j-fuzeplan-credentials Secret (key: password) and flips serviceNeo4jInstances[fuzeplan].enabled to true. FUZEPLAN_NEO4J_PASSWORD is now set on FuzeOne/FuzePlan. No plaintext secret material. After merge, Argo applies the SealedSecret; the controller decrypts it and the StatefulSet boots with NEO4J_AUTH=neo4j/\$(NEO4J_PASSWORD). Bolt address: bolt://fuzeinfra-neo4j-fuzeplan.fuzeinfra.svc.cluster.local:7687. Resolves the GitOps gap from #157."
           gh pr create \
             --repo FuzeOne/FuzeInfra \
             --base main \
