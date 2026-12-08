@@ -105,7 +105,7 @@ jobs:
                   helm/fuzeinfra/values-contabo.yaml
           git commit -m "feat(postgres): provision FuzeSocial database (#149)"
           git push origin "$branch"
-          pr_body="Provisions the fuzesocial database and fuzesocial_app role on the shared FuzeInfra Postgres cluster. Adds strict-scoped ciphertext for the fuzeinfra/fuzesocial-db-credentials Secret and flips the serviceDatabases gate to enabled:true. FUZESOCIAL_DB_PASSWORD is now set on izzywdev/FuzeSocial. No plaintext secret material. Closes #149."
+          pr_body="Provisions the fuzesocial database and fuzesocial_app role on the shared FuzeInfra Postgres cluster. Adds strict-scoped ciphertext for the fuzeinfra/fuzesocial-db-credentials Secret and flips the serviceDatabases gate to enabled:true. FUZESOCIAL_DB_PASSWORD is now set on FuzeOne/FuzeSocial. No plaintext secret material. Closes #149."
           gh pr create \
             --repo FuzeOne/FuzeInfra \
             --base main \
