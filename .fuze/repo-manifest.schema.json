@@ -15,7 +15,7 @@
   "properties": {
     "repo": {
       "type": "string",
-      "description": "owner/name, e.g. izzywdev/FuzeFront"
+      "description": "owner/name, e.g. FuzeOne/FuzeFront"
     },
     "class": {
       "enum": [
@@ -678,7 +678,7 @@
     "clusterOps": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Declares that this repo's `@fuze` entrypoint is CLUSTER-CAPABLE — that it may hold prod cluster credentials and run kubectl/helm/terraform. This is the gate scripts/bootstrap/caps/workflows.py reads before installing `workflow-templates/fuze-cluster.yml`; with the block absent, or `enabled` anything other than literal true, that template is not planned for the repo and neither `secrets.KUBE_CONFIG`, nor terraform, nor the in-cluster runner label appears in any file the installer writes. EXACTLY ONE REPO MAY DECLARE THIS: izzywdev/FuzeInfra, which owns the cluster. CLAUDE.baseline.md 1 forbids a consuming repo from operating the cluster at all, so a product repo carrying this block is declaring a policy violation, not enabling a feature — treat it as a governance finding. THE FLAG IS HALF THE GATE. It decides whether the privileged workflow FILE exists; `vars.FUZE_CLUSTER_ENTRYPOINT == 'true'`, set by a human in the repo's own settings, decides whether it RUNS. Neither the installer nor governance-sync can set a repo variable, so no automated propagation path can switch on prod cluster access by itself.",
+      "description": "Declares that this repo's `@fuze` entrypoint is CLUSTER-CAPABLE — that it may hold prod cluster credentials and run kubectl/helm/terraform. This is the gate scripts/bootstrap/caps/workflows.py reads before installing `workflow-templates/fuze-cluster.yml`; with the block absent, or `enabled` anything other than literal true, that template is not planned for the repo and neither `secrets.KUBE_CONFIG`, nor terraform, nor the in-cluster runner label appears in any file the installer writes. EXACTLY ONE REPO MAY DECLARE THIS: FuzeOne/FuzeInfra, which owns the cluster. CLAUDE.baseline.md 1 forbids a consuming repo from operating the cluster at all, so a product repo carrying this block is declaring a policy violation, not enabling a feature — treat it as a governance finding. THE FLAG IS HALF THE GATE. It decides whether the privileged workflow FILE exists; `vars.FUZE_CLUSTER_ENTRYPOINT == 'true'`, set by a human in the repo's own settings, decides whether it RUNS. Neither the installer nor governance-sync can set a repo variable, so no automated propagation path can switch on prod cluster access by itself.",
       "properties": {
         "enabled": {
           "type": "boolean",

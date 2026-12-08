@@ -188,7 +188,7 @@ jobs:
             echo "sync triggered for $app"
           done
 
-      # One-time retirement path for the legacy izzywdev/FuzeFront ARC scale set.
+      # One-time retirement path for the legacy FuzeOne/FuzeFront ARC scale set.
       # This is opt-in and deletes only the named Application; its finalizer
       # cascades deletion to the scale-set resources it owns.
       - name: Retire legacy FuzeFront runner scale set

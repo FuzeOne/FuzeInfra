@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/contabo"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/notify"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/contabo"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/notify"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
 )
 
 // Config holds provider-level configuration for the Contabo cloud provider.

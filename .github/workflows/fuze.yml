@@ -6,7 +6,7 @@ name: Fuze
 # `@fuze` on an issue, an issue comment, a PR review or a review comment.
 #
 # WHY THIS EXISTS AS A CANONICAL TEMPLATE AT ALL. `@fuze` was a real, working entrypoint in
-# exactly ONE repo (izzywdev/FuzeInfra) and in no other, so `@fuze` in any other repo was a
+# exactly ONE repo (FuzeOne/FuzeInfra) and in no other, so `@fuze` in any other repo was a
 # mention nothing answered. Community issue templates already seed `@fuze — please triage.`
 # (community-templates/.github/ISSUE_TEMPLATE/*.md), and the baseline documents `@fuze` as
 # the delegation handle, so 21 of 22 repos were pointed at a handler they did not have.

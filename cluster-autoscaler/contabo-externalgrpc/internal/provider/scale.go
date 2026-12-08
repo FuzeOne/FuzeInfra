@@ -8,8 +8,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/contabo"
-	"github.com/izzywdev/fuzeinfra/contabo-externalgrpc/internal/protos"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/contabo"
+	"github.com/FuzeOne/FuzeInfra/contabo-externalgrpc/internal/protos"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

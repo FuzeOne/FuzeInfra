@@ -83,14 +83,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeInfra"
+            value: "https://github.com/FuzeOne/FuzeInfra"
           - name: runnerScaleSetName
             value: "staging"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -158,7 +158,7 @@ spec:
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -218,14 +218,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeHub"
+            value: "https://github.com/FuzeOne/FuzeHub"
           - name: runnerScaleSetName
             value: "fuzehub"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -285,14 +285,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeSales"
+            value: "https://github.com/FuzeOne/FuzeSales"
           - name: runnerScaleSetName
             value: "fuzesales"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -352,14 +352,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeSocial"
+            value: "https://github.com/FuzeOne/FuzeSocial"
           - name: runnerScaleSetName
             value: "fuzesocial"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -419,14 +419,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeContact"
+            value: "https://github.com/FuzeOne/FuzeContact"
           - name: runnerScaleSetName
             value: "fuzecontact"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -486,14 +486,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeService"
+            value: "https://github.com/FuzeOne/FuzeService"
           - name: runnerScaleSetName
             value: "fuzeservice"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -555,14 +555,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzePicker"
+            value: "https://github.com/FuzeOne/FuzePicker"
           - name: runnerScaleSetName
             value: "fuzepicker"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -622,14 +622,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeMarket"
+            value: "https://github.com/FuzeOne/FuzeMarket"
           - name: runnerScaleSetName
             value: "fuzemarket"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -736,7 +736,7 @@ spec:
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -793,14 +793,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeAgent"
+            value: "https://github.com/FuzeOne/FuzeAgent"
           - name: runnerScaleSetName
             value: "fuzeagent"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -850,14 +850,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzePlan"
+            value: "https://github.com/FuzeOne/FuzePlan"
           - name: runnerScaleSetName
             value: "fuzeplan"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -907,14 +907,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeDeploy"
+            value: "https://github.com/FuzeOne/FuzeDeploy"
           - name: runnerScaleSetName
             value: "fuzedeploy"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -964,14 +964,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeBI"
+            value: "https://github.com/FuzeOne/FuzeBI"
           - name: runnerScaleSetName
             value: "fuzebi"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1021,14 +1021,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeExecutive"
+            value: "https://github.com/FuzeOne/FuzeExecutive"
           - name: runnerScaleSetName
             value: "fuzeexecutive"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1078,14 +1078,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeFinance"
+            value: "https://github.com/FuzeOne/FuzeFinance"
           - name: runnerScaleSetName
             value: "fuzefinance"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1135,14 +1135,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeCall"
+            value: "https://github.com/FuzeOne/FuzeCall"
           - name: runnerScaleSetName
             value: "fuzecall"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1192,14 +1192,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeKeys"
+            value: "https://github.com/FuzeOne/FuzeKeys"
           - name: runnerScaleSetName
             value: "fuzekeys"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1249,14 +1249,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeX"
+            value: "https://github.com/FuzeOne/FuzeX"
           - name: runnerScaleSetName
             value: "fuzex"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1306,14 +1306,14 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/FuzeMerchandize"
+            value: "https://github.com/FuzeOne/FuzeMerchandize"
           - name: runnerScaleSetName
             value: "fuzemerchandize"
           - name: maxRunners
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1379,7 +1379,7 @@ spec:
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
@@ -1455,7 +1455,7 @@ spec:
             value: "5"
           - name: minRunners
             value: "0"
-    - repoURL: https://github.com/izzywdev/FuzeInfra.git
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
   destination:
