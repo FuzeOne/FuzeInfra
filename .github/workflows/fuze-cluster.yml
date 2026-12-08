@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-cluster.yml baseline=v1 digest=sha256:29d24fc8ad9e06d7f4ce15309671c51fc47b5b7de1e3b4157ef88c5cc5ec909f
+# fuze:managed template=fuze-cluster.yml baseline=v1 digest=sha256:957c3144e6ae93b545f0640cb147c1371cf9822acc388c453eee3a460feb8626
 name: Fuze (cluster-capable)
 
 # THE PRIVILEGED HALF OF THE `@fuze` ENTRYPOINT. Identical trigger surface to
@@ -26,13 +26,14 @@ name: Fuze (cluster-capable)
 # can turn on prod cluster access by itself. Activate with:
 #     gh variable set FUZE_CLUSTER_ENTRYPOINT --repo <owner/repo> --body true
 #
-# `runs-on: staging` IS DELIBERATE AND IS NOT A PLACEHOLDER. This job must run on the
+# `runs-on: high-priority-runner` IS DELIBERATE AND IS NOT A PLACEHOLDER. This job must run on an
 # in-cluster ARC pool: the LiteLLM gateway it routes through is ClusterIP-only behind a
 # NetworkPolicy that allowlists the `arc-runners` namespace, so a GitHub-hosted runner
 # cannot reach it at all. The file is listed in `lib/render.RUNNER_EXEMPT` so the installer
 # does NOT overwrite this with the repo's general-purpose `ci.runner` — that pool is chosen
-# for ordinary CI, and silently relocating a KUBE_CONFIG-holding job onto it is not a
-# rendering detail. A `runs-on:` naming a pool that does not exist does not fail, it QUEUES
+# for ordinary CI, and silently relocating a KUBE_CONFIG-holding job is not a
+# rendering detail. The high-priority-runner scale set is in `arc-runners`, so it retains
+# the required cluster network path. A `runs-on:` naming a pool that does not exist QUEUES
 # FOREVER (governance/ci-runners.md), which is a second reason this file must not reach a
 # repo without that pool.
 #
@@ -81,7 +82,7 @@ jobs:
           github.event.assignee.login == 'fuze' &&
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
       )
-    runs-on: staging
+    runs-on: high-priority-runner
     permissions:
       contents: write
       pull-requests: write
