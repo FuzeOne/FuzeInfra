@@ -587,7 +587,7 @@ class RunsInThePublicRepo(unittest.TestCase):
         counter and the recovered-run ledger). Left pointing at the authoring repo, every
         run would read and write its state in a repo this workflow does not run in - and
         the hysteresis counter would be shared with a watcher that no longer exists."""
-        self.assertEqual(_hub_default(), "izzywdev/FuzeInfra")
+        self.assertEqual(_hub_default(), "FuzeOne/FuzeInfra")
 
     def test_the_fleet_list_is_not_vendored_into_this_repo(self):
         """The hub owns the list. A committed copy here is a second source of truth that
