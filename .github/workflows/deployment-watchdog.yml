@@ -17,9 +17,9 @@
 #      maxSize raise that fleet-wide CI was blocked on.
 #   4. Nothing alerted. It was found by hand, days later.
 #
-# WHY ubuntu-latest AND NOT `runs-on: staging` (do not "fix" this):
+# WHY ubuntu-latest AND NOT `runs-on: high-priority-runner` (do not "fix" this):
 # every other cluster-touching workflow in this repo runs on the self-hosted
-# `staging` ARC runner, which lives INSIDE the cluster it would be watching. A
+# `high-priority-runner` ARC runner, which lives INSIDE the cluster it would be watching. A
 # watchdog hosted by its own subject cannot start when the subject is the thing
 # that is broken — during this very incident the fleet's CI was blocked on an
 # autoscaler change that could not deploy. FuzeInfra is PUBLIC, so hosted

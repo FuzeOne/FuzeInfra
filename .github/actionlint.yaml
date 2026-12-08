@@ -3,3 +3,4 @@ self-hosted-runner:
     - staging
     - kind-host
     - fuze-runner
+    - high-priority-runner

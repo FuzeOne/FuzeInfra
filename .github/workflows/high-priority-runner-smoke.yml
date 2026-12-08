@@ -1,0 +1,17 @@
+name: high-priority-runner-smoke
+# Verifies the shared organization ARC high-priority-runner scale set on ci-2.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: high-priority-runner
+    timeout-minutes: 5
+    steps:
+      - name: Prove we ran on the high-priority runner on ci-2
+        run: |
+          echo "runner name : $RUNNER_NAME"
+          echo "runner os   : $RUNNER_OS / $RUNNER_ARCH"
+          echo "hostname    : $(hostname)"
+          echo "high-priority runner OK"

@@ -81,7 +81,7 @@ jobs:
           github.event.assignee.login == 'fuze' &&
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
       )
-    runs-on: staging
+    runs-on: high-priority-runner
     permissions:
       contents: write
       pull-requests: write

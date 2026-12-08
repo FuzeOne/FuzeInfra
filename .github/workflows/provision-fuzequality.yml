@@ -36,7 +36,7 @@ env:
 jobs:
   provision:
     if: inputs.phase == 'provision'
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     environment: production
     steps:

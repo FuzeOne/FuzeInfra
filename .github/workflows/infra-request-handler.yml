@@ -58,7 +58,7 @@ concurrency:
 
 jobs:
   reconcile:
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     # AWS creds for the S3 remote backend — needed by EVERY terraform step
     # (init/plan/apply), not just init. Without these on the plan/apply steps the

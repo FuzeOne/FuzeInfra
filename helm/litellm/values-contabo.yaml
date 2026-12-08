@@ -70,7 +70,7 @@ networkPolicy:
     # FuzeFront chat-service + doc indexer (LITELLM_URL, and the indexer's
     # /embeddings calls).
     - fuzefront
-    # ARC self-hosted runner pods (`runs-on: staging`). CI agents talk to the
+    # ARC self-hosted runner pods (`runs-on: high-priority-runner`). CI agents talk to the
     # gateway instead of holding a provider key: .github/workflows/a2a-maintain.yml
     # points ANTHROPIC_BASE_URL at this Service. Reaching the gateway from INSIDE
     # the cluster is what lets it stay ClusterIP-only — the alternative was a

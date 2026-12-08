@@ -201,7 +201,7 @@ litellm-secret-reader` and `logs job/fuzeinfra-sealed-secrets-sync` both pass.
   `cancel-in-progress: false`, so queries queue behind each other rather than
   cancelling. Expect to wait if someone else is querying.
 - **Truncated.** kubectl output is cut at 200 KB, curl output at 20 KB.
-- **Self-hosted runners.** It runs on `runs-on: staging` (the ARC scale set), so it is
+- **Self-hosted runners.** It runs on `runs-on: high-priority-runner` (the ARC scale set), so it is
   independent of hosted-minutes exhaustion — but if the scale set is down, the run
   queues instead of failing fast.
 - **One cluster.** The kubeconfig is the Contabo k3s prod cluster. There is no

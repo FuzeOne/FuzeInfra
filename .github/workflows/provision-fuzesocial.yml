@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   provision:
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     environment: production
     steps:

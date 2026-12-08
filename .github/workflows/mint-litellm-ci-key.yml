@@ -54,7 +54,7 @@ permissions:
 jobs:
   mint:
     name: Mint a2a-maintain-ci key
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     environment: fuzeinfra-ops
     steps:

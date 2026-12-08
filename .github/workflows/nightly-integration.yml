@@ -46,7 +46,7 @@ concurrency:
 
 jobs:
   integration:
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     outputs:
       ran: ${{ steps.detect.outputs.ran }}
@@ -149,7 +149,7 @@ jobs:
       ${{ always() && needs.integration.result == 'failure' &&
           needs.integration.outputs.ran == 'true' &&
           !startsWith(github.ref_name, 'nightly-autofix-') }}
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1
