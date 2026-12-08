@@ -58,7 +58,7 @@ name: A2A Maintain
 # instead of printing a clean "completed" it has not earned.
 #
 # Nothing FuzeInfra-specific came across: no `ANTHROPIC_BASE_URL` pointing at that repo's
-# in-cluster gateway (llm-endpoint probes it generically), no `runs-on: staging` pin (see
+# in-cluster gateway (llm-endpoint probes it generically), no `runs-on: high-priority-runner` pin (see
 # the preflight comment below), and no `helm/litellm/**` references.
 #
 # The `a2a-maintainer`

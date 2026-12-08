@@ -15,7 +15,7 @@ concurrency:
 jobs:
   inspect:
     # Direct cluster access is intentionally isolated on the tainted CI pool.
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     steps:
       - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0

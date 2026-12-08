@@ -890,7 +890,7 @@ def test_auto_terminate_targets_the_existing_purpose_built_workflow():
 def test_workflow_runs_on_a_hosted_runner_not_the_cluster_it_watches():
     """A watchdog hosted by its own subject cannot start when the subject is broken.
 
-    Every other cluster-touching workflow here uses `runs-on: staging`, an ARC
+    Every other cluster-touching workflow here uses `runs-on: high-priority-runner`, an ARC
     runner INSIDE the prod cluster. This one must not.
     """
     yaml = pytest.importorskip("yaml")

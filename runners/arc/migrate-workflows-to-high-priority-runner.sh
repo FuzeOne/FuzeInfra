@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# migrate-workflows-to-staging.sh
+# migrate-workflows-to-high-priority-runner.sh
 # -----------------------------------------------------------------------------
-# Flips `runs-on: ubuntu-latest` -> `runs-on: staging` for the FuzeInfra CI /
+# Flips `runs-on: ubuntu-latest` -> `runs-on: high-priority-runner` for the FuzeInfra CI /
 # build / delegation workflows, leaving the ARC-management workflows (which must
 # rebuild the runners from hosted minutes) untouched. See WORKFLOW-MIGRATION.md
 # and issue #236.
@@ -10,8 +10,8 @@
 # The Claude GitHub App can't write .github/workflows/**, so run this locally
 # and commit the result with a PAT that has `workflow` scope.
 #
-#   bash runners/arc/migrate-workflows-to-staging.sh          # critical+high+medium
-#   bash runners/arc/migrate-workflows-to-staging.sh --all    # + optional
+#   bash runners/arc/migrate-workflows-to-high-priority-runner.sh          # critical+high+medium
+#   bash runners/arc/migrate-workflows-to-high-priority-runner.sh --all    # + optional
 # =============================================================================
 set -euo pipefail
 
@@ -53,7 +53,7 @@ for f in "${files[@]}"; do
     continue
   fi
   if grep -qE '^\s*runs-on:\s*ubuntu-latest\s*$' "$path"; then
-    sed -i -E 's/^(\s*)runs-on:\s*ubuntu-latest\s*$/\1runs-on: staging/' "$path"
+    sed -i -E 's/^(\s*)runs-on:\s*ubuntu-latest\s*$/\1runs-on: high-priority-runner/' "$path"
     echo "migrated: $path"
   else
     echo "no ubuntu-latest job (or already migrated): $path"

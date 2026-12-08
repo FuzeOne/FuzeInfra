@@ -1,79 +1,40 @@
-# Migrating FuzeInfra workflows off `ubuntu-latest` → self-hosted `staging`
+# FuzeInfra workflow runner allocation
 
-Tracking issue: **#236**. The Claude GitHub App cannot write to `.github/workflows/**`
-(it lacks the `workflows` permission), so this migration is delivered as
-ready-to-apply diffs + an apply script that a maintainer runs locally.
+FuzeInfra's active in-cluster workflow jobs target the organization ARC scale set
+with the bare label `high-priority-runner`. Its pods are pinned to `ci-2` by
+`runners/arc/high-priority-runner-values.yaml`; the scale set and runner group
+are defined in `argocd/applications/arc-runners.yaml`.
 
-## Why
+The organization runner group must use selected-repository access for FuzeFront
+and FuzeInfra. Public repository access is enabled for this group, so workflow
+code from public pull requests can execute on the self-hosted runner. Keep the
+group selected-repository scoped, and do not broaden it to all repositories.
 
-When org-hosted Actions minutes are exhausted, every `ubuntu-latest` job dies in
-~2s with no logs — including **`claude.yml`**, the cross-repo `@fuze` handler.
-That is exactly why delegated issues sat un-actioned. Moving the handler and the
-CI/build jobs onto the always-available ARC scale set (`runs-on: staging`) makes
-delegation, builds, and prod introspection independent of hosted minutes.
+## Recovery workflows stay hosted
 
-> Prerequisite for the compose/build jobs: the runners must be on the FuzeInfra
-> runner image (docker compose + buildx). See `runners/arc/Dockerfile` and flip
-> `image:` in `runner-scale-set-values.yaml` first — otherwise `infrastructure-tests`
-> etc. will still fail with `unknown shorthand flag: 'f' in -f`.
+Cluster recovery paths must stay on `ubuntu-latest`, including:
 
-## Current state (already migrated)
+- `cluster-query.yml` — read-only kubectl against production
+- `cluster-node-status.yml` — node and ARC status
+- `deploy-prod.yml` — production ArgoCD sync
+- `apply-cluster-config.yml` — applies production bootstrap manifests
+- ARC controller and scale-set bootstrap/recovery workflows
 
-Most infra workflows are **already** `runs-on: staging`: `helm-validate`,
-`deploy-prod`, `harden-gate`, `argocd-register`, `cluster-query`,
-`nightly-integration`, `governance-nightly`, `tf-elastic-drift-check`,
-`infra-request-handler`, `infra-request-apply-on-approve`,
-`argo-outofsync-autofix`, `apply-cluster-config`, `arc-smoke-test`.
-`kind-validate` runs on **`ubuntu-latest`** — it was moved off the
-`[self-hosted, kind-host]` host runner after that runner went offline on
-2026-07-24 and silently stopped the gate for days (see runners/README.md).
+These jobs must remain reachable while the cluster and its runners are down.
 
-## MUST stay on `ubuntu-latest` (chicken-and-egg — they rebuild the runners)
+## Targeting rule
 
-`arc-bootstrap`, `arc-reset`, `arc-reinstall-scaleset`, `arc-restart-listener`,
-`arc-debug`, `arc-diagnose`, and the new `build-runner-image` (it builds the
-image the runners use). **Do not touch these.**
+ARC scale sets match the bare scale-set name. FuzeInfra jobs use:
 
-## Migrate: `ubuntu-latest` → `staging`
-
-| Workflow | Line | Priority | Why |
-|---|---|---|---|
-| `claude.yml` | 44 | **critical** | the `@fuze` handler — must not depend on hosted minutes |
-| `claude-smoke.yml` | 22 | high | smoke-checks the handler |
-| `claude-auto-pr.yml` | 18 | high | opens PRs from `claude/**` branches |
-| `infrastructure-tests.yml` | 22 | high | uses `docker compose` (needs the runner image) |
-| `ci-failure-triage.yml` | 45 | medium | CI triage |
-| `auto-merge.yml` | 43 | medium | PR automation (`gh` only) |
-| `update-ignore-list.yml` | 17 | medium | repo housekeeping |
-| `argo-deploy-notify.yml` | 32 | medium | notification |
-| `grafana-crit-fix.yml` | 59, 104 | medium | cluster-facing |
-| `provision-mendys.yml` | 23 | medium | runs `kubectl` against the cluster |
-| `rotate-sealed-secret.yml` | 59 | medium | runs `kubectl`/`kubeseal` against the cluster |
-| `ca-provider-image.yml` | 22 | optional | image build (needs buildx — runner image has it) |
-| `terraform-plan-apply.yml` | 94, 232 | optional | Terraform CD |
-| `deploy-ec2.yml` | 75, 184, 241, 684 | optional | AWS EC2 deploy (independent of the k3s cluster) |
-| `actionlint.yml` | 27 | optional | pure YAML lint |
-
-> `claude-ci-autofix.yml` is a **reusable-workflow caller**
-> (`uses: FuzeOne/FuzeSDLC/.github/workflows/reusable-claude-ci-autofix.yml@main`). It has
-> no `runs-on` of its own — the runner is now chosen **here**, by passing a `runner:` input
-> to the reusable workflow. (This previously said the `runs-on` lived in the AITools repo
-> and had to be migrated there. AITools has been retired into FuzeSDLC, and hard-coding the
-> runner in the hosting repo was the defect: a reusable workflow's job runs in the CALLER's
-> context and bills to the CALLER, so the hosting repo can never know the right value.)
-> `cluster-query.yml` is **already** on `staging` (issue text was stale).
-
-Use the established bare-label form to match the existing self-hosted workflows:
-
-```diff
--    runs-on: ubuntu-latest
-+    runs-on: staging
+```yaml
+runs-on: high-priority-runner
 ```
 
-## Apply script
+Do not use `[self-hosted, high-priority-runner]`; ARC registers jobs by
+scale-set name, not classic self-hosted labels.
 
-```bash
-bash runners/arc/migrate-workflows-to-staging.sh          # critical + high + medium
-bash runners/arc/migrate-workflows-to-staging.sh --all    # also the optional ones
-git diff .github/workflows                                 # review, then commit with a PAT
-```
+`staging` remains a legacy scale-set entry in the Argo manifest, but active
+FuzeInfra workflows no longer target it. Review live GitHub registrations and
+remaining consumers before removing that legacy entry.
+
+The manual smoke workflow is `.github/workflows/high-priority-runner-smoke.yml`.

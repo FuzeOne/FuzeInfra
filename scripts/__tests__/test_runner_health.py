@@ -262,7 +262,7 @@ def _workflow():
 def test_probe_does_not_run_inside_the_cluster_it_monitors():
     """The blind spot this workflow exists to close.
 
-    ca-health-check.yml runs `runs-on: staging` -- a self-hosted runner in the cluster
+    ca-health-check.yml runs `runs-on: high-priority-runner` -- a self-hosted runner in the cluster
     it inspects. During FuzeInfra#1187 both staging runners were on the broken nodes,
     so it did not go red, it went SILENT: last run 04:56Z on a */15 schedule. A monitor
     hosted inside the thing it monitors cannot report that thing's outage.

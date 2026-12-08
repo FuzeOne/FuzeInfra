@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   reapply-approved:
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1

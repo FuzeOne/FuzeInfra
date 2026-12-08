@@ -9,7 +9,7 @@
 # watching, so the first symptom anyone saw was a PR that would not merge.
 #
 # WHY THIS RUNS ON A GITHUB-HOSTED RUNNER, DELIBERATELY.
-# `ca-health-check.yml` -- the closest existing check -- runs `runs-on: staging`,
+# `ca-health-check.yml` -- the closest existing check -- runs `runs-on: high-priority-runner`,
 # i.e. on a self-hosted runner inside the very cluster it inspects. During #1187
 # both staging runners were on the broken nodes, so that workflow did not fail:
 # it stopped running entirely. Last execution 04:56Z on a */15 schedule, silent

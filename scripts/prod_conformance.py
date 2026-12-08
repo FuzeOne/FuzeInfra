@@ -9,7 +9,7 @@ be — and until now nothing measured any of them. The answer was a human counti
 entries, and a repo that BUILDS a thing was repeatedly mistaken for a cluster that RUNS it.
 
 WHY IT RUNS IN-CLUSTER
-`runs-on: staging` is an ARC runner inside this cluster, so it can reach every ClusterIP
+`runs-on: high-priority-runner` is an ARC runner inside this cluster, so it can reach every ClusterIP
 Service by its DNS name. That matters more than convenience: it means no product needs a
 public hostname for this to work, and the probe therefore does not create a reason to keep
 one. Probing from outside would have required exactly the per-product public ingress that

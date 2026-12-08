@@ -50,7 +50,7 @@ concurrency:
 jobs:
   admin:
     name: ${{ inputs.action }}
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     environment: production
     steps:

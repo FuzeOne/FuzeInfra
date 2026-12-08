@@ -34,7 +34,7 @@ jobs:
     # Use the scale-set NAME, not [self-hosted, staging]. The controller self-heal
     # CronJob (arc-systems) auto-recovers stuck-controller and missing-pool-label
     # failure modes. Self-hosted = no GitHub Actions minutes consumed.
-    runs-on: staging
+    runs-on: high-priority-runner
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1

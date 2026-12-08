@@ -6,7 +6,7 @@ mint-litellm-ci-key.sh.
 
 WHY THIS FILE CHANGED SHAPE, AND WHY IT ISN'T A REVERT. This suite used to read
 `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` / `ANTHROPIC_DEFAULT_*` /
-`CLAUDE_CODE_DISABLE_*` out of `jobs.fuze.env` and required `runs-on: staging`.
+`CLAUDE_CODE_DISABLE_*` out of `jobs.fuze.env` and required `runs-on: high-priority-runner`.
 That was true of the FuzeInfra-only fork of this file (#560, 2026-08-19). PR #836
 (2026-09-02) replaced that fork with the stamped FuzeSDLC canonical — the SAME
 migration test_litellm_ci_routing.py already documents for a2a-maintain.yml — and
@@ -18,7 +18,7 @@ queue forever in the other 21). It resolves the gateway through
 `./.github/actions/fuze-code-action` -> `./.github/actions/llm-endpoint`, which
 probes generically and falls back to a direct vendor key.
 
-The old fork's shape (in-cluster env pins, `runs-on: staging`) didn't disappear —
+The old fork's shape (in-cluster env pins, `runs-on: high-priority-runner`) didn't disappear —
 it lives on, by design, in the two workflows that genuinely run in-cluster and
 are deliberately `# fuze:fork` (never reconciled from the canonical):
 `governance-nightly.yml` and `nightly-integration.yml`. Neither of those is the
@@ -135,7 +135,7 @@ def test_gateway_base_url_is_configurable_not_hardcoded_standalone():
 
 def test_job_runs_on_the_unprivileged_hosted_runner():
     """`fuze.yml` is the baseline `@fuze` entrypoint installed fleet-wide; the
-    cluster-capable variant that must run on `staging` lives in fuze-cluster.yml,
+    cluster-capable variant that must run on `high-priority-runner` lives in fuze-cluster.yml,
     opt-in per-repo. Pinning THIS file to a self-hosted pool that exists only in
     FuzeInfra would queue forever in every other onboarded repo
     (governance/ci-runners.md) and would hand a privileged runner label to repos

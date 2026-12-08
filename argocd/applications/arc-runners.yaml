@@ -49,52 +49,16 @@
 # =============================================================================
 ---
 # -----------------------------------------------------------------------------
-# staging  ->  workflows target it with `runs-on: staging`
+# staging is the legacy repo-scoped FuzeInfra runner scale set. Active FuzeInfra
+# workflow jobs now target the organization scale set `high-priority-runner`
+# (see the application below), which runs on ci-2. Keep this legacy Application
+# in place at minRunners=0 while checking for stale registrations; no current
+# FuzeInfra workflow should target `runs-on: staging`.
 #
-# NAMING-DRIFT AUDIT (2026-09-06, FuzeInfra issue tracking this file's naming
-# convention — see the fuzesdlc block below for the sibling finding):
-#
-# CONFIRMED: this set's githubConfigUrl is izzywdev/FuzeInfra, not a repo named
-# "staging" — live-verified via cluster-query (`autoscalingrunnerset.actions.
-# github.com/staging`, 1 current runner, spec.githubConfigUrl=FuzeInfra) and the
-# listener pod `staging-<hash>-listener` in arc-systems. Every OTHER set in this
-# file (20 of 21) is named after the repo it serves (fuzehub, fuzesales, ...),
-# so "staging" is the one name here that does not identify its repo — exactly
-# the convention violation flagged.
-#
-# WHY IT IS NAMED THIS AND WHY IT IS NOT A QUICK FIX: this is not a mistaken
-# one-off — it is FuzeInfra's own dedicated, always-on CI pool, and the FIRST
-# ARC runner this fleet ever created (commit cc6b693, "org-level ARC staging
-# runner for izzywdev"), predating the per-repo-name convention entirely. It
-# was later deliberately adopted as FuzeInfra's own CI pool name in issue #236
-# / runners/arc/WORKFLOW-MIGRATION.md ("Migrating FuzeInfra workflows off
-# ubuntu-latest -> self-hosted staging"). `runs-on: staging` is hardcoded today
-# in ~35 FuzeInfra workflow files, including cluster-critical ones: deploy-prod,
-# cluster-query, infra-request-handler, infra-request-apply-on-approve,
-# argo-outofsync-autofix, helm-validate, governance-nightly, nightly-integration
-# (full list: `git grep -l 'runs-on: staging' -- '*.yml'`). Renaming the
-# `runnerScaleSetName` parameter here WITHOUT renaming every one of those
-# `runs-on:` lines in the same merge queues every one of them forever the
-# moment Argo syncs — exactly the hazard the fuzesdlc block below hit for a
-# single repo; here the blast radius is FuzeInfra's own deploy/CI pipeline.
-#
-# TARGET NAME: FuzeSDLC's governance/ci-runners.md already establishes the
-# family's target naming convention as the uniform constant `fuze-runner` (see
-# the fuzesdlc block below, which has already migrated). Renaming `staging` to
-# match its own repo name (`fuzeinfra`) would fix the immediate violation but
-# create a second name that would just need renaming again once the rest of
-# the fleet uniforms on `fuze-runner` — so `fuze-runner` is the recommended
-# target, not `fuzeinfra`. On a personal account each set is repo-scoped by
-# `githubConfigUrl`, so FuzeInfra's `fuze-runner` set cannot collide with
-# FuzeSDLC's `fuze-runner` set even though the job-matching string is identical.
-#
-# NOT DONE HERE, ON PURPOSE: this session observed real queue congestion on
-# this exact pool tonight (multiple dispatches queued for minutes before
-# clearing). Cutting it over requires one atomic PR that changes this
-# `runnerScaleSetName` parameter AND every `runs-on: staging` line across ~35
-# workflow files in the SAME merge, during a coordinated low-traffic window —
-# not a quiet single-file change under active load. See the tracking issue
-# opened alongside this PR for the full file list and cutover checklist.
+# The organization runner group is selected-repository only (FuzeFront and
+# FuzeInfra), allows public repositories, and grants all workflows access.
+# Public-repository pull request workflows can therefore execute on the
+# in-cluster runner. This access was explicitly approved for FuzeInfra.
 # -----------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -1647,10 +1611,10 @@ spec:
         maxDuration: 3m
 ---
 # -----------------------------------------------------------------------------
-# high-priority-runner -> org-scoped and not targeted by workflows in this PR
+# high-priority-runner -> org-scoped; FuzeInfra workflows target this scale set
 #
-# Create the dedicated GitHub runner group with selected-repository access to
-# FuzeInfra only. The group must not be available to every organization repo.
+# The GitHub runner group is selected-repository only (FuzeFront and FuzeInfra)
+# and must not be available to every organization repo.
 # The GitHub App referenced by arc-runner-github-app must already have the
 # organization runner-registration permissions required by ARC.
 #

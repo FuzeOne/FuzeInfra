@@ -21,7 +21,7 @@ The first three were moved to hosted runners one at a time as each outage made t
 case. ``apply-cluster-config`` was the last one left behind, and this guard exists
 so the set is enforced as a class instead of rediscovered one incident at a time.
 
-WHY A TEST AND NOT A COMMENT. The pull toward ``staging`` is real and recurring:
+WHY A TEST AND NOT A COMMENT. The pull toward the in-cluster ``high-priority-runner`` is real and recurring:
 it is the default for cluster-touching work in this repo, it is what every
 non-recovery workflow uses, and it is free of hosted-minute cost. Someone
 "harmonising" these four back onto the in-cluster pool would reintroduce the

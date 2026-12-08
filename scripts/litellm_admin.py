@@ -9,7 +9,7 @@ have curl". Four of those cycles were spent on questions ("does the key have a
 models restriction?", "what does /key/list actually return?") that this script
 answers in about 60 seconds via `kubectl exec` into the already-running pod.
 
-It is run by .github/workflows/litellm-admin.yml on the `staging` ARC runner,
+It is run by .github/workflows/litellm-admin.yml on the `high-priority-runner` ARC runner,
 which sits in the cluster and reaches the gateway over its ClusterIP Service.
 That keeps it cheap:
   * no ingress, no Cloudflare Access service token — arc-runners is already on
@@ -42,7 +42,7 @@ import urllib.error
 import urllib.request
 
 # Where the gateway is. Two supported call sites, in order of preference:
-#   1. From the `staging` ARC runner over cluster DNS
+#   1. From the `high-priority-runner` ARC runner over cluster DNS
 #      (http://litellm.fuzeinfra.svc.cluster.local:4000). arc-runners is on the
 #      gateway's networkPolicy.allowedNamespaces precisely so CI can do this —
 #      a2a-maintain.yml has used this path for a while.

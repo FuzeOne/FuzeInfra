@@ -204,7 +204,7 @@ Four things that are easy to get wrong:
 - **Pin every model alias.** Unpinned, Claude Code uses its own built-in IDs and the
   gateway 400s on a name it has never heard of. The original outage requested
   `claude-opus-5[1m]` — the `[1m]` is the extended-context marker, not a model here.
-- **The job must run in-cluster** (`runs-on: staging`). A hosted runner cannot reach
+- **The job must run in-cluster** (`runs-on: high-priority-runner`). A hosted runner cannot reach
   a ClusterIP Service; `arc-runners` is on the NetworkPolicy allowlist for this.
 - **Set `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`.** Pre-release fields
   (`context_management`, beta tool schema fields) are rejected by a non-Anthropic
