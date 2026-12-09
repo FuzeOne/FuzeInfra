@@ -2043,3 +2043,23 @@ selfHealMetrics:
   resources:
     requests: { cpu: "10m", memory: "32Mi" }
     limits:   { cpu: "100m", memory: "128Mi" }
+
+# -----------------------------------------------------------------------------
+# GitHub Actions + ARC runner observability (OPT-IN).
+# The exporter uses a read-only GitHub App installation and namespace-scoped
+# Kubernetes RBAC. Only the production Contabo overlay enables it.
+# -----------------------------------------------------------------------------
+runnerObservability:
+  enabled: false
+  image: ghcr.io/fuzeone/fuzeinfra/runner-observability-exporter
+  tag: latest
+  imagePullPolicy: Always
+  imagePullSecrets: []
+  port: 9120
+  pollIntervalSeconds: 600
+  githubOrg: FuzeOne
+  arcNamespace: arc-runners
+  githubAppSecretName: fuzeinfra-runner-observability-github-app
+  resources:
+    requests: { cpu: "50m", memory: "96Mi" }
+    limits: { cpu: "500m", memory: "256Mi" }

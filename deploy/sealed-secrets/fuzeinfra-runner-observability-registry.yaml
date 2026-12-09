@@ -1,0 +1,14 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: fuzeinfra-runner-observability-registry
+  namespace: fuzeinfra
+spec:
+  encryptedData:
+    .dockerconfigjson: AgASB6+3FM0tx4PvmV+KX6wNQDx1+UcZDlSutYPDVJB4HhWu4+110lKGo5f3iX1aMZXqciuXK8dhHnZsw3/E7mMI34dC50kedd9/vmcLCc0PsttS4adiqvn1fIxWvyuDvhaOUoB6rgBoap1Ep7oaCg1weKqgQCMIbS6UDrZC4ecpXN7U1ZD11XkTKe65tK41f8d4z8MtrJJkMAhZfULn8+tnljdpBN27ubMKmf5+3qKM7XPVTi0k+/zx/h9pjesJJ7Rn9Y4okmcmfgXCvxXq7eSpkPQfe2evn8pwfBFzbX+eSyn17wNjDMyDYzk3I0Q1XFNWfBKq5fE/AX0dRGp51kxfI7yJPFr9At1kPMLs7PsW0X6p/TIfsJjN+2aJ/SDyS50FjGNDNjAxhbku1A/b2GiWVlim1TyGf5TczQ9v8PqrDmTMAvhNVm4o9hb5uHSSv/057fl1Tn21HIYkneXIReAYJLobWZcMZ4kfKAPF7ziK+hV1MaDakmiUYLXC0VLBkLTZb8CybWGhtDEIv7kAfCkj5BaMR7MoAUQ+OMbg4cY0NryKGEn3wHvoChQ76Elx9jDLg4A/idPWgy7OPg1I4dhOxldHNqhmGfXhAKePNSH+n7UzoUe1IDlAEQ0bzgPLvTfcsZx1ujEM4wYto2Tx5w8CyWK12VIWn/qJdzHhZj0EirmTYEZV+rX3MF3rBnaDL1oeNFv1LW5YpgfsBtKeLuMEt0Hh+7p8rIFnjQRfpPL2KJMU5tg/MQig9WdW0Ym/k1Q/6x//Sqq6c8fRUrwdH5BTytMg0qbLUWzB2IdStxdsE69kAiLVomioE5Af2P0VRbkUSTwDDFPBKa0=
+  template:
+    metadata:
+      name: fuzeinfra-runner-observability-registry
+      namespace: fuzeinfra
+    type: kubernetes.io/dockerconfigjson

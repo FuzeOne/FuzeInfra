@@ -159,6 +159,14 @@ data:
           - targets: ["fuzeinfra-selfheal-metrics:{{ .Values.selfHealMetrics.port }}"]
       {{- end }}
 
+      # GitHub Actions runner capacity, occupancy and queued jobs.
+      {{- if .Values.runnerObservability.enabled }}
+      - job_name: runner-observability
+        scrape_interval: 1m
+        static_configs:
+          - targets: ["fuzeinfra-runner-observability:{{ .Values.runnerObservability.port }}"]
+      {{- end }}
+
       # Tempo self-metrics (ingester/compactor/metrics-generator health)
       {{- if .Values.tempo.enabled }}
       - job_name: tempo

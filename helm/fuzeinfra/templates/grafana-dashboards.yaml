@@ -56,7 +56,7 @@ data:
       {{- end }}
 ---
 {{- /* One ConfigMap per dashboard to stay well under the 1 MiB ConfigMap limit. */ -}}
-{{- range $name := list "cluster-overview" "kubernetes-nodes" "kubernetes-pods" "fuzeinfra-services" "logs-explorer" "selfheal-loop" "observability-stack" "tracing" "fuzeone-overview" }}
+{{- range $name := list "cluster-overview" "kubernetes-nodes" "kubernetes-pods" "fuzeinfra-services" "logs-explorer" "selfheal-loop" "observability-stack" "tracing" "runner-observability" "fuzeone-overview" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
