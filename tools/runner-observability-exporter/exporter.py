@@ -117,7 +117,7 @@ def _github_pages(path: str, token: str, key: str) -> list[dict]:
         page += 1
 
 
-def _kube_api() -> tuple[urllib.request.OpenerDirector, str]:
+def _kube_api() -> tuple[urllib.request.OpenerDirector, str, str]:
     host = os.environ.get("KUBERNETES_SERVICE_HOST", "")
     port = os.environ.get("KUBERNETES_SERVICE_PORT_HTTPS", "443")
     if not host:
@@ -129,7 +129,7 @@ def _kube_api() -> tuple[urllib.request.OpenerDirector, str]:
         context = ssl.create_default_context(cafile=f"{root}/ca.crt")
     except OSError as exc:
         raise PollError("Kubernetes service-account credentials are unavailable") from exc
-    return _https_opener(context), f"https://kubernetes.default.svc:{port}"
+    return _https_opener(context), f"https://kubernetes.default.svc:{port}", token
 
 
 def _kube_get(path: str, token: str, opener: urllib.request.OpenerDirector, api_root: str) -> dict:
@@ -174,19 +174,25 @@ def _age_seconds(value: str | None) -> float | None:
 def _snapshot() -> dict[str, object]:
     token = _github_token()
     groups = _github_pages(f"/orgs/{ORG}/actions/runner-groups", token, "runner_groups")
-    group_names = {str(group.get("id")): str(group.get("name", "unknown")) for group in groups}
-    runners = _github_pages(f"/orgs/{ORG}/actions/runners", token, "runners")
     runner_counts: dict[tuple[str, str], int] = {}
-    for runner in runners:
-        group = group_names.get(str(runner.get("runner_group_id")), "unknown")
-        online = runner.get("status") == "online"
-        busy = bool(runner.get("busy"))
-        states = ["online" if online else "offline"]
-        if online:
-            states.append("busy" if busy else "idle")
-        for state in states:
-            runner_counts[(group, state)] = runner_counts.get((group, state), 0) + 1
-    for group in group_names.values():
+    for group_row in groups:
+        group_id = group_row.get("id")
+        if not isinstance(group_id, int):
+            raise PollError("GitHub returned a runner group without an id")
+        group = str(group_row.get("name", "unknown"))
+        runners = _github_pages(
+            f"/orgs/{ORG}/actions/runner-groups/{group_id}/runners", token, "runners"
+        )
+        for runner in runners:
+            online = runner.get("status") == "online"
+            busy = bool(runner.get("busy"))
+            states = ["online" if online else "offline"]
+            if online:
+                states.append("busy" if busy else "idle")
+            for state in states:
+                runner_counts[(group, state)] = runner_counts.get((group, state), 0) + 1
+    for group_row in groups:
+        group = str(group_row.get("name", "unknown"))
         for state in ("online", "offline", "busy", "idle"):
             runner_counts.setdefault((group, state), 0)
 
@@ -209,23 +215,31 @@ def _snapshot() -> dict[str, object]:
         full_name = repo.get("full_name")
         if not isinstance(full_name, str):
             continue
-        runs: list[dict] = []
-        page = 1
-        while True:
-            url = f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs?status=queued&per_page=100&page={page}"
-            try:
-                data, _ = _json_request(url, token=token)
-            except urllib.error.HTTPError as exc:
-                if exc.code == 404:  # Actions are disabled for this repository.
+        runs_by_id: dict[int, dict] = {}
+        actions_disabled = False
+        for run_status in ("queued", "in_progress"):
+            page = 1
+            while True:
+                url = f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs?status={run_status}&per_page=100&page={page}"
+                try:
+                    data, _ = _json_request(url, token=token)
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404:  # Actions are disabled for this repository.
+                        actions_disabled = True
+                        break
+                    raise
+                batch = data.get("workflow_runs", []) if isinstance(data, dict) else []
+                if not isinstance(batch, list):
+                    raise PollError("GitHub returned an invalid workflow-run response")
+                for run in batch:
+                    if isinstance(run, dict) and isinstance(run.get("id"), int):
+                        runs_by_id[run["id"]] = run
+                if len(batch) < 100:
                     break
-                raise
-            batch = data.get("workflow_runs", []) if isinstance(data, dict) else []
-            if not isinstance(batch, list):
-                raise PollError("GitHub returned an invalid workflow-run response")
-            runs.extend(run for run in batch if isinstance(run, dict))
-            if len(batch) < 100:
+                page += 1
+            if actions_disabled:
                 break
-            page += 1
+        runs = list(runs_by_id.values())
         for run in runs:
             run_id = run.get("id")
             if not isinstance(run_id, int):
@@ -264,10 +278,7 @@ def _snapshot() -> dict[str, object]:
                     break
                 page += 1
 
-    kube_opener, kube_root = _kube_api()
-    sa_root = "/var/run/secrets/kubernetes.io/serviceaccount"
-    with open(f"{sa_root}/token", encoding="utf-8") as token_file:
-        kube_token = token_file.read().strip()
+    kube_opener, kube_root, kube_token = _kube_api()
     namespace = urllib.parse.quote(ARC_NAMESPACE, safe="")
     ars = _kube_get(f"/apis/actions.github.com/v1alpha1/namespaces/{namespace}/autoscalingrunnersets", kube_token, kube_opener, kube_root)
     pods = _kube_get(f"/api/v1/namespaces/{namespace}/pods", kube_token, kube_opener, kube_root)

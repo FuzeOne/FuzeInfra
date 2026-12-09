@@ -804,6 +804,8 @@ spec:
                   name: fuzeinfra-grafana-dashboard-observability-stack
               - configMap:
                   name: fuzeinfra-grafana-dashboard-tracing
+              - configMap:
+                  name: fuzeinfra-grafana-dashboard-runner-observability
         - name: alerting
           configMap:
             name: fuzeinfra-grafana-alerting
