@@ -267,9 +267,9 @@ spec:
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
           - name: maxRunners
-            value: "3"
+            value: "4"
           - name: minRunners
-            value: "3"
+            value: "4"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
