@@ -110,6 +110,8 @@ spec:
               value: {{ .Values.runnerObservability.githubOrg | quote }}
             - name: ARC_NAMESPACE
               value: {{ $arcNamespace | quote }}
+            - name: RUNNER_POOL_CONFIG
+              value: {{ .Values.runnerObservability.poolConfig | toJson | quote }}
             - name: POLL_INTERVAL_SECONDS
               value: {{ .Values.runnerObservability.pollIntervalSeconds | quote }}
             - name: LISTEN_PORT

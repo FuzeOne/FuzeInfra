@@ -2060,6 +2060,43 @@ runnerObservability:
   githubOrg: FuzeOne
   arcNamespace: arc-runners
   githubAppSecretName: fuzeinfra-runner-observability-github-app
+  # Keep pool classification in configuration, not exporter code. If an ARC
+  # scale set moves between runner groups or node types, update these entries
+  # and the matching job label here; dashboards and metrics follow the mapping.
+  poolConfig:
+    runnerGroups:
+      high-priority-runner:
+        pool: high-priority
+        org: FuzeOne
+      low-priority-runner:
+        pool: low-priority
+        org: FuzeOne
+    jobLabels:
+      high-priority-runner:
+        pool: high-priority
+        runnerGroup: high-priority-runner
+      low-priority-runner:
+        pool: low-priority
+        runnerGroup: low-priority-runner
+    scaleSets:
+      high-priority-runner:
+        pool: high-priority
+        runnerGroup: high-priority-runner
+        nodeType: fixed
+        capacityType: fixed
+        org: FuzeOne
+      high-priority-runner-elastic:
+        pool: high-priority
+        runnerGroup: high-priority-runner
+        nodeType: elastic
+        capacityType: elastic
+        org: FuzeOne
+      low-priority-runner:
+        pool: low-priority
+        runnerGroup: low-priority-runner
+        nodeType: fixed
+        capacityType: fixed
+        org: FuzeOne
   resources:
     requests: { cpu: "50m", memory: "96Mi" }
     limits: { cpu: "500m", memory: "256Mi" }
