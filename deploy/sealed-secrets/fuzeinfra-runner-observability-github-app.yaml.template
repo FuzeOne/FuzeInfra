@@ -1,0 +1,16 @@
+# Template only: the actual strict-scoped SealedSecret is generated beside this
+# file after sealing the read-only `fuze-runner-observability` App key.
+#
+# Required plaintext keys (never commit a plaintext Secret):
+#   app-id          GitHub App ID
+#   installation-id FuzeOne organization installation ID
+#   private-key     GitHub App PEM private key
+#
+# Generate the real manifest with:
+#   scripts/seal-secret.sh fuzeinfra/fuzeinfra-runner-observability-github-app \
+#     app-id=<APP_ID> installation-id=<INSTALLATION_ID> \
+#     private-key=@/secure/path/to/fuze-runner-observability.private-key.pem \
+#     --out deploy/sealed-secrets/fuzeinfra-runner-observability-github-app.yaml
+#
+# The scope is strict (namespace + name). The App installation is read-only and
+# is used only by the runner metrics exporter. Keep the PEM local and private.
