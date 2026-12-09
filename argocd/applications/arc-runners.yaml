@@ -357,3 +357,81 @@ spec:
         duration: 10s
         factor: 2
         maxDuration: 3m
+---
+# Organization-scoped scale set for the FuzeOne/fuze-products monorepo. It is the
+# single pool that replaces the per-product sets the 13 product repos used before
+# the merge (each was max 5 / min 0; they were retired in #11485 and those repos
+# moved to low-priority-runner). The monorepo targets it with
+# `runs-on: fuze-products`.
+#
+# Same shape as the two org pools above: registered against the FuzeOne org with
+# the org GitHub App, and restricted to the monorepo by the `fuze-products` org
+# runner group. That group, and the monorepo's membership in it, are ensured by
+# .github/workflows/arc-org-runner-group.yml from runners/arc/org-runner-groups.json
+# (re-runnable). The listener retries until the group exists, so ordering between
+# this sync and that workflow does not matter.
+#
+# Sizing: max 8 is the most one 4 vCPU / 8Gi CI node fits (~8 runner+dind pairs
+# at the requests in runner-scale-set-values.yaml); the base affinity (ci or
+# elastic) lets demand above that spill onto autoscaled elastic nodes instead of
+# pinning to one host the way the low/high sets do. min 1 keeps one warm runner,
+# so a PR's first Nx job does not wait for a pod cold start.
+# Jobs on this set reach the self-hosted Nx remote cache (argocd/applications/nx-cache.yaml)
+# at its ClusterIP; see docs/nx-remote-cache.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners-fuze-products
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: arc-runners
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: fuzeinfra
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: "0.14.2"
+      helm:
+        releaseName: fuze-products
+        valueFiles:
+          - $values/runners/arc/runner-scale-set-values.yaml
+        parameters:
+          - name: githubConfigUrl
+            value: "https://github.com/FuzeOne"
+          - name: runnerScaleSetName
+            value: "fuze-products"
+          - name: runnerGroup
+            value: "fuze-products"
+          - name: githubConfigSecret
+            value: arc-fuzeone-org-runners
+          - name: maxRunners
+            value: "8"
+          - name: minRunners
+            value: "1"
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  ignoreDifferences:
+    - group: actions.github.com
+      kind: EphemeralRunnerSet
+      jsonPointers:
+        - /spec/replicas
+        - /spec/patchID
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

@@ -2071,6 +2071,9 @@ runnerObservability:
       low-priority-runner:
         pool: low-priority
         org: FuzeOne
+      fuze-products:
+        pool: fuze-products
+        org: FuzeOne
     jobLabels:
       high-priority-runner:
         pool: high-priority
@@ -2078,6 +2081,9 @@ runnerObservability:
       low-priority-runner:
         pool: low-priority
         runnerGroup: low-priority-runner
+      fuze-products:
+        pool: fuze-products
+        runnerGroup: fuze-products
     scaleSets:
       high-priority-runner:
         pool: high-priority
@@ -2096,6 +2102,14 @@ runnerObservability:
         runnerGroup: low-priority-runner
         nodeType: fixed
         capacityType: fixed
+        org: FuzeOne
+      # Monorepo pool (argocd/applications/arc-runners.yaml): not host-pinned, so
+      # it lands on ci nodes and spills onto autoscaled elastic nodes.
+      fuze-products:
+        pool: fuze-products
+        runnerGroup: fuze-products
+        nodeType: mixed
+        capacityType: elastic
         org: FuzeOne
   resources:
     requests: { cpu: "50m", memory: "96Mi" }

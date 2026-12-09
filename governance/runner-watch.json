@@ -30,7 +30,9 @@
     "is `excluded` from ruleset-fleet.json entirely - and is now also the HUB this",
     "watcher runs from, so it is doubly out of its own reach: the watcher never writes",
     "its own CI_RUNNER_LABELS. Left in place because the arm is real and the next repo",
-    "to grow a cluster job needs somewhere to say so.",
+    "to grow a cluster job needs somewhere to say so. FuzeOne/fuze-products is that repo:",
+    "its Nx remote cache is a ClusterIP Service (argocd/applications/nx-cache.yaml) that a",
+    "hosted runner cannot reach, so it stays on its own `fuze-products` scale set.",
     "",
     "`hysteresis` is the number of CONSECUTIVE runs that must compute the SAME new value",
     "before it is written over the live one. DO NOT SET IT TO 1. This design persists its",
@@ -61,7 +63,9 @@
     "static pool with always-registered runners, where 0 really does mean down."
   ],
   "pinned": {},
-  "capability": {},
+  "capability": {
+    "FuzeOne/fuze-products": "cluster"
+  },
   "ephemeral_pools": true,
   "hysteresis": 2,
   "stranded_minutes": 20

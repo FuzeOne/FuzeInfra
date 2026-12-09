@@ -1,0 +1,138 @@
+# Nx remote cache server for the FuzeOne/fuze-products monorepo.
+#
+# philiplehmann/nx-cache-server (Rust, Apache-2.0) implements Nx's self-hosted
+# remote cache HTTP API (the OpenAPI spec behind NX_SELF_HOSTED_REMOTE_CACHE_SERVER,
+# Nx 20.8+): GET/PUT /v1/cache/{hash} with a bearer token. It streams artifacts
+# to the S3 store in s3-store.yaml.
+#
+# Reachable only inside the cluster, as
+#   http://nx-cache-server.nx-cache.svc.cluster.local
+# (ClusterIP, no Ingress, no tunnel host). networkpolicy.yaml admits the ARC
+# runner pods in arc-runners and nothing else outside this namespace. How CI uses
+# it: docs/nx-remote-cache.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nx-cache-server-config
+  labels:
+    app.kubernetes.io/name: nx-cache-server
+    app.kubernetes.io/part-of: nx-cache
+data:
+  config.yaml: |
+    port: 3000
+    buckets:
+      - name: store
+        bucketName: nx-cache
+        region: us-east-1
+        endpointUrl: http://nx-cache-s3:8333
+        forcePathStyle: true
+        accessKeyIdEnv: S3_ACCESS_KEY_ID
+        secretAccessKeyEnv: S3_SECRET_ACCESS_KEY
+        timeout: 60
+    serviceAccessTokens:
+      # One token per consumer, each under its own prefix. Today only the
+      # monorepo's CI (repo secret NX_CACHE_TOKEN on FuzeOne/fuze-products).
+      - name: fuze-products-ci
+        bucket: store
+        prefix: /fuze-products
+        accessTokenEnv: NX_CACHE_TOKEN
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nx-cache-server
+  labels:
+    app.kubernetes.io/name: nx-cache-server
+    app.kubernetes.io/part-of: nx-cache
+spec:
+  # Stateless; two replicas so a node drain does not stall CI cache reads.
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nx-cache-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nx-cache-server
+        app.kubernetes.io/part-of: nx-cache
+      annotations:
+        # Roll the pods when the config changes.
+        fuzeinfra.io/config-revision: "1"
+    spec:
+      tolerations:
+        - key: fuzeinfra.io/durable
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: nx-cache-server
+      containers:
+        - name: nx-cache-server
+          # 2.5.6, pinned by digest. The image runs as its own non-root user
+          # with WORKDIR /nx-cache-server and CMD `nx-cache-server --config config.yaml`.
+          image: philiplehmann/nx-cache-server:2.5.6@sha256:53b09f2cf200b6e16424f668ce891cec607c343f5fd69ad871ef9cf396739337
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: NX_CACHE_TOKEN
+              valueFrom:
+                secretKeyRef: { name: nx-cache-credentials, key: NX_CACHE_TOKEN }
+            - name: S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: nx-cache-credentials, key: S3_ACCESS_KEY_ID }
+            - name: S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: nx-cache-credentials, key: S3_SECRET_ACCESS_KEY }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /nx-cache-server/config.yaml
+              subPath: config.yaml
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: nx-cache-server-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nx-cache-server
+  labels:
+    app.kubernetes.io/name: nx-cache-server
+    app.kubernetes.io/part-of: nx-cache
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: nx-cache-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
