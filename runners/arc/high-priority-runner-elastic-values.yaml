@@ -1,8 +1,8 @@
-# Additional low-priority capacity on elastic nodes. This is a separate ARC
-# scale set in the existing low-priority GitHub runner group so the current
-# ci-1 scale set and any jobs already running there remain untouched.
+# Additional high-priority capacity on elastic nodes. This is a separate ARC
+# scale set in the existing high-priority GitHub runner group so the current
+# ci-2 scale set and any jobs already running there remain untouched.
 scaleSetLabels:
-  - low-priority-runner
+  - high-priority-runner
 
 template:
   spec:
