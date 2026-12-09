@@ -216,8 +216,12 @@ spec:
             value: "low-priority-runner"
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
+          # Raised 3 -> 6: fleet required gates queue for hours behind 3 slots.
+          # Fits ci-1 by request: a runner+dind pair reserves 300m / 768Mi
+          # (runner-scale-set-values.yaml), so 4 vCPU / 8Gi holds ~8 pairs.
+          # minRunners stays at the temporary 3 pin (#11503).
           - name: maxRunners
-            value: "3"
+            value: "6"
           - name: minRunners
             value: "3"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
