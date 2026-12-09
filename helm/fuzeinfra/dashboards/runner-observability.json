@@ -2343,7 +2343,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Configured min/max and observed current, running and pending EphemeralRunner counts.",
+      "description": "Shows configured and current capacity for each scale set. Running and pending pod counts are shown in the ARC pod phase table.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -2558,7 +2558,7 @@
           "refId": "A"
         }
       ],
-      "title": "ARC Capacity by Scale Set",
+      "title": "ARC Capacity by Scale Set (Min / Max / Now)",
       "type": "table",
       "options": {
         "showHeader": true,
@@ -2606,16 +2606,16 @@
               "job": true,
               "__name__": true,
               "Metric": true,
-              "metric": true
+              "metric": true,
+              "running": true,
+              "pending": true
             },
             "includeByName": {},
             "indexByName": {
               "Set": 0,
               "Min": 1,
               "Max": 2,
-              "Now": 3,
-              "Run": 4,
-              "Wait": 5
+              "Now": 3
             }
           }
         }
