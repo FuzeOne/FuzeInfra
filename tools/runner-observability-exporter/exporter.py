@@ -10,8 +10,8 @@ import ssl
 import threading
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
+import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -37,12 +37,16 @@ def _https_opener(context: ssl.SSLContext | None = None) -> urllib.request.Opene
     # Register only HTTP(S) handlers. This deliberately excludes file:// and
     # other local schemes from every URL built from API data.
     opener = urllib.request.OpenerDirector()
+    class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
     for handler in (
         urllib.request.ProxyHandler(),
         urllib.request.HTTPHandler(),
         urllib.request.HTTPSHandler(context=context),
         urllib.request.HTTPDefaultErrorHandler(),
-        urllib.request.HTTPRedirectHandler(),
+        NoRedirectHandler(),
         urllib.request.HTTPErrorProcessor(),
         urllib.request.UnknownHandler(),
     ):
