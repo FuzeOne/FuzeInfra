@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "GitHub Actions CI operations: organization runner capacity and job demand are reported separately from Kubernetes node usage, which includes every workload sharing those nodes.",
+  "description": "GitHub Actions runner capacity, job/workflow demand, and Kubernetes infrastructure. Runner state comes from the FuzeOne exporter; node resource use includes every workload on those nodes.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -12,10 +12,10 @@
     {
       "collapsed": false,
       "gridPos": {
-        "h": 1,
-        "w": 24,
         "x": 0,
-        "y": 0
+        "y": 0,
+        "w": 24,
+        "h": 1
       },
       "id": 1,
       "panels": [],
@@ -27,27 +27,20 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Queued jobs are individual schedulable jobs, not workflow runs.",
+      "description": "Registered runners reported by the GitHub organization API.",
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "#3274d9"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#3274d9",
                 "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 10
               }
             ]
           }
@@ -55,12 +48,12 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 3,
         "x": 0,
-        "y": 1
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
-      "id": 2,
+      "id": 30,
       "targets": [
         {
           "datasource": {
@@ -68,20 +61,19 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"online\"}) or vector(0)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
           "refId": "A"
         }
       ],
-      "title": "Queued jobs",
+      "title": "Runners (Total)",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -89,130 +81,7 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Distinct workflow runs in GitHub queued state. Pool and runner-group filters do not apply because one workflow run can span multiple pools.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 10
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 3,
-        "y": 1
-      },
-      "id": 3,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "sum(fuze_runner_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
-          "format": "time_series",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Queued workflow runs",
-      "type": "stat",
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Individual jobs currently reported in progress by GitHub Actions.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 6,
-        "y": 1
-      },
-      "id": 4,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "sum(fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
-          "format": "time_series",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Running jobs",
-      "type": "stat",
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
+        "textMode": "auto"
       }
     },
     {
@@ -225,18 +94,15 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "#56a64b"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "#56a64b",
                 "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
               }
             ]
           }
@@ -244,10 +110,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 12,
-        "y": 1
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
       "id": 5,
       "targets": [
@@ -264,13 +130,12 @@
           "refId": "A"
         }
       ],
-      "title": "Ready / idle runners",
+      "title": "Ready / Idle",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -278,7 +143,441 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Registered online runners currently marked busy by GitHub.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794f2"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5794f2",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "id": 31,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"busy\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Busy (Running)",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Registered organization runners that GitHub reports offline.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#f2495c"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#f2495c",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "id": 28,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",group=~\"$runner_group\",pool=~\"$pool\",state=\"offline\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Offline",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Distinct workflow runs whose GitHub Actions status is in_progress. Pool and runner-group filters do not apply because one workflow run can span multiple pools.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#b877d9"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#b877d9",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "id": 27,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fuze_runner_running_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Workflows Running",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Distinct workflow runs in GitHub queued state. Pool and runner-group filters do not apply because one workflow run can span multiple pools.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9830"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#ff9830",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "id": 3,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fuze_runner_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Workflows Queued",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Queued jobs are individual schedulable jobs, not workflow runs.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9830"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#ff9830",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "id": 2,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Jobs Queued",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Individual jobs currently reported in progress by GitHub Actions.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#56a64b"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#56a64b",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "id": 4,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Jobs Running",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Age since creation of the oldest run with a queued job. GitHub does not expose a separate per-job queued_at timestamp here.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9830"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#ff9830",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "id": 7,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max(fuze_runner_oldest_queued_workflow_age_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest Queued Run Age",
+      "type": "stat",
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       }
     },
     {
@@ -314,10 +613,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 15,
-        "y": 1
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 4
       },
       "id": 6,
       "targets": [
@@ -352,201 +651,12 @@
       }
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Age since creation of the oldest run with a queued job. GitHub does not expose a separate per-job queued_at timestamp here.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 900
-              },
-              {
-                "color": "red",
-                "value": 1800
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 21,
-        "y": 1
-      },
-      "id": 7,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "max(fuze_runner_oldest_queued_workflow_age_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
-          "format": "time_series",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Oldest queued run age",
-      "type": "stat",
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Distinct workflow runs whose GitHub Actions status is in_progress. Pool and runner-group filters do not apply because one workflow run can span multiple pools.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 9,
-        "y": 1
-      },
-      "id": 27,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "sum(fuze_runner_running_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
-          "format": "time_series",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Running workflow runs",
-      "type": "stat",
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Registered organization runners that GitHub reports offline.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 3,
-        "x": 18,
-        "y": 1
-      },
-      "id": 28,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",group=~\"$runner_group\",pool=~\"$pool\",state=\"offline\"}) or vector(0)",
-          "format": "time_series",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Offline runners",
-      "type": "stat",
-      "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name"
-      }
-    },
-    {
       "collapsed": false,
       "gridPos": {
-        "h": 1,
-        "w": 24,
         "x": 0,
-        "y": 5
+        "y": 9,
+        "w": 24,
+        "h": 1
       },
       "id": 8,
       "panels": [],
@@ -558,7 +668,160 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Organization GitHub runner registrations only. Busy/idle/offline counts are not Kubernetes node utilization.",
+      "description": "GitHub registration state by runner group. Total is the online count; Ready and Busy are its components.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ready"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Offline"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 9,
+        "h": 8
+      },
+      "id": 10,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (group,state) (fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=~\"online|idle|busy|offline\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Runners by Group",
+      "type": "table",
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "state",
+            "rowField": "group",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "group\\state": "Runner Group",
+              "online": "Total",
+              "idle": "Ready",
+              "busy": "Busy",
+              "offline": "Offline"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Busy, ready and offline GitHub runner registrations. This is runner state, not Kubernetes node utilization.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -569,10 +832,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "x": 9,
+        "y": 10,
         "w": 6,
-        "x": 0,
-        "y": 6
+        "h": 8
       },
       "id": 9,
       "targets": [
@@ -589,7 +852,7 @@
           "refId": "A"
         }
       ],
-      "title": "Busy / idle / offline runners",
+      "title": "Runner Utilization",
       "type": "piechart",
       "options": {
         "displayLabels": [
@@ -620,70 +883,38 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "GitHub organization runner counts; “online” is split into idle and busy states.",
+      "description": "Current ARC runner pods by fixed or elastic capacity type. Elastic is a pool spread across physical nodes; node placements are listed below.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "color": {
             "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 9,
-        "x": 6,
-        "y": 6
-      },
-      "id": 10,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
           },
-          "editorMode": "code",
-          "expr": "fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=~\"idle|busy|offline\"}",
-          "format": "table",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Registered runners by group and state",
-      "type": "table",
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "Value",
-            "desc": true
-          }
-        ]
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Configured min/max and observed current/pending/running capacity. Pool, node type, and capacity type come from chart configuration.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
+          "custom": {
+            "axisLabel": "ARC runner pods",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "gradientMode": "opacity",
+            "lineWidth": 1,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            }
           }
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 9,
         "x": 15,
-        "y": 6
+        "y": 10,
+        "w": 9,
+        "h": 8
       },
       "id": 11,
       "targets": [
@@ -693,33 +924,50 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fuze_arc_scale_set_capacity{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\"}",
+          "expr": "sum by (capacity_type,phase) (fuze_arc_runner_pods{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
           "refId": "A"
         }
       ],
-      "title": "ARC capacity by scale set",
-      "type": "table",
+      "title": "Runner Pods by Capacity Type",
+      "type": "barchart",
       "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "Value",
-            "desc": true
+        "xField": "capacity_type",
+        "orientation": "horizontal",
+        "groupWidth": 0.7,
+        "barWidth": 0.85,
+        "showValue": "always",
+        "stacking": "normal",
+        "legend": {
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "phase",
+            "rowField": "capacity_type",
+            "valueField": "Value"
           }
-        ]
-      }
+        }
+      ]
     },
     {
       "collapsed": false,
       "gridPos": {
-        "h": 1,
-        "w": 24,
         "x": 0,
-        "y": 14
+        "y": 18,
+        "w": 24,
+        "h": 1
       },
       "id": 12,
       "panels": [],
@@ -731,7 +979,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Stable configured-pool series show zero when no jobs are queued. Job counts are not workflow-run counts.",
+      "description": "Queued jobs over time by configured pool. Counts jobs, not workflow runs.",
       "fieldConfig": {
         "defaults": {
           "unit": "none",
@@ -740,18 +988,24 @@
           },
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 18,
+            "fillOpacity": 0,
             "lineWidth": 2,
-            "spanNulls": false
+            "spanNulls": false,
+            "lineInterpolation": "smooth",
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           }
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 8,
         "x": 0,
-        "y": 15
+        "y": 19,
+        "w": 12,
+        "h": 8
       },
       "id": 13,
       "targets": [
@@ -768,15 +1022,11 @@
           "refId": "A"
         }
       ],
-      "title": "Queued jobs over time by pool",
+      "title": "Workflow Queue Size Over Time",
       "type": "timeseries",
       "options": {
         "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
@@ -791,87 +1041,35 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Stable configured-pool series show zero when no jobs are running.",
+      "description": "Running workflow-run demand by pool. Green fill uses an opacity gradient toward the line.",
       "fieldConfig": {
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#56a64b"
           },
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 18,
+            "fillOpacity": 100,
             "lineWidth": 2,
-            "spanNulls": false
+            "spanNulls": false,
+            "lineInterpolation": "smooth",
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           }
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 15
-      },
-      "id": 14,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "sum by (pool) (fuze_runner_running_jobs_by_pool{org=~\"$org\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
-          "format": "time_series",
-          "instant": false,
-          "legendFormat": "{{pool}}",
-          "refId": "A"
-        }
-      ],
-      "title": "Running jobs over time by pool",
-      "type": "timeseries",
-      "options": {
-        "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Distinct runs with an in-progress job in each pool. A run that uses multiple pools can appear in more than one pool series.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 18,
-            "lineWidth": 2,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 15
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
       },
       "id": 29,
       "targets": [
@@ -888,15 +1086,73 @@
           "refId": "A"
         }
       ],
-      "title": "Running workflow-run demand over time by pool",
+      "title": "Workflows Running Over Time",
       "type": "timeseries",
       "options": {
         "legend": {
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ],
-          "displayMode": "table",
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Running job counts by pool; a workflow run can contain multiple jobs.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "spanNulls": false,
+            "lineInterpolation": "smooth",
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 7
+      },
+      "id": 14,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (pool) (fuze_runner_running_jobs_by_pool{org=~\"$org\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{pool}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Running Jobs Over Time",
+      "type": "timeseries",
+      "options": {
+        "legend": {
+          "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
@@ -907,110 +1163,12 @@
       }
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Current queued job series. Each row is repository, workflow, pool, and runner group.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 23
-      },
-      "id": 15,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "topk(20, fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
-          "format": "table",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Top queued repositories and workflows",
-      "type": "table",
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "Value",
-            "desc": true
-          }
-        ]
-      }
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "description": "Current in-progress job series. Each row is repository, workflow, pool, and runner group.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 23
-      },
-      "id": 16,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "editorMode": "code",
-          "expr": "topk(20, fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
-          "format": "table",
-          "instant": true,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "title": "Top running repositories and workflows",
-      "type": "table",
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "Value",
-            "desc": true
-          }
-        ]
-      }
-    },
-    {
       "collapsed": false,
       "gridPos": {
-        "h": 1,
-        "w": 24,
         "x": 0,
-        "y": 31
+        "y": 34,
+        "w": 24,
+        "h": 1
       },
       "id": 17,
       "panels": [],
@@ -1022,7 +1180,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Includes all container workloads on the selected Kubernetes nodes, including unrelated workloads and runners outside the FuzeOne GitHub organization. GitHub job and queue panels remain organization-filtered.",
+      "description": "Node CPU utilization includes all workloads on each selected Kubernetes node, not only GitHub runners.",
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
@@ -1039,10 +1197,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
         "x": 0,
-        "y": 32
+        "y": 35,
+        "w": 12,
+        "h": 8
       },
       "id": 18,
       "targets": [
@@ -1082,7 +1240,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Includes all container workloads on the selected Kubernetes nodes, including unrelated workloads and runners outside the FuzeOne GitHub organization. GitHub job and queue panels remain organization-filtered.",
+      "description": "Node memory utilization includes all workloads on each selected Kubernetes node, not only GitHub runners.",
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
@@ -1099,10 +1257,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
         "x": 12,
-        "y": 32
+        "y": 35,
+        "w": 12,
+        "h": 8
       },
       "id": 19,
       "targets": [
@@ -1142,7 +1300,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "FuzeOne-mapped scale sets are filterable by pool; unmapped scale sets remain visible when filters are set to All.",
+      "description": "ARC pod phase and actual Kubernetes node placement. Elastic scale sets may appear on multiple nodes.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -1153,10 +1311,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 10,
         "x": 0,
-        "y": 40
+        "y": 43,
+        "w": 12,
+        "h": 8
       },
       "id": 20,
       "targets": [
@@ -1202,10 +1360,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 10,
-        "x": 10,
-        "y": 40
+        "x": 12,
+        "y": 43,
+        "w": 8,
+        "h": 8
       },
       "id": 21,
       "targets": [
@@ -1240,7 +1398,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Pending ARC runner pods whose PodScheduled condition reports Unschedulable.",
+      "description": "Pending ARC runner pods with a Kubernetes Unschedulable condition.",
       "fieldConfig": {
         "defaults": {
           "unit": "none",
@@ -1264,10 +1422,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 4,
         "x": 20,
-        "y": 1
+        "y": 43,
+        "w": 4,
+        "h": 4
       },
       "id": 22,
       "targets": [
@@ -1284,7 +1442,7 @@
           "refId": "A"
         }
       ],
-      "title": "Unschedulable ARC pods",
+      "title": "Unschedulable ARC Pods",
       "type": "stat",
       "options": {
         "colorMode": "background",
@@ -1302,12 +1460,201 @@
       }
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Configured min/max and observed current, running and pending EphemeralRunner counts.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Min"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5b6573"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Max"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Current"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Running"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pending"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 16,
+        "h": 8
+      },
+      "id": 32,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "fuze_arc_scale_set_capacity{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\",state=~\"min|max|current|running|pending\"}",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "ARC Capacity by Scale Set",
+      "type": "table",
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "state",
+            "rowField": "scale_set",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "scale_set\\state": "Runner Set",
+              "min": "Min",
+              "max": "Max",
+              "current": "Current",
+              "running": "Running",
+              "pending": "Pending"
+            }
+          }
+        }
+      ]
+    },
+    {
       "collapsed": false,
       "gridPos": {
-        "h": 1,
-        "w": 24,
         "x": 0,
-        "y": 48
+        "y": 59,
+        "w": 24,
+        "h": 1
       },
       "id": 23,
       "panels": [],
@@ -1347,10 +1694,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 4,
         "x": 0,
-        "y": 1
+        "y": 60,
+        "w": 8,
+        "h": 4
       },
       "id": 24,
       "targets": [
@@ -1413,10 +1760,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 4,
-        "y": 1
+        "x": 8,
+        "y": 60,
+        "w": 8,
+        "h": 4
       },
       "id": 25,
       "targets": [
@@ -1466,10 +1813,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 1
+        "x": 16,
+        "y": 60,
+        "w": 8,
+        "h": 4
       },
       "id": 26,
       "targets": [
@@ -1502,9 +1849,358 @@
         },
         "textMode": "value_and_name"
       }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Current queued job counts with repository, workflow, runner group and pool labels.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pool"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high-priority": {
+                        "text": "High priority",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "low-priority": {
+                        "text": "Low priority",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "unmapped": {
+                        "text": "Unmapped",
+                        "color": "#f2495c",
+                        "index": 2
+                      },
+                      "github-hosted": {
+                        "text": "GitHub hosted",
+                        "color": "#5794f2",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "runner_group"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high-priority-runner": {
+                        "text": "High priority",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "low-priority-runner": {
+                        "text": "Low priority",
+                        "color": "#a56eff",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 8,
+        "h": 8
+      },
+      "id": 15,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "topk(20, fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Queued by Repository & Workflow",
+      "type": "table",
+      "options": {
+        "cellHeight": "md",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Current running job counts with repository, workflow, runner group and pool labels.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pool"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high-priority": {
+                        "text": "High priority",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "low-priority": {
+                        "text": "Low priority",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "unmapped": {
+                        "text": "Unmapped",
+                        "color": "#f2495c",
+                        "index": 2
+                      },
+                      "github-hosted": {
+                        "text": "GitHub hosted",
+                        "color": "#5794f2",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "runner_group"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high-priority-runner": {
+                        "text": "High priority",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "low-priority-runner": {
+                        "text": "Low priority",
+                        "color": "#a56eff",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 65,
+        "w": 9,
+        "h": 8
+      },
+      "id": 16,
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "topk(20, fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "title": "Running by Repository & Workflow",
+      "type": "table",
+      "options": {
+        "cellHeight": "md",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "id": 33,
+      "type": "text",
+      "title": "Key Takeaways",
+      "description": "Notes for interpreting the live CI and cluster metrics.",
+      "gridPos": {
+        "x": 17,
+        "y": 65,
+        "w": 7,
+        "h": 8
+      },
+      "options": {
+        "mode": "markdown",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "### Read the signals\n\n- **Jobs** and **workflow runs** are separate counts. One workflow can need several jobs.\n- **Runner utilization** reflects GitHub runner state; Kubernetes node CPU and memory include all workloads.\n- **Elastic** is a capacity type spread across physical nodes. See the pod placement table for node-level detail.\n- **Pending pod age** and **unschedulable pods** show ARC provisioning or Kubernetes scheduling delays.\n"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
     }
   ],
-  "refresh": "1m",
+  "refresh": "30s",
   "schemaVersion": 39,
   "style": "dark",
   "tags": [
@@ -1696,7 +2392,7 @@
     ]
   },
   "timezone": "browser",
-  "title": "GitHub Actions CI — Operations Dashboard",
+  "title": "CI Runners Overview",
   "uid": "fuze-runner-observability",
   "version": 5
 }
