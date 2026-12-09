@@ -29,6 +29,20 @@ USER_AGENT = "fuzeinfra-runner-observability-exporter"
 LOG = logging.getLogger("runner-observability")
 
 
+def _load_pool_config() -> dict[str, object]:
+    raw = os.environ.get("RUNNER_POOL_CONFIG", "{}")
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("RUNNER_POOL_CONFIG must be valid JSON") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError("RUNNER_POOL_CONFIG must be a JSON object")
+    return value
+
+
+POOL_CONFIG = _load_pool_config()
+
+
 class PollError(RuntimeError):
     """A poll failed; keep the previous complete snapshot."""
 
@@ -148,17 +162,66 @@ def _kube_get(path: str, token: str, opener: urllib.request.OpenerDirector, api_
     return value
 
 
-def _pool(labels: list[str]) -> str:
-    normalized = {label.lower() for label in labels}
-    if "high-priority-runner" in normalized:
-        return "high"
-    if "low-priority-runner" in normalized:
-        return "low"
-    if any(label.startswith(("ubuntu-", "windows-", "macos-")) for label in normalized):
-        return "hosted"
-    if not labels:
-        return "unknown"
-    return "other"
+def _configured_map(key: str) -> dict[str, dict[str, str]]:
+    value = POOL_CONFIG.get(key, {})
+    if not isinstance(value, dict):
+        return {}
+    return {
+        str(name): {str(field): str(field_value) for field, field_value in config.items()}
+        for name, config in value.items()
+        if isinstance(config, dict)
+    }
+
+
+def _job_pool(labels: list[str]) -> tuple[str, str]:
+    label_config = _configured_map("jobLabels")
+    for label in labels:
+        config = label_config.get(label)
+        if config:
+            return config.get("pool", "unmapped"), config.get("runnerGroup", "unmapped")
+
+    # GitHub-hosted labels are recognizable independently of the configurable
+    # self-hosted pools. All other labels remain visible as unmapped demand.
+    if any(label.lower().startswith(("ubuntu-", "windows-", "macos-")) for label in labels):
+        return "github-hosted", "github-hosted"
+    return "unmapped", "unmapped"
+
+
+def _runner_group_config(group: str) -> dict[str, str]:
+    return _configured_map("runnerGroups").get(group, {
+        "pool": "unmapped",
+        "org": ORG,
+    })
+
+
+def _scale_set_config(scale_set: str) -> dict[str, str]:
+    return _configured_map("scaleSets").get(scale_set, {
+        "pool": "unmapped",
+        "runnerGroup": "unmapped",
+        "nodeType": "unknown",
+        "capacityType": "unknown",
+        "org": "unmapped",
+    })
+
+
+def _configured_pools() -> set[str]:
+    pools = {"github-hosted", "unmapped"}
+    for key in ("runnerGroups", "jobLabels", "scaleSets"):
+        for config in _configured_map(key).values():
+            pool = config.get("pool")
+            if pool:
+                pools.add(pool)
+    return pools
+
+
+def _configured_pool_groups() -> set[tuple[str, str]]:
+    pairs = {("github-hosted", "github-hosted"), ("unmapped", "unmapped")}
+    for key, fallback_group in (("runnerGroups", "unmapped"), ("jobLabels", "unmapped"), ("scaleSets", "unmapped")):
+        for name, config in _configured_map(key).items():
+            pool = config.get("pool", "unmapped")
+            group = config.get("runnerGroup", name if key != "jobLabels" else fallback_group)
+            pairs.add((pool, group))
+    return pairs
 
 
 def _age_seconds(value: str | None) -> float | None:
@@ -174,7 +237,7 @@ def _age_seconds(value: str | None) -> float | None:
 def _snapshot() -> dict[str, object]:
     token = _github_token()
     groups = _github_pages(f"/orgs/{ORG}/actions/runner-groups", token, "runner_groups")
-    runner_counts: dict[tuple[str, str], int] = {}
+    runner_counts: dict[tuple[str, str, str], int] = {}
     for group_row in groups:
         group_id = group_row.get("id")
         if not isinstance(group_id, int):
@@ -186,19 +249,32 @@ def _snapshot() -> dict[str, object]:
         for runner in runners:
             online = runner.get("status") == "online"
             busy = bool(runner.get("busy"))
+            pool = _runner_group_config(group).get("pool", "unmapped")
             states = ["online" if online else "offline"]
             if online:
                 states.append("busy" if busy else "idle")
             for state in states:
-                runner_counts[(group, state)] = runner_counts.get((group, state), 0) + 1
+                key = (group, pool, state)
+                runner_counts[key] = runner_counts.get(key, 0) + 1
     for group_row in groups:
         group = str(group_row.get("name", "unknown"))
+        pool = _runner_group_config(group).get("pool", "unmapped")
         for state in ("online", "offline", "busy", "idle"):
-            runner_counts.setdefault((group, state), 0)
+            runner_counts.setdefault((group, pool, state), 0)
 
-    queue_jobs: dict[tuple[str, str, str], int] = {}
-    queue_runs: dict[tuple[str, str], set[int]] = {}
-    queue_oldest_age: dict[tuple[str, str], float] = {}
+    queue_jobs: dict[tuple[str, str, str, str, str], int] = {}
+    running_jobs: dict[tuple[str, str, str, str, str], int] = {}
+    queue_jobs_by_pool: dict[tuple[str, str, str], int] = {
+        (ORG, pool, group): 0 for pool, group in _configured_pool_groups()
+    }
+    running_jobs_by_pool: dict[tuple[str, str, str], int] = dict(queue_jobs_by_pool)
+    queue_runs: dict[tuple[str, str, str, str, str], set[int]] = {}
+    running_runs: dict[tuple[str, str, str, str, str], set[int]] = {}
+    queued_workflow_runs: dict[tuple[str, str, str], set[int]] = {}
+    running_workflow_runs: dict[tuple[str, str, str], set[int]] = {}
+    queue_oldest_age: dict[tuple[str, str, str, str, str], float] = {}
+    repositories: set[str] = set()
+    workflows: set[tuple[str, str]] = set()
     # The organization repository endpoint returns a bare list.
     repo_rows: list[dict] = []
     page = 1
@@ -215,6 +291,8 @@ def _snapshot() -> dict[str, object]:
         full_name = repo.get("full_name")
         if not isinstance(full_name, str):
             continue
+        repo_name = full_name.split("/", 1)[-1]
+        repositories.add(repo_name)
         runs_by_id: dict[int, dict] = {}
         actions_disabled = False
         for run_status in ("queued", "in_progress"):
@@ -244,6 +322,13 @@ def _snapshot() -> dict[str, object]:
             run_id = run.get("id")
             if not isinstance(run_id, int):
                 continue
+            workflow = str(run.get("name") or "unknown")[:100]
+            workflows.add((repo_name, workflow))
+            run_status = str(run.get("status") or "")
+            if run_status == "queued":
+                queued_workflow_runs.setdefault((ORG, repo_name, workflow), set()).add(run_id)
+            elif run_status == "in_progress":
+                running_workflow_runs.setdefault((ORG, repo_name, workflow), set()).add(run_id)
             page = 1
             while True:
                 url = f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs/{run_id}/jobs?per_page=100&page={page}"
@@ -254,26 +339,32 @@ def _snapshot() -> dict[str, object]:
                         # GitHub can expose a queued run before its job list is
                         # materialized. Keep the run visible, but don't invent
                         # a queued job count or guess its runner pool.
-                        repo_name = full_name.split("/", 1)[-1]
-                        queue_runs.setdefault((repo_name, "unknown"), set()).add(run_id)
+                        if run_status == "queued":
+                            queue_runs.setdefault((ORG, repo_name, workflow, "unmapped", "unmapped"), set()).add(run_id)
                         break
                     raise
                 jobs = data.get("jobs", []) if isinstance(data, dict) else []
                 if not isinstance(jobs, list):
                     raise PollError("GitHub returned an invalid workflow-job response")
                 for job in jobs:
-                    if not isinstance(job, dict) or job.get("status") != "queued":
+                    if not isinstance(job, dict) or job.get("status") not in ("queued", "in_progress"):
                         continue
                     labels = job.get("labels", [])
                     labels = [str(label) for label in labels] if isinstance(labels, list) else []
-                    pool = _pool(labels)
-                    repo_name = full_name.split("/", 1)[-1]
-                    workflow = str(run.get("name") or "unknown")[:100]
-                    queue_jobs[(repo_name, workflow, pool)] = queue_jobs.get((repo_name, workflow, pool), 0) + 1
-                    queue_runs.setdefault((repo_name, pool), set()).add(run_id)
-                    age = _age_seconds(run.get("created_at"))
-                    if age is not None:
-                        queue_oldest_age[(repo_name, pool)] = max(queue_oldest_age.get((repo_name, pool), 0.0), age)
+                    pool, runner_group = _job_pool(labels)
+                    key = (ORG, repo_name, workflow, pool, runner_group)
+                    aggregate_key = (ORG, repo_name, workflow, pool, runner_group)
+                    if job.get("status") == "queued":
+                        queue_jobs[key] = queue_jobs.get(key, 0) + 1
+                        queue_jobs_by_pool[(ORG, pool, runner_group)] = queue_jobs_by_pool.get((ORG, pool, runner_group), 0) + 1
+                        queue_runs.setdefault(aggregate_key, set()).add(run_id)
+                        age = _age_seconds(run.get("created_at"))
+                        if age is not None:
+                            queue_oldest_age[aggregate_key] = max(queue_oldest_age.get(aggregate_key, 0.0), age)
+                    else:
+                        running_jobs[key] = running_jobs.get(key, 0) + 1
+                        running_jobs_by_pool[(ORG, pool, runner_group)] = running_jobs_by_pool.get((ORG, pool, runner_group), 0) + 1
+                        running_runs.setdefault(aggregate_key, set()).add(run_id)
                 if len(jobs) < 100:
                     break
                 page += 1
@@ -282,7 +373,7 @@ def _snapshot() -> dict[str, object]:
     namespace = urllib.parse.quote(ARC_NAMESPACE, safe="")
     ars = _kube_get(f"/apis/actions.github.com/v1alpha1/namespaces/{namespace}/autoscalingrunnersets", kube_token, kube_opener, kube_root)
     pods = _kube_get(f"/api/v1/namespaces/{namespace}/pods", kube_token, kube_opener, kube_root)
-    capacity: dict[tuple[str, str], int] = {}
+    capacity: dict[tuple[str, str, str, str, str, str, str], int] = {}
     scale_sets: set[str] = set()
     for item in ars["items"]:
         metadata = item.get("metadata", {})
@@ -292,11 +383,14 @@ def _snapshot() -> dict[str, object]:
         scale_sets.add(name)
         for key, field in (("min", "minRunners"), ("max", "maxRunners")):
             value = spec.get(field, 0)
-            capacity[(name, key)] = int(value) if isinstance(value, (int, float)) else 0
+            attrs = _scale_set_config(name)
+            capacity[(name, attrs["org"], attrs["pool"], attrs["runnerGroup"], attrs["nodeType"], attrs["capacityType"], key)] = int(value) if isinstance(value, (int, float)) else 0
         for key, field in (("current", "currentRunners"), ("pending", "pendingEphemeralRunners"), ("running", "runningEphemeralRunners")):
             value = status.get(field, 0)
-            capacity[(name, key)] = int(value) if isinstance(value, (int, float)) else 0
-    pod_counts: dict[tuple[str, str, str], int] = {}
+            attrs = _scale_set_config(name)
+            capacity[(name, attrs["org"], attrs["pool"], attrs["runnerGroup"], attrs["nodeType"], attrs["capacityType"], key)] = int(value) if isinstance(value, (int, float)) else 0
+    pod_counts: dict[tuple[str, str, str, str, str, str, str, str], int] = {}
+    pending_pods: dict[tuple[str, str, str, str, str, str, str, str], tuple[float, bool]] = {}
     for pod in pods["items"]:
         metadata = pod.get("metadata", {})
         labels = metadata.get("labels", {}) or {}
@@ -305,16 +399,49 @@ def _snapshot() -> dict[str, object]:
             continue
         phase = str((pod.get("status", {}) or {}).get("phase", "unknown")).lower()
         node = str((pod.get("spec", {}) or {}).get("nodeName") or "unscheduled")
-        key = (str(scale_set), phase, node)
+        attrs = _scale_set_config(str(scale_set))
+        key = (str(scale_set), attrs["org"], attrs["pool"], attrs["runnerGroup"], attrs["nodeType"], attrs["capacityType"], phase, node)
         pod_counts[key] = pod_counts.get(key, 0) + 1
+        if phase == "pending":
+            age = _age_seconds(metadata.get("creationTimestamp"))
+            pod_name = str(metadata.get("name", "unknown"))
+            conditions = (pod.get("status", {}) or {}).get("conditions", [])
+            unschedulable = any(
+                isinstance(condition, dict)
+                and condition.get("type") == "PodScheduled"
+                and condition.get("status") == "False"
+                and condition.get("reason") == "Unschedulable"
+                for condition in conditions
+            ) if isinstance(conditions, list) else False
+            if age is not None:
+                pending_key = (str(scale_set), attrs["org"], attrs["pool"], attrs["runnerGroup"], attrs["nodeType"], attrs["capacityType"], pod_name, node)
+                pending_pods[pending_key] = (age, unschedulable)
+
+    running_workflows_by_pool: dict[tuple[str, str, str], int] = {
+        (ORG, pool, group): 0 for pool, group in _configured_pool_groups()
+    }
+    for (_, _, _, pool, runner_group), run_ids in running_runs.items():
+        key = (ORG, pool, runner_group)
+        running_workflows_by_pool[key] = running_workflows_by_pool.get(key, 0) + len(run_ids)
 
     return {
         "runner_counts": runner_counts,
         "queue_jobs": queue_jobs,
         "queue_runs": queue_runs,
+        "running_jobs": running_jobs,
+        "queued_workflow_runs": queued_workflow_runs,
+        "running_workflow_runs": running_workflow_runs,
+        "queue_jobs_by_pool": queue_jobs_by_pool,
+        "running_jobs_by_pool": running_jobs_by_pool,
+        "running_workflows_by_pool": running_workflows_by_pool,
+        "running_runs": running_runs,
         "queue_oldest_age": queue_oldest_age,
+        "repositories": repositories,
+        "workflows": workflows,
         "capacity": capacity,
         "pod_counts": pod_counts,
+        "pending_pods": pending_pods,
+        "pools": _configured_pools(),
     }
 
 
@@ -354,38 +481,162 @@ class Collector:
             "# HELP fuze_runner_group_runners Registered GitHub runners by group and online/busy state.",
             "# TYPE fuze_runner_group_runners gauge",
         ]
-        for (group, state), value in sorted((data.get("runner_counts") or {}).items()):
-            lines.append(f'fuze_runner_group_runners{{group="{_escape(group)}",state="{_escape(state)}"}} {value}')
+        for (group, pool, state), value in sorted((data.get("runner_counts") or {}).items()):
+            lines.append(f'fuze_runner_group_runners{{org="{_escape(ORG)}",group="{_escape(group)}",pool="{_escape(pool)}",state="{_escape(state)}"}} {value}')
+        lines.extend([
+            "# HELP fuze_runner_pool_info Runner pools configured for dashboard filtering.",
+            "# TYPE fuze_runner_pool_info gauge",
+        ])
+        for pool in sorted(data.get("pools") or set()):
+            lines.append(f'fuze_runner_pool_info{{org="{_escape(ORG)}",pool="{_escape(pool)}"}} 1')
         lines.extend([
             "# HELP fuze_arc_scale_set_capacity ARC scale-set configured and observed runner counts.",
             "# TYPE fuze_arc_scale_set_capacity gauge",
         ])
-        for (scale_set, state), value in sorted((data.get("capacity") or {}).items()):
-            lines.append(f'fuze_arc_scale_set_capacity{{scale_set="{_escape(scale_set)}",state="{_escape(state)}"}} {value}')
+        for (scale_set, org, pool, runner_group, node_type, capacity_type, state), value in sorted((data.get("capacity") or {}).items()):
+            lines.append(
+                "fuze_arc_scale_set_capacity{"
+                f'org="{_escape(org)}",scale_set="{_escape(scale_set)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}",node_type="{_escape(node_type)}",'
+                f'capacity_type="{_escape(capacity_type)}",state="{_escape(state)}"}} {value}'
+            )
         lines.extend([
             "# HELP fuze_arc_runner_pods ARC runner pods by scale set, Kubernetes phase, and node.",
             "# TYPE fuze_arc_runner_pods gauge",
         ])
-        for (scale_set, phase, node), value in sorted((data.get("pod_counts") or {}).items()):
-            lines.append(f'fuze_arc_runner_pods{{scale_set="{_escape(scale_set)}",phase="{_escape(phase)}",node="{_escape(node)}"}} {value}')
+        for (scale_set, org, pool, runner_group, node_type, capacity_type, phase, node), value in sorted((data.get("pod_counts") or {}).items()):
+            lines.append(
+                "fuze_arc_runner_pods{"
+                f'org="{_escape(org)}",scale_set="{_escape(scale_set)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}",node_type="{_escape(node_type)}",'
+                f'capacity_type="{_escape(capacity_type)}",phase="{_escape(phase)}",node="{_escape(node)}"}} {value}'
+            )
+        lines.extend([
+            "# HELP fuze_arc_runner_pending_pod_age_seconds Age of a pending ARC runner pod since creation.",
+            "# TYPE fuze_arc_runner_pending_pod_age_seconds gauge",
+        ])
+        for (scale_set, org, pool, runner_group, node_type, capacity_type, pod, node), (age, _) in sorted((data.get("pending_pods") or {}).items()):
+            lines.append(
+                "fuze_arc_runner_pending_pod_age_seconds{"
+                f'org="{_escape(org)}",scale_set="{_escape(scale_set)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}",node_type="{_escape(node_type)}",'
+                f'capacity_type="{_escape(capacity_type)}",pod="{_escape(pod)}",node="{_escape(node)}"}} {age:.3f}'
+            )
+        lines.extend([
+            "# HELP fuze_arc_runner_pending_pod_unschedulable Whether Kubernetes reports a pending ARC pod as Unschedulable.",
+            "# TYPE fuze_arc_runner_pending_pod_unschedulable gauge",
+        ])
+        for (scale_set, org, pool, runner_group, node_type, capacity_type, pod, node), (_, unschedulable) in sorted((data.get("pending_pods") or {}).items()):
+            lines.append(
+                "fuze_arc_runner_pending_pod_unschedulable{"
+                f'org="{_escape(org)}",scale_set="{_escape(scale_set)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}",node_type="{_escape(node_type)}",'
+                f'capacity_type="{_escape(capacity_type)}",pod="{_escape(pod)}",node="{_escape(node)}"}} {int(unschedulable)}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_repository_info Repositories visible to the read-only GitHub App installation.",
+            "# TYPE fuze_runner_repository_info gauge",
+        ])
+        for repository in sorted(data.get("repositories") or set()):
+            lines.append(f'fuze_runner_repository_info{{org="{_escape(ORG)}",repository="{_escape(repository)}"}} 1')
+        lines.extend([
+            "# HELP fuze_runner_workflow_info Workflow names observed in currently queued or running workflow runs.",
+            "# TYPE fuze_runner_workflow_info gauge",
+        ])
+        for repository, workflow in sorted(data.get("workflows") or set()):
+            lines.append(
+                f'fuze_runner_workflow_info{{org="{_escape(ORG)}",repository="{_escape(repository)}",workflow="{_escape(workflow)}"}} 1'
+            )
         lines.extend([
             "# HELP fuze_runner_queued_jobs Queued GitHub Actions jobs by repository, workflow, and runner pool.",
             "# TYPE fuze_runner_queued_jobs gauge",
         ])
-        for (repo, workflow, pool), value in sorted((data.get("queue_jobs") or {}).items()):
-            lines.append(f'fuze_runner_queued_jobs{{repository="{_escape(repo)}",workflow="{_escape(workflow)}",pool="{_escape(pool)}"}} {value}')
+        for (org, repo, workflow, pool, runner_group), value in sorted((data.get("queue_jobs") or {}).items()):
+            lines.append(
+                f'fuze_runner_queued_jobs{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}",pool="{_escape(pool)}",runner_group="{_escape(runner_group)}"}} {value}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_queued_workflow_runs Distinct workflow runs whose GitHub Actions status is queued.",
+            "# TYPE fuze_runner_queued_workflow_runs gauge",
+        ])
+        for (org, repo, workflow), run_ids in sorted((data.get("queued_workflow_runs") or {}).items()):
+            lines.append(
+                f'fuze_runner_queued_workflow_runs{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}"}} {len(run_ids)}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_queued_jobs_by_pool Queued GitHub Actions job count by configured runner pool, including zero-valued configured pools.",
+            "# TYPE fuze_runner_queued_jobs_by_pool gauge",
+        ])
+        for (org, pool, runner_group), value in sorted((data.get("queue_jobs_by_pool") or {}).items()):
+            lines.append(
+                f'fuze_runner_queued_jobs_by_pool{{org="{_escape(org)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}"}} {value}'
+            )
         lines.extend([
             "# HELP fuze_runner_queued_workflows Distinct queued workflow runs with queued jobs by repository and pool.",
             "# TYPE fuze_runner_queued_workflows gauge",
         ])
-        for (repo, pool), run_ids in sorted((data.get("queue_runs") or {}).items()):
-            lines.append(f'fuze_runner_queued_workflows{{repository="{_escape(repo)}",pool="{_escape(pool)}"}} {len(run_ids)}')
+        for (org, repo, workflow, pool, runner_group), run_ids in sorted((data.get("queue_runs") or {}).items()):
+            lines.append(
+                f'fuze_runner_queued_workflows{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}",pool="{_escape(pool)}",runner_group="{_escape(runner_group)}"}} {len(run_ids)}'
+            )
         lines.extend([
-            "# HELP fuze_runner_oldest_queued_workflow_age_seconds Age of the oldest queued run with queued jobs.",
+            "# HELP fuze_runner_running_jobs Running GitHub Actions jobs by repository, workflow, and runner pool.",
+            "# TYPE fuze_runner_running_jobs gauge",
+        ])
+        for (org, repo, workflow, pool, runner_group), value in sorted((data.get("running_jobs") or {}).items()):
+            lines.append(
+                f'fuze_runner_running_jobs{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}",pool="{_escape(pool)}",runner_group="{_escape(runner_group)}"}} {value}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_running_workflow_runs Distinct workflow runs whose GitHub Actions status is in_progress.",
+            "# TYPE fuze_runner_running_workflow_runs gauge",
+        ])
+        for (org, repo, workflow), run_ids in sorted((data.get("running_workflow_runs") or {}).items()):
+            lines.append(
+                f'fuze_runner_running_workflow_runs{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}"}} {len(run_ids)}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_running_jobs_by_pool Running GitHub Actions job count by configured runner pool, including zero-valued configured pools.",
+            "# TYPE fuze_runner_running_jobs_by_pool gauge",
+        ])
+        for (org, pool, runner_group), value in sorted((data.get("running_jobs_by_pool") or {}).items()):
+            lines.append(
+                f'fuze_runner_running_jobs_by_pool{{org="{_escape(org)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}"}} {value}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_running_workflows Distinct workflow runs with an in-progress job by repository and pool.",
+            "# TYPE fuze_runner_running_workflows gauge",
+        ])
+        for (org, repo, workflow, pool, runner_group), run_ids in sorted((data.get("running_runs") or {}).items()):
+            lines.append(
+                f'fuze_runner_running_workflows{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}",pool="{_escape(pool)}",runner_group="{_escape(runner_group)}"}} {len(run_ids)}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_running_workflows_by_pool Running workflow runs with an in-progress job by configured pool, including zero-valued configured pools.",
+            "# TYPE fuze_runner_running_workflows_by_pool gauge",
+        ])
+        for (org, pool, runner_group), value in sorted((data.get("running_workflows_by_pool") or {}).items()):
+            lines.append(
+                f'fuze_runner_running_workflows_by_pool{{org="{_escape(org)}",pool="{_escape(pool)}",'
+                f'runner_group="{_escape(runner_group)}"}} {value}'
+            )
+        lines.extend([
+            "# HELP fuze_runner_oldest_queued_workflow_age_seconds Age since creation of the oldest run with a queued job; the Actions API does not expose a separate per-job queued_at timestamp.",
             "# TYPE fuze_runner_oldest_queued_workflow_age_seconds gauge",
         ])
-        for (repo, pool), age in sorted((data.get("queue_oldest_age") or {}).items()):
-            lines.append(f'fuze_runner_oldest_queued_workflow_age_seconds{{repository="{_escape(repo)}",pool="{_escape(pool)}"}} {age:.3f}')
+        for (org, repo, workflow, pool, runner_group), age in sorted((data.get("queue_oldest_age") or {}).items()):
+            lines.append(
+                f'fuze_runner_oldest_queued_workflow_age_seconds{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}",pool="{_escape(pool)}",runner_group="{_escape(runner_group)}"}} {age:.3f}'
+            )
         lines.extend([
             "# HELP fuze_runner_observability_last_success_timestamp_seconds Unix timestamp of the last complete poll.",
             "# TYPE fuze_runner_observability_last_success_timestamp_seconds gauge",
