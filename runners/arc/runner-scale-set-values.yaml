@@ -9,16 +9,16 @@
 # so common settings are edited here ONCE and Argo rolls them to all sets.
 #
 # TARGETING — READ THIS BEFORE EDITING A CONSUMER WORKFLOW:
-#   gha-runner-scale-set runners register with NO labels at all (verified:
-#   `gh api repos/<owner>/<repo>/actions/runners` returns "labels": []).
-#   Jobs are matched by the SCALE SET NAME, not by labels. Therefore:
-#       runs-on: staging            # ✅ correct — bare string == runnerScaleSetName
-#       runs-on: [self-hosted, staging]   # ❌ never matches; queues forever
-#       runs-on: self-hosted              # ❌ never matches; queues forever
-#       runs-on: ["a", "staging", "b"]    # ❌ arrays never match a scale set
-#   `[self-hosted, <label>]` belongs to the LEGACY RunnerDeployment mode, which
-#   this chart is not. izzywdev is a personal account (not an org), so runners
-#   are repo-scoped and there is no org runner-group to target either.
+#   ARC 0.14+ scale sets are targeted by runnerScaleSetName and may also expose
+#   extra workflow-routing labels through the chart's `scaleSetLabels` value.
+#   A job can target the scale-set name or one of its configured labels. For
+#   example, the temporary elastic set has the distinct name
+#   `high-priority-runner-elastic` and adds `high-priority-runner` as a label,
+#   allowing existing jobs targeting that label to use either scale set.
+#   Do not assume the legacy RunnerDeployment `self-hosted` label is present;
+#   configure labels explicitly and verify the rendered AutoscalingRunnerSet
+#   (`spec.runnerScaleSetLabels`) when changing routing. See GitHub's ARC runner
+#   scale-set workflow documentation for the supported name/label behavior.
 # =============================================================================
 
 # ---- GitHub target ----------------------------------------------------------

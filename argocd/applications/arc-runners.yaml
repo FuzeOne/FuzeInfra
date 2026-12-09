@@ -236,6 +236,68 @@ spec:
         factor: 2
         maxDuration: 3m
 ---
+# Four temporary high-priority runners on separate elastic nodes. The additional
+# scale-set label keeps existing `runs-on: high-priority-runner` workflows
+# compatible, while the shared runner group preserves the existing repo ACL.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners-high-priority-runner-elastic
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: arc-runners
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: fuzeinfra
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: "0.14.2"
+      helm:
+        releaseName: high-priority-runner-elastic
+        valueFiles:
+          - $values/runners/arc/runner-scale-set-values.yaml
+          - $values/runners/arc/high-priority-runner-elastic-values.yaml
+        parameters:
+          - name: githubConfigUrl
+            value: "https://github.com/FuzeOne"
+          - name: runnerScaleSetName
+            value: "high-priority-runner-elastic"
+          - name: runnerGroup
+            value: "high-priority-runner"
+          - name: githubConfigSecret
+            value: arc-fuzeone-org-runners
+          - name: maxRunners
+            value: "4"
+          - name: minRunners
+            value: "4"
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  ignoreDifferences:
+    - group: actions.github.com
+      kind: EphemeralRunnerSet
+      jsonPointers:
+        - /spec/replicas
+        - /spec/patchID
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+---
 # Selected FuzeSDLC, FuzeInfra, FuzeAgent and FuzeFront. Pinned to ci-2.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
