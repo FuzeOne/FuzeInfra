@@ -1,0 +1,15 @@
+# Template only: strict-scoped SealedSecret for anonymous-free GHCR image pulls.
+#
+# Supply a Docker config JSON for ghcr.io using a classic GitHub PAT with ONLY
+# `read:packages` scope. This account-scoped PAT can read every package the
+# account can access; do not use a write/delete token. Keep the file private.
+#
+# First create a Kubernetes Secret manifest locally with type
+# `kubernetes.io/dockerconfigjson` and its `.dockerconfigjson` key. Then seal it:
+#   scripts/seal-secret.sh fuzeinfra/fuzeinfra-runner-observability-registry \
+#     --in /secure/path/ghcr-readonly-secret.yaml \
+#     --out deploy/sealed-secrets/fuzeinfra-runner-observability-registry.yaml
+# Keep the plaintext manifest mode 0600 and delete it after sealing.
+#
+# The deployment uses this pull Secret only for the runner-observability image.
+# It is separate from the GitHub App key used to read runner and queue metrics.

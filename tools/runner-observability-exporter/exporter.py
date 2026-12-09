@@ -10,8 +10,8 @@ import ssl
 import threading
 import time
 import urllib.error
-import urllib.request
 import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

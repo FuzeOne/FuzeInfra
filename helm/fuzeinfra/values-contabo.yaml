@@ -1555,6 +1555,8 @@ selfHealMetrics:
 runnerObservability:
   enabled: true
   imagePullPolicy: Always
+  imagePullSecrets:
+    - name: fuzeinfra-runner-observability-registry
 
 # FuzeFront's security service verifies workload tokens for services in its
 # namespace. Name matches the objects FuzeFront#1198 created, so this ADOPTS and
