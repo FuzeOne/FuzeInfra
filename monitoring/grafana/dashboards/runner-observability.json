@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "GitHub Actions runner capacity, job/workflow demand, and Kubernetes infrastructure. Runner state comes from the FuzeOne exporter; node resource use includes every workload on those nodes.",
+  "description": "GitHub Actions runner operations dashboard. Uses one semantic color system across runner state, pool, queue, pod, and node views; long table labels wrap within compact columns.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -81,7 +81,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -143,7 +144,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -205,7 +207,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -218,15 +221,17 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "#f2495c"
+            "mode": "thresholds"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
+                "color": "#56a64b"
+              },
+              {
                 "color": "#f2495c",
-                "value": null
+                "value": 1
               }
             ]
           }
@@ -267,7 +272,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -281,13 +287,13 @@
           "unit": "none",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#b877d9"
+            "fixedColor": "#56a64b"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#b877d9",
+                "color": "#56a64b",
                 "value": null
               }
             ]
@@ -329,7 +335,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -342,15 +349,21 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "#ff9830"
+            "mode": "thresholds"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
+                "color": "#56a64b"
+              },
+              {
                 "color": "#ff9830",
-                "value": null
+                "value": 1
+              },
+              {
+                "color": "#f2495c",
+                "value": 5
               }
             ]
           }
@@ -391,7 +404,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -404,15 +418,21 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "#ff9830"
+            "mode": "thresholds"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
+                "color": "#56a64b"
+              },
+              {
                 "color": "#ff9830",
-                "value": null
+                "value": 1
+              },
+              {
+                "color": "#f2495c",
+                "value": 5
               }
             ]
           }
@@ -453,7 +473,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -467,13 +488,13 @@
           "unit": "none",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#56a64b"
+            "fixedColor": "#5794f2"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#56a64b",
+                "color": "#5794f2",
                 "value": null
               }
             ]
@@ -515,7 +536,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -528,15 +550,21 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "#ff9830"
+            "mode": "thresholds"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
+                "color": "#56a64b"
+              },
+              {
                 "color": "#ff9830",
-                "value": null
+                "value": 300
+              },
+              {
+                "color": "#f2495c",
+                "value": 900
               }
             ]
           }
@@ -577,7 +605,8 @@
           "fields": "",
           "values": false
         },
-        "textMode": "auto"
+        "textMode": "value",
+        "orientation": "auto"
       }
     },
     {
@@ -596,15 +625,15 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#56a64b",
                 "value": null
               },
               {
-                "color": "yellow",
+                "color": "#ff9830",
                 "value": 75
               },
               {
-                "color": "red",
+                "color": "#f2495c",
                 "value": 90
               }
             ]
@@ -636,9 +665,9 @@
       "title": "Runner utilization",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -647,7 +676,7 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -674,9 +703,97 @@
           "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "filterable": false,
+            "inspect": false
           }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Group"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high-priority-runner": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "High Priority": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "high-priority": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "high": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "low-priority-runner": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "Low Priority": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "low-priority": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "low": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "unmapped": {
+                        "text": "Unknown",
+                        "color": "#5b6573",
+                        "index": 2
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#5b6573",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -686,8 +803,13 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
@@ -707,8 +829,13 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
@@ -728,35 +855,19 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#5794f2"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Offline"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2495c"
                 }
               }
             ]
@@ -788,10 +899,16 @@
       "type": "table",
       "options": {
         "showHeader": true,
-        "cellHeight": "md",
+        "cellHeight": "sm",
         "footer": {
           "show": false
-        }
+        },
+        "sortBy": [
+          {
+            "displayName": "Group",
+            "desc": false
+          }
+        ]
       },
       "transformations": [
         {
@@ -806,12 +923,27 @@
           "id": "organize",
           "options": {
             "renameByName": {
-              "group\\state": "Runner Group",
+              "group\\state": "Group",
               "online": "Total",
               "idle": "Ready",
-              "busy": "Busy",
-              "offline": "Offline"
-            }
+              "busy": "Busy"
+            },
+            "excludeByName": {
+              "Time": true,
+              "instance": true,
+              "job": true,
+              "__name__": true,
+              "Metric": true,
+              "metric": true,
+              "offline": true
+            },
+            "indexByName": {
+              "Group": 0,
+              "Total": 1,
+              "Ready": 2,
+              "Busy": 3
+            },
+            "includeByName": {}
           }
         }
       ]
@@ -829,7 +961,65 @@
             "mode": "palette-classic"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "busy"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Busy"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "idle"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Ready"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "offline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Offline"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "x": 9,
@@ -848,7 +1038,7 @@
           "expr": "sum by (state) (fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=~\"busy|idle|offline\"})",
           "format": "time_series",
           "instant": true,
-          "legendFormat": "",
+          "legendFormat": "{{state}}",
           "refId": "A"
         }
       ],
@@ -908,7 +1098,83 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(?i)^running$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(?i)^pending$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(?i)^failed$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(?i)^succeeded$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "(?i)^unknown$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "x": 15,
@@ -984,7 +1250,8 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#3274d9"
           },
           "custom": {
             "drawStyle": "line",
@@ -999,7 +1266,98 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^high-priority$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^low-priority$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a56eff"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^github-hosted$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^unmapped$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^high(-priority)?$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^low(-priority)?$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a56eff"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "x": 0,
@@ -1079,10 +1437,10 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (pool) (fuze_runner_running_workflows_by_pool{org=~\"$org\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
+          "expr": "sum(fuze_runner_running_workflows_by_pool{org=~\"$org\",runner_group=~\"$runner_group\",pool=~\"$pool\"})",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{pool}}",
+          "legendFormat": "Running workflows",
           "refId": "A"
         }
       ],
@@ -1110,7 +1468,8 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#3274d9"
           },
           "custom": {
             "drawStyle": "line",
@@ -1125,7 +1484,98 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^high-priority$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^low-priority$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a56eff"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^github-hosted$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^unmapped$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2495c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^high(-priority)?$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^low(-priority)?$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a56eff"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "x": 0,
@@ -1185,14 +1635,19 @@
         "defaults": {
           "unit": "percent",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#3274d9"
           },
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 18,
+            "fillOpacity": 0,
             "lineWidth": 2,
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "showPoints": "never",
+            "lineInterpolation": "smooth"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
@@ -1245,14 +1700,19 @@
         "defaults": {
           "unit": "percent",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#a56eff"
           },
           "custom": {
             "drawStyle": "line",
-            "fillOpacity": 18,
+            "fillOpacity": 0,
             "lineWidth": 2,
-            "spanNulls": false
-          }
+            "spanNulls": false,
+            "showPoints": "never",
+            "lineInterpolation": "smooth"
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
@@ -1306,9 +1766,186 @@
           "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "filterable": false,
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Scale Set"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Phase"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Run",
+                        "color": "#56a64b",
+                        "index": 0
+                      },
+                      "Running": {
+                        "text": "Run",
+                        "color": "#56a64b",
+                        "index": 0
+                      },
+                      "pending": {
+                        "text": "Wait",
+                        "color": "#ff9830",
+                        "index": 1
+                      },
+                      "Pending": {
+                        "text": "Wait",
+                        "color": "#ff9830",
+                        "index": 1
+                      },
+                      "containercreating": {
+                        "text": "Wait",
+                        "color": "#ff9830",
+                        "index": 1
+                      },
+                      "ContainerCreating": {
+                        "text": "Wait",
+                        "color": "#ff9830",
+                        "index": 1
+                      },
+                      "failed": {
+                        "text": "Fail",
+                        "color": "#f2495c",
+                        "index": 2
+                      },
+                      "Failed": {
+                        "text": "Fail",
+                        "color": "#f2495c",
+                        "index": 2
+                      },
+                      "unknown": {
+                        "text": "Fail",
+                        "color": "#f2495c",
+                        "index": 2
+                      },
+                      "Unknown": {
+                        "text": "Fail",
+                        "color": "#f2495c",
+                        "index": 2
+                      },
+                      "succeeded": {
+                        "text": "Done",
+                        "color": "#5794f2",
+                        "index": 3
+                      },
+                      "Succeeded": {
+                        "text": "Done",
+                        "color": "#5794f2",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Node"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5b6573"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pods"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "x": 0,
@@ -1334,15 +1971,53 @@
       "title": "ARC runner pods by scale set, phase, and node",
       "type": "table",
       "options": {
-        "cellHeight": "sm",
         "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
         "sortBy": [
           {
-            "displayName": "Value",
+            "displayName": "Pods",
             "desc": true
           }
         ]
-      }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "org": true,
+              "pool": true,
+              "runner_group": true,
+              "group": true,
+              "state": true,
+              "node_type": true,
+              "capacity_type": true,
+              "instance": true,
+              "job": true,
+              "__name__": true,
+              "Metric": true,
+              "metric": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "Scale Set": 0,
+              "Phase": 1,
+              "Node": 2,
+              "Pods": 3
+            },
+            "renameByName": {
+              "scale_set": "Scale Set",
+              "phase": "Phase",
+              "node": "Node",
+              "Value": "Pods"
+            }
+          }
+        }
+      ]
     },
     {
       "datasource": {
@@ -1355,9 +2030,175 @@
           "unit": "s",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "filterable": false,
+            "inspect": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Set"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Type"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "fixed": {
+                        "text": "Fixed",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "Fixed": {
+                        "text": "Fixed",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "elastic": {
+                        "text": "Elastic",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "Elastic": {
+                        "text": "Elastic",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#5b6573",
+                        "index": 2
+                      },
+                      "Unknown": {
+                        "text": "Unknown",
+                        "color": "#5b6573",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Node"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5b6573"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Age"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#56a64b",
+                      "value": null
+                    },
+                    {
+                      "color": "#ff9830",
+                      "value": 300
+                    },
+                    {
+                      "color": "#f2495c",
+                      "value": 900
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "x": 12,
@@ -1383,15 +2224,54 @@
       "title": "Pending ARC runner pod age",
       "type": "table",
       "options": {
-        "cellHeight": "sm",
         "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
         "sortBy": [
           {
-            "displayName": "Value",
+            "displayName": "Age",
             "desc": true
           }
         ]
-      }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Pod": true,
+              "pod": true,
+              "org": true,
+              "pool": true,
+              "runner_group": true,
+              "node_type": true,
+              "instance": true,
+              "job": true,
+              "group": true,
+              "state": true,
+              "__name__": true,
+              "Metric": true,
+              "metric": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "Set": 0,
+              "Type": 1,
+              "Node": 2,
+              "Age": 3
+            },
+            "renameByName": {
+              "scale_set": "Set",
+              "capacity_type": "Type",
+              "node": "Node",
+              "Value": "Age"
+            }
+          }
+        }
+      ]
     },
     {
       "datasource": {
@@ -1409,11 +2289,10 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "color": "#56a64b"
               },
               {
-                "color": "red",
+                "color": "#f2495c",
                 "value": 1
               }
             ]
@@ -1445,9 +2324,9 @@
       "title": "Unschedulable ARC Pods",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -1456,7 +2335,7 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -1471,9 +2350,43 @@
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {}
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "filterable": false,
+            "inspect": false
+          }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Set"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3274d9"
+                }
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -1483,8 +2396,13 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
@@ -1504,8 +2422,13 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
@@ -1519,14 +2442,45 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Current"
+              "options": "Now"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794f2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
@@ -1540,34 +2494,24 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Running"
+              "options": "Wait"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "color",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#56a64b"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Pending"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
+                  "mode": "thresholds"
                 }
               },
               {
@@ -1576,16 +2520,15 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "green",
-                      "value": null
+                      "color": "#56a64b"
                     },
                     {
-                      "color": "orange",
+                      "color": "#ff9830",
                       "value": 1
                     },
                     {
-                      "color": "red",
-                      "value": 3
+                      "color": "#f2495c",
+                      "value": 5
                     }
                   ]
                 }
@@ -1608,7 +2551,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fuze_arc_scale_set_capacity{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\",state=~\"min|max|current|running|pending\"}",
+          "expr": "label_join(fuze_arc_scale_set_capacity{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\",state=~\"min|max|current|running|pending\"}, \"runner_set\", \" / \", \"scale_set\", \"node_type\", \"capacity_type\")",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1619,17 +2562,23 @@
       "type": "table",
       "options": {
         "showHeader": true,
-        "cellHeight": "md",
+        "cellHeight": "sm",
         "footer": {
           "show": false
-        }
+        },
+        "sortBy": [
+          {
+            "displayName": "Wait",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
         {
           "id": "groupingToMatrix",
           "options": {
             "columnField": "state",
-            "rowField": "scale_set",
+            "rowField": "runner_set",
             "valueField": "Value"
           }
         },
@@ -1637,12 +2586,36 @@
           "id": "organize",
           "options": {
             "renameByName": {
-              "scale_set\\state": "Runner Set",
               "min": "Min",
               "max": "Max",
-              "current": "Current",
-              "running": "Running",
-              "pending": "Pending"
+              "current": "Now",
+              "running": "Run",
+              "pending": "Wait",
+              "runner_set\\state": "Set"
+            },
+            "excludeByName": {
+              "Time": true,
+              "org": true,
+              "pool": true,
+              "runner_group": true,
+              "group": true,
+              "scale_set": true,
+              "node_type": true,
+              "capacity_type": true,
+              "instance": true,
+              "job": true,
+              "__name__": true,
+              "Metric": true,
+              "metric": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "Set": 0,
+              "Min": 1,
+              "Max": 2,
+              "Now": 3,
+              "Run": 4,
+              "Wait": 5
             }
           }
         }
@@ -1677,16 +2650,15 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "color": "#56a64b"
               },
               {
-                "color": "yellow",
+                "color": "#ff9830",
                 "value": 900
               },
               {
-                "color": "red",
-                "value": 1800
+                "color": "#f2495c",
+                "value": 1200
               }
             ]
           }
@@ -1717,9 +2689,9 @@
       "title": "Exporter poll age",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -1728,7 +2700,7 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -1747,11 +2719,10 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
-                "value": null
+                "color": "#f2495c"
               },
               {
-                "color": "green",
+                "color": "#56a64b",
                 "value": 1
               }
             ]
@@ -1783,9 +2754,9 @@
       "title": "Latest exporter poll succeeded",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -1794,7 +2765,7 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -1807,7 +2778,17 @@
         "defaults": {
           "unit": "none",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#3274d9"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3274d9",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
@@ -1836,9 +2817,9 @@
       "title": "Kubernetes nodes monitored",
       "type": "stat",
       "options": {
-        "colorMode": "background",
-        "graphMode": "area",
-        "justifyMode": "auto",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
@@ -1847,7 +2828,7 @@
           "fields": "",
           "values": false
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       }
     },
     {
@@ -1861,64 +2842,86 @@
           "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "filterable": false,
+            "inspect": false
           }
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "pool"
+              "options": "Repo"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
               },
               {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "high-priority": {
-                        "text": "High priority",
-                        "color": "#3274d9",
-                        "index": 0
-                      },
-                      "low-priority": {
-                        "text": "Low priority",
-                        "color": "#a56eff",
-                        "index": 1
-                      },
-                      "unmapped": {
-                        "text": "Unmapped",
-                        "color": "#f2495c",
-                        "index": 2
-                      },
-                      "github-hosted": {
-                        "text": "GitHub hosted",
-                        "color": "#5794f2",
-                        "index": 3
-                      }
-                    }
-                  }
-                ]
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5b6573"
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "runner_group"
+              "options": "Workflow"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a56eff"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pool"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "mappings",
@@ -1927,14 +2930,59 @@
                     "type": "value",
                     "options": {
                       "high-priority-runner": {
-                        "text": "High priority",
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "High Priority": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "high-priority": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "high": {
+                        "text": "High",
                         "color": "#3274d9",
                         "index": 0
                       },
                       "low-priority-runner": {
-                        "text": "Low priority",
+                        "text": "Low",
                         "color": "#a56eff",
                         "index": 1
+                      },
+                      "Low Priority": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "low-priority": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "low": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "unmapped": {
+                        "text": "Unmapped",
+                        "color": "#f2495c",
+                        "index": 1
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#5b6573",
+                        "index": 2
+                      },
+                      "github-hosted": {
+                        "text": "Hosted",
+                        "color": "#5794f2",
+                        "index": 0
                       }
                     }
                   }
@@ -1945,13 +2993,24 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Value"
+              "options": "Jobs"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
                 }
               },
               {
@@ -1960,15 +3019,14 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "green",
-                      "value": null
+                      "color": "#56a64b"
                     },
                     {
-                      "color": "orange",
-                      "value": 2
+                      "color": "#ff9830",
+                      "value": 1
                     },
                     {
-                      "color": "red",
+                      "color": "#f2495c",
                       "value": 5
                     }
                   ]
@@ -2002,15 +3060,55 @@
       "title": "Queued by Repository & Workflow",
       "type": "table",
       "options": {
-        "cellHeight": "md",
         "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
         "sortBy": [
           {
-            "displayName": "Value",
+            "displayName": "Jobs",
             "desc": true
           }
         ]
-      }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "org": true,
+              "runner_group": true,
+              "group": true,
+              "state": true,
+              "node_type": true,
+              "scale_set": true,
+              "capacity_type": true,
+              "phase": true,
+              "node": true,
+              "instance": true,
+              "job": true,
+              "__name__": true,
+              "Metric": true,
+              "metric": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "Repo": 0,
+              "Workflow": 1,
+              "Pool": 2,
+              "Jobs": 3
+            },
+            "renameByName": {
+              "repository": "Repo",
+              "workflow": "Workflow",
+              "pool": "Pool",
+              "Value": "Jobs"
+            }
+          }
+        }
+      ]
     },
     {
       "datasource": {
@@ -2023,64 +3121,86 @@
           "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "filterable": false,
+            "inspect": false
           }
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "pool"
+              "options": "Repo"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
               },
               {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "high-priority": {
-                        "text": "High priority",
-                        "color": "#3274d9",
-                        "index": 0
-                      },
-                      "low-priority": {
-                        "text": "Low priority",
-                        "color": "#a56eff",
-                        "index": 1
-                      },
-                      "unmapped": {
-                        "text": "Unmapped",
-                        "color": "#f2495c",
-                        "index": 2
-                      },
-                      "github-hosted": {
-                        "text": "GitHub hosted",
-                        "color": "#5794f2",
-                        "index": 3
-                      }
-                    }
-                  }
-                ]
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5b6573"
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "runner_group"
+              "options": "Workflow"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a56eff"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pool"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
               },
               {
                 "id": "mappings",
@@ -2089,14 +3209,59 @@
                     "type": "value",
                     "options": {
                       "high-priority-runner": {
-                        "text": "High priority",
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "High Priority": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "high-priority": {
+                        "text": "High",
+                        "color": "#3274d9",
+                        "index": 0
+                      },
+                      "high": {
+                        "text": "High",
                         "color": "#3274d9",
                         "index": 0
                       },
                       "low-priority-runner": {
-                        "text": "Low priority",
+                        "text": "Low",
                         "color": "#a56eff",
                         "index": 1
+                      },
+                      "Low Priority": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "low-priority": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "low": {
+                        "text": "Low",
+                        "color": "#a56eff",
+                        "index": 1
+                      },
+                      "unmapped": {
+                        "text": "Unmapped",
+                        "color": "#f2495c",
+                        "index": 1
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#5b6573",
+                        "index": 2
+                      },
+                      "github-hosted": {
+                        "text": "Hosted",
+                        "color": "#5794f2",
+                        "index": 0
                       }
                     }
                   }
@@ -2107,33 +3272,25 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Value"
+              "options": "Jobs"
             },
             "properties": [
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-background"
+                  "type": "color-background",
+                  "wrapText": true
                 }
               },
               {
-                "id": "thresholds",
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "color",
                 "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "green",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 2
-                    },
-                    {
-                      "color": "red",
-                      "value": 5
-                    }
-                  ]
+                  "mode": "fixed",
+                  "fixedColor": "#56a64b"
                 }
               }
             ]
@@ -2164,15 +3321,55 @@
       "title": "Running by Repository & Workflow",
       "type": "table",
       "options": {
-        "cellHeight": "md",
         "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
         "sortBy": [
           {
-            "displayName": "Value",
+            "displayName": "Jobs",
             "desc": true
           }
         ]
-      }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "org": true,
+              "runner_group": true,
+              "group": true,
+              "state": true,
+              "node_type": true,
+              "scale_set": true,
+              "capacity_type": true,
+              "phase": true,
+              "node": true,
+              "instance": true,
+              "job": true,
+              "__name__": true,
+              "Metric": true,
+              "metric": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "Repo": 0,
+              "Workflow": 1,
+              "Pool": 2,
+              "Jobs": 3
+            },
+            "renameByName": {
+              "repository": "Repo",
+              "workflow": "Workflow",
+              "pool": "Pool",
+              "Value": "Jobs"
+            }
+          }
+        }
+      ]
     },
     {
       "id": 33,
@@ -2394,5 +3591,5 @@
   "timezone": "browser",
   "title": "CI Runners Overview",
   "uid": "fuze-runner-observability",
-  "version": 5
+  "version": 6
 }
