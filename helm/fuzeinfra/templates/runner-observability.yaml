@@ -1,0 +1,140 @@
+{{- if .Values.runnerObservability.enabled }}
+{{- $arcNamespace := .Values.runnerObservability.arcNamespace | default "arc-runners" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fuzeinfra-runner-observability
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fuzeinfra-runner-observability
+  namespace: {{ $arcNamespace }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["actions.github.com"]
+    resources: ["autoscalingrunnersets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fuzeinfra-runner-observability
+  namespace: {{ $arcNamespace }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: fuzeinfra-runner-observability
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: fuzeinfra-runner-observability
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-runner-observability
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "runner-observability" "root" $) | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ .Values.runnerObservability.port }}
+      targetPort: {{ .Values.runnerObservability.port }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fuzeinfra-runner-observability
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "runner-observability" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "runner-observability" "root" $) | nindent 8 }}
+    spec:
+      serviceAccountName: fuzeinfra-runner-observability
+      automountServiceAccountToken: true
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      {{- with .Values.runnerObservability.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: exporter
+          image: "{{ .Values.runnerObservability.image }}:{{ .Values.runnerObservability.tag }}"
+          imagePullPolicy: {{ .Values.runnerObservability.imagePullPolicy | default "Always" }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.runnerObservability.port }}
+          env:
+            - name: GITHUB_APP_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.runnerObservability.githubAppSecretName }}
+                  key: app-id
+            - name: GITHUB_APP_INSTALLATION_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.runnerObservability.githubAppSecretName }}
+                  key: installation-id
+            - name: GITHUB_APP_PRIVATE_KEY_FILE
+              value: /var/run/github-app/private-key.pem
+            - name: GITHUB_ORG
+              value: {{ .Values.runnerObservability.githubOrg | quote }}
+            - name: ARC_NAMESPACE
+              value: {{ $arcNamespace | quote }}
+            - name: POLL_INTERVAL_SECONDS
+              value: {{ .Values.runnerObservability.pollIntervalSeconds | quote }}
+            - name: LISTEN_PORT
+              value: {{ .Values.runnerObservability.port | quote }}
+          volumeMounts:
+            - name: github-app-key
+              mountPath: /var/run/github-app
+              readOnly: true
+          readinessProbe:
+            httpGet: { path: /readyz, port: metrics }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            failureThreshold: 4
+          livenessProbe:
+            httpGet: { path: /healthz, port: metrics }
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            {{- toYaml (.Values.runnerObservability.resources | default dict) | nindent 12 }}
+      volumes:
+        - name: github-app-key
+          secret:
+            secretName: {{ .Values.runnerObservability.githubAppSecretName }}
+            defaultMode: 0440
+            items:
+              - key: private-key
+                path: private-key.pem
+{{- end }}
