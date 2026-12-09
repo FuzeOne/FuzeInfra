@@ -1,0 +1,18 @@
+# Additional low-priority capacity on elastic nodes. This is a separate ARC
+# scale set in the existing low-priority GitHub runner group so the current
+# ci-1 scale set and any jobs already running there remain untouched.
+scaleSetLabels:
+  - low-priority-runner
+
+template:
+  spec:
+    nodeSelector:
+      fuzeinfra.io/pool: elastic
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+                - key: actions-ephemeral-runner
+                  operator: Exists
+            topologyKey: kubernetes.io/hostname
