@@ -807,6 +807,8 @@ spec:
               - configMap:
                   name: fuzeinfra-grafana-dashboard-runner-observability
               - configMap:
+                  name: fuzeinfra-grafana-dashboard-pr-operations
+              - configMap:
                   name: fuzeinfra-grafana-dashboard-fuzeone-overview
         - name: alerting
           configMap:
