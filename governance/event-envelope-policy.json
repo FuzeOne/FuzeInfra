@@ -1,0 +1,43 @@
+{
+  "$comment": [
+    "Policy for scripts/gate_event_envelope.py (gate-event-envelope) -- data-consistency-standard.md section 3 (envelope v2) and the TS<->Python registry-parity row of section 11.",
+    "notApplicable: the SEEDED template DECLARES not-applicable, because most repos publish no domain events and a seed pointing at FuzeFront's Kafka registry failed closed in every one of them (FuzeDeploy#202). The declaration is checked, not trusted: if a registry file exists at registry.path the gate FAILS ('either it is applicable or it is not'). A repo that publishes domain events deletes `notApplicable`, sets registry/envelope/parity/minTopics to its real layout, and baselines with --report.",
+    "mode: the SEEDED template ships `baseline-pending` -- the gate runs the full scan, prints a suggested knownUnhandled and a ::warning::, and exits 0 so an existing repo is not turned red by a gate it has not baselined yet. To enforce: replace knownUnhandled with the `--report` suggestion (and set the real paths/floor), then set `\"mode\": \"ratchet\"`. A repo left on baseline-pending is surfaced by governance-nightly (follow-up). Fail-closed rules (malformed policy, unreadable input, below-floor, stale exempt) fail in BOTH modes.",
+    "registry.path / topicsPath / schemasDir locate this repo's TS event registry (the values below are FuzeFront's layout, the family convention, and registry.path is also what the notApplicable cross-check probes). `notApplicable: { reason }` (>= 40 chars) is -- a declared decision, printed on every run; a missing registry with no such declaration FAILS (absence is not permission).",
+    "envelope.v2Markers are regexes: a schema declaration matching ANY is on envelope v2; so is one naming every identifier in envelope.requiredFields (default eventId, aggregateType, aggregateId, aggregateVersion). The static check cannot see a schema built at run time -- widen the markers here rather than weakening the gate.",
+    "minTopics is the EXPECTED topic count and the non-vacuity floor: a registry that parses to fewer topics fails, so a moved/reshaped registry cannot pass by parsing to nothing. Set it to the current count; lower it only in a reviewed PR when topics are genuinely removed.",
+    "parity.pythonMirror is the Python registry file or package directory. If it does not exist the single finding is `parity:python-mirror-missing`: it is neither ignored nor green -- list it in knownUnhandled (inherited debt, shrink-only) or in exempt with a reason (a repo that will never have a Python side). Other parity items are `parity:<topic>` (in TS, absent from Python) and `parity-extra:<topic>` (the reverse).",
+    "knownUnhandled is a RATCHET, not an allowlist. An entry is only ever REMOVED. A new offender fails the gate immediately, and the gate also fails if a listed entry is now compliant (or gone) and has not been removed here in the same PR -- otherwise the list rots into a permanent exemption nobody revisits.",
+    "exempt[] is a declared, reasoned decision (reason >= 40 chars; standard section 13), not a way to make a red gate green. A name that matches nothing fails (stale exemption); a name in both exempt and knownUnhandled fails.",
+    "This file is SEEDED from FuzeSDLC and owned by THIS repo from then on: governance-sync does not overwrite it. Seed the baseline with `--report`, whose last block is a suggested knownUnhandled (replace, do not append).",
+    "knownUnhandled entries here are topic names (schema not yet on envelope v2) and `parity:*` items."
+  ],
+  "owner": "@izzywdev",
+  "mode": "baseline-pending",
+  "notApplicable": {
+    "reason": "Seeded default: this repo has not declared a domain-event registry. Replace this block with the real registry/envelope/parity layout before publishing domain events."
+  },
+  "minTopics": 1,
+  "knownUnhandled": [],
+  "exempt": [],
+  "registry": {
+    "path": "shared/src/kafka/registry.ts",
+    "topicsPath": "shared/src/kafka/types.ts",
+    "schemasDir": "shared/src/kafka/schemas"
+  },
+  "envelope": {
+    "v2Markers": [
+      "\\bEnvelopeV2Schema\\b",
+      "\\bparseEnvelope\\b"
+    ],
+    "requiredFields": [
+      "eventId",
+      "aggregateType",
+      "aggregateId",
+      "aggregateVersion"
+    ]
+  },
+  "parity": {
+    "pythonMirror": "packages/events-py/fuzefront_events"
+  }
+}

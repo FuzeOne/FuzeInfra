@@ -32,8 +32,9 @@ WHAT IT ENFORCES (each maps to an invariant in required-checks.json):
                            error. A GitHub-hosted label is always fit; a
                            budget-fallback runner-selection EXPRESSION is fit
                            because it keeps a hosted default (§2.2), and when it
-                           selects a chooser job's output the chooser must run on a
-                           hosted or ALLOWLISTED self-hosted pool.
+                           selects a chooser job's output the chooser must itself
+                           keep a hosted default and never run on the pool it
+                           chooses (FuzeOne/FuzeSDLC#266).
   C4 never_require         nothing on the never_require list is required anywhere.
                            Report-only, remediation, notification and actor-gated
                            jobs are excluded ON PURPOSE and each carries its reason
@@ -53,6 +54,17 @@ WHAT IT ENFORCES (each maps to an invariant in required-checks.json):
                            fine and silent -- that is what the stage is for; emitted
                            and defective is an error, because the stage's precondition
                            is already false and nothing else says so.
+
+NOTE — WHAT "self-hosted capability" MEANS FOR C3. It is the cluster CONTROL PLANE
+(kubectl / helm / argocd), not every service that happens to run in the cluster. The
+LiteLLM inference gateway is reachable from GitHub-hosted runners over its public
+Cloudflare-Access ingress (.github/actions/llm-endpoint's public-gateway tier), so a
+required check whose ONLY cluster dependency is the LLM gateway can sit on a
+hosted-default runner and satisfy C3 — it is NOT forced non-required the way a
+kubectl/helm/argocd job is. C3's rule is unchanged (a hardcoded self-hosted `runs-on`
+is still unfit for a required context); what changed is that gateway reachability is no
+longer a reason a check MUST be hardcoded self-hosted. See governance/ci-runners.md §1
+and the `gate-code-review` never_require entry in governance/required-checks.json.
 
 RAMP. `enforce` in the policy decides, PER REPO, whether findings fail the job.
 It is declared in the data, never as a `|| true` in the workflow — the gate always
@@ -76,7 +88,7 @@ POLICY_PATHS = ("governance/required-checks.json", ".fuze/required-checks.json")
 WORKFLOW_DIR = ".github/workflows"
 
 # A GitHub-hosted label. Anything else is a self-hosted scale set (C3).
-HOSTED = re.compile(r"^(ubuntu|windows|macos)-", re.I)
+HOSTED = re.compile(r"^(ubuntu|windows|macos)-", re.IGNORECASE)
 
 # A runs-on that selects a chooser job's output, e.g.
 # `${{ needs.pick-runner.outputs.runner }}`. This is the sanctioned budget-fallback
@@ -111,9 +123,12 @@ def runner_finding(name, runner, contexts, allowed, code):
       * a runner-selection EXPRESSION. An expression keeps a hosted default, so it
         cannot queue forever the way a hardcoded self-hosted label does. When the
         expression selects a chooser job's output (`needs.<job>.outputs.*`) that
-        chooser must exist and must itself run on a hosted label or an ALLOWLISTED
-        self-hosted pool (`allowed_self_hosted_runners`) — otherwise the whole
-        fallback sits behind a pool that can queue forever, defeating the point.
+        chooser must exist and must itself keep a hosted default — a GitHub-hosted
+        label or another hosted-default expression. A chooser HARDCODED onto the
+        self-hosted pool it chooses cannot start when that pool is down, so every
+        job that needs it queues forever behind a decision that can never be made
+        (FuzeOne/FuzeSDLC#266); the allowlist sanctions that pool as the chooser's
+        fallback ARM, never as the chooser's own home.
 
     A hardcoded self-hosted label is never fit: it does not fail when the pool is
     down, it QUEUES FOREVER, blocking merges with no error. This is the budget
@@ -141,13 +156,17 @@ def runner_finding(name, runner, contexts, allowed, code):
                 f"un-renamed."
             )
         crun = info.get("runs_on")
-        if isinstance(crun, str) and not HOSTED.match(crun) and "${{" not in crun and crun not in allowed:
+        if isinstance(crun, str) and not HOSTED.match(crun) and "${{" not in crun:
             return (
                 f"{code}: '{name}' falls back through chooser '{chooser}', which itself "
-                f"runs on '{crun}' — not GitHub-hosted and not in "
-                f"allowed_self_hosted_runners {sorted(allowed)}. A fallback behind an "
-                f"unlisted self-hosted pool can queue forever. Allowlist the pool, or run "
-                f"the chooser on a hosted runner."
+                f"runs on the hardcoded self-hosted pool '{crun}'. The chooser must NEVER "
+                f"run on the pool it chooses: when that pool is down the chooser cannot "
+                f"start, so every job that needs it queues forever behind a decision that "
+                f"can never be made — the exact deadlock of FuzeOne/FuzeSDLC#266. Run the "
+                f"chooser on a GitHub-hosted runner or a hosted-default expression "
+                f"(e.g. ${{{{ vars.HARDEN_GATE_RUNNER || vars.CI_RUNNER_LABELS || "
+                f"'ubuntu-latest' }}}}); the allowlist still sanctions the pool as the "
+                f"chooser's FALLBACK arm, not as the chooser's own home."
             )
         return None
     return (

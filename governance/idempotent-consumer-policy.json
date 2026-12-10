@@ -1,0 +1,23 @@
+{
+  "$comment": [
+    "Policy for scripts/gate_idempotent_consumer.py (gate-idempotent-consumer) -- data-consistency-standard.md section 4: every consumer is built on the shared runtime (inbox dedupe, aggregate-version guard, DLQ), never a raw consumer.run( / kafka.consumer( / AIOKafkaConsumer(.",
+    "mode: the SEEDED template ships `baseline-pending` -- the gate runs the full scan, prints a suggested knownUnhandled and a ::warning::, and exits 0 so an existing repo is not turned red by a gate it has not baselined yet. To enforce: replace knownUnhandled with the `--report` suggestion (and set the real paths/floor), then set `\"mode\": \"ratchet\"`. A repo left on baseline-pending is surfaced by governance-nightly (follow-up). Fail-closed rules (malformed policy, unreadable input, below-floor, stale exempt) fail in BOTH modes.",
+    "allowedPaths lists the shared consumer-runtime package path(s) -- the only place raw consumer construction is legitimate. Values below are the family conventions; replace them with this repo's real paths.",
+    "minFilesScanned is the non-vacuity floor (see outbox-policy.json).",
+    "knownUnhandled is a RATCHET, not an allowlist. An entry is only ever REMOVED. A new offender fails the gate immediately, and the gate also fails if a listed entry is now compliant (or gone) and has not been removed here in the same PR -- otherwise the list rots into a permanent exemption nobody revisits.",
+    "exempt[] is a declared, reasoned decision (reason >= 40 chars; standard section 13), not a way to make a red gate green. A name that matches nothing fails (stale exemption); a name in both exempt and knownUnhandled fails.",
+    "This file is SEEDED from FuzeSDLC and owned by THIS repo from then on: governance-sync does not overwrite it. Seed the baseline with `--report`, whose last block is a suggested knownUnhandled (replace, do not append).",
+    "knownUnhandled entries here are repo-relative FILE paths that construct a raw consumer today.",
+    "exclude[] is a list of path globs never scanned (vendored trees, generated code that this repo does not own). It is not an exemption: no reason is recorded, so use it only for code that is not this repo's to fix; use exempt[] (with a reason) for this repo's own code."
+  ],
+  "owner": "@izzywdev",
+  "mode": "baseline-pending",
+  "minFilesScanned": 1,
+  "allowedPaths": [
+    "packages/fuzefront-events/**",
+    "packages/events/**"
+  ],
+  "exclude": [],
+  "knownUnhandled": [],
+  "exempt": []
+}

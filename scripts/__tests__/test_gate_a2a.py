@@ -25,11 +25,11 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import gate_a2a  # noqa: E402
+import gate_a2a
 
 HAVE_YAML = gate_a2a._yaml_load.__module__ is not None
 try:
-    import yaml  # noqa: F401
+    import yaml
     HAVE_YAML = True
 except ImportError:
     HAVE_YAML = False

@@ -4,12 +4,17 @@ These deliberately assert that the gate **FAILS** on a violation, not only that
 it passes on a clean tree. A gate is only worth its runtime if it is known to
 fire; this repo has already been bitten once by a check that was green solely
 because its work was always done by someone else before it ran
-(`claude-auto-pr.yml` — every green run was the early-exit path, and the one
+(`fuze-auto-pr.yml`, then named `claude-auto-pr.yml` — every green run was the early-exit path, and the one
 time it actually had work to do it failed). Passing is not evidence.
 
 Run: python -m unittest discover -s scripts/__tests__ -p 'test_*.py'
 """
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Self
 
 import json
 import os
@@ -28,7 +33,7 @@ def run_gate(root: str, *flags: str) -> subprocess.CompletedProcess:
         [sys.executable, GATE, root, *flags],
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=180, check=False,
     )
 
 
@@ -64,7 +69,7 @@ class SyntheticRepo:
             check=True,
         )
 
-    def __enter__(self) -> "SyntheticRepo":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc) -> None:

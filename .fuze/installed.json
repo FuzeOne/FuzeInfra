@@ -92,6 +92,13 @@
       "sourceSha256": "325d72eaf6f1676308e94ba73253a2e273e8459170f2dcd1300c4fc0252f112e",
       "renderedSha256": "325d72eaf6f1676308e94ba73253a2e273e8459170f2dcd1300c4fc0252f112e"
     },
+    ".claude/skills/data-consistency/SKILL.md": {
+      "capability": "skills",
+      "mode": "managed",
+      "sourcePath": "skills/data-consistency/SKILL.md",
+      "sourceSha256": "b4cf42532a1f02c368003da89e8da2a5b21e2255a8577c2743e287a77b07c0f1",
+      "renderedSha256": "b4cf42532a1f02c368003da89e8da2a5b21e2255a8577c2743e287a77b07c0f1"
+    },
     ".claude/skills/design-system-conformance/SKILL.md": {
       "capability": "skills",
       "mode": "managed",
@@ -162,6 +169,13 @@
       "sourceSha256": "1673f06d41c25b894fc587e55bd02da02e338bbc3d9eee4d69a3b5031c3f1913",
       "renderedSha256": "1673f06d41c25b894fc587e55bd02da02e338bbc3d9eee4d69a3b5031c3f1913"
     },
+    ".claude/skills/repo-cleaner/SKILL.md": {
+      "capability": "skills",
+      "mode": "managed",
+      "sourcePath": "skills/repo-cleaner/SKILL.md",
+      "sourceSha256": "8cdfbb94f39ddbcd7313b3fee4e9f0b3615da1af75320d4816a3eda93898194e",
+      "renderedSha256": "8cdfbb94f39ddbcd7313b3fee4e9f0b3615da1af75320d4816a3eda93898194e"
+    },
     ".claude/skills/repo-hardening/SKILL.md": {
       "capability": "skills",
       "mode": "managed",
@@ -175,6 +189,13 @@
       "sourcePath": "skills/sdlc-bootstrap/SKILL.md",
       "sourceSha256": "819c10217070290df55c7e7af2c2e295815cc32c76aa9983930ef3d3a24d5d11",
       "renderedSha256": "819c10217070290df55c7e7af2c2e295815cc32c76aa9983930ef3d3a24d5d11"
+    },
+    ".claude/skills/shared-datastore-provisioning/SKILL.md": {
+      "capability": "skills",
+      "mode": "managed",
+      "sourcePath": "skills/shared-datastore-provisioning/SKILL.md",
+      "sourceSha256": "63d4aef2b8285797cc8067acf7a90aaf5081d8206961830139cfe8ffd8162047",
+      "renderedSha256": "63d4aef2b8285797cc8067acf7a90aaf5081d8206961830139cfe8ffd8162047"
     },
     ".claude/skills/ticket-creator/SKILL.md": {
       "capability": "skills",
@@ -337,6 +358,13 @@
       "sourceSha256": "221e33fd19bff90a77b2a5311d92c526332fd78ba1690502e79c0e9c02a94179",
       "renderedSha256": "221e33fd19bff90a77b2a5311d92c526332fd78ba1690502e79c0e9c02a94179"
     },
+    ".github/actions/fuze-code-action/__tests__/test_llm_endpoint_docker_timeout.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": ".github/actions/fuze-code-action/__tests__/test_llm_endpoint_docker_timeout.py",
+      "sourceSha256": "7f75f55fd28bc606520f8d27fd695750c00018add6b7ddb0b1297c76bbb1a7c0",
+      "renderedSha256": "7f75f55fd28bc606520f8d27fd695750c00018add6b7ddb0b1297c76bbb1a7c0"
+    },
     ".github/actions/fuze-code-action/__tests__/test_passthrough_defaults.py": {
       "capability": "workflows",
       "mode": "managed",
@@ -470,6 +498,13 @@
         "baselineRef": "v1"
       }
     },
+    ".github/workflows/fuze-agent-push.yml": {
+      "capability": "workflows",
+      "mode": "stamped",
+      "sourcePath": "workflow-templates/fuze-agent-push.yml",
+      "sourceSha256": "a4f5f36e00979d694e84fdab1916575300452a23f416db0ad54edc5a1091eb82",
+      "renderedSha256": "a4f5f36e00979d694e84fdab1916575300452a23f416db0ad54edc5a1091eb82"
+    },
     ".github/workflows/fuze-auto-pr.yml": {
       "capability": "workflows",
       "mode": "stamped",
@@ -516,6 +551,18 @@
       "renderVars": {
         "defaultBranch": "main",
         "baselineRef": "main",
+        "repoName": "FuzeOne/FuzeInfra"
+      }
+    },
+    ".github/workflows/fuze-lockfile-regen.yml": {
+      "capability": "workflows",
+      "mode": "stamped",
+      "sourcePath": "workflow-templates/fuze-lockfile-regen.yml",
+      "sourceSha256": "67326386111f84971523b98ef60eb8f39981384658423fbf3eec112f8e9aed70",
+      "renderedSha256": "67326386111f84971523b98ef60eb8f39981384658423fbf3eec112f8e9aed70",
+      "renderVars": {
+        "defaultBranch": "main",
+        "baselineRef": "v1",
         "repoName": "FuzeOne/FuzeInfra"
       }
     },
@@ -589,6 +636,18 @@
         "repoName": "FuzeOne/FuzeInfra"
       }
     },
+    ".github/workflows/gate-workflow-policy.yml": {
+      "capability": "workflows",
+      "mode": "stamped",
+      "sourcePath": "workflow-templates/gate-workflow-policy.yml",
+      "sourceSha256": "f9aa742b150b0c21f19990bb3fa19f47e6b845f3eac4e3069e1f9f411850394a",
+      "renderedSha256": "f9aa742b150b0c21f19990bb3fa19f47e6b845f3eac4e3069e1f9f411850394a",
+      "renderVars": {
+        "defaultBranch": "main",
+        "baselineRef": "v1",
+        "repoName": "FuzeOne/FuzeInfra"
+      }
+    },
     ".github/workflows/governance-nightly.yml": {
       "capability": "workflows",
       "mode": "stamped",
@@ -632,6 +691,18 @@
       "renderVars": {
         "defaultBranch": "main",
         "baselineRef": "v1"
+      }
+    },
+    ".github/workflows/infra-dispatch.yml": {
+      "capability": "workflows",
+      "mode": "stamped",
+      "sourcePath": "workflow-templates/infra-dispatch.yml",
+      "sourceSha256": "64652fcbad6adb109e88970290e9d32df40a6423eb15a054509b563c42de8443",
+      "renderedSha256": "64652fcbad6adb109e88970290e9d32df40a6423eb15a054509b563c42de8443",
+      "renderVars": {
+        "defaultBranch": "main",
+        "baselineRef": "v1",
+        "repoName": "FuzeOne/FuzeInfra"
       }
     },
     ".github/workflows/label-sync.yml": {
@@ -719,6 +790,18 @@
       "sourcePath": "workflow-templates/release-fuzefront.yml",
       "sourceSha256": "5ce75d3683a56fac7cd935f623d1760ea10672b9ac2e86a07a3e63034c1a661e",
       "renderedSha256": "aff0f6711a31d03e98c03474301812ea76da4eb884eaa3b29b9743cb3d60f643",
+      "renderVars": {
+        "defaultBranch": "main",
+        "baselineRef": "v1",
+        "repoName": "FuzeOne/FuzeInfra"
+      }
+    },
+    ".github/workflows/secret-inventory.yml": {
+      "capability": "workflows",
+      "mode": "stamped",
+      "sourcePath": "workflow-templates/secret-inventory.yml",
+      "sourceSha256": "d72d52ca5292bfeb23b7962c3982bae520429a3148d248293642474454cb1199",
+      "renderedSha256": "d72d52ca5292bfeb23b7962c3982bae520429a3148d248293642474454cb1199",
       "renderVars": {
         "defaultBranch": "main",
         "baselineRef": "v1",
@@ -946,12 +1029,33 @@
       "sourceSha256": "2f7bf4bcce76c719f4e123d8926fda01f4b804330c73b264aa65155538c8228c",
       "renderedSha256": "2f7bf4bcce76c719f4e123d8926fda01f4b804330c73b264aa65155538c8228c"
     },
+    "governance/event-envelope-policy.json": {
+      "capability": "workflows",
+      "mode": "seeded",
+      "sourcePath": "governance/event-envelope-policy.json",
+      "sourceSha256": "f8e4a896d6286f2acada639113df078d45354b0a2ce3ff69f05c50b4d33b07bc",
+      "renderedSha256": "f8e4a896d6286f2acada639113df078d45354b0a2ce3ff69f05c50b4d33b07bc"
+    },
     "governance/federation-contract-policy.json": {
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "governance/federation-contract-policy.json",
       "sourceSha256": "a22e09f472571a5ba94ae81b247dbfe945a0781f1509b0c494feb1d39ff22e67",
       "renderedSha256": "a22e09f472571a5ba94ae81b247dbfe945a0781f1509b0c494feb1d39ff22e67"
+    },
+    "governance/idempotent-consumer-policy.json": {
+      "capability": "workflows",
+      "mode": "seeded",
+      "sourcePath": "governance/idempotent-consumer-policy.json",
+      "sourceSha256": "a56aebcdbeb742b4999a34246de883a87a186720388556b22b1bf0612488d11b",
+      "renderedSha256": "a56aebcdbeb742b4999a34246de883a87a186720388556b22b1bf0612488d11b"
+    },
+    "governance/outbox-policy.json": {
+      "capability": "workflows",
+      "mode": "seeded",
+      "sourcePath": "governance/outbox-policy.json",
+      "sourceSha256": "5cdcefd82bd11778bfaea154ef123e71fdbf838a7e8583fb264f76a6ae1d4db5",
+      "renderedSha256": "5cdcefd82bd11778bfaea154ef123e71fdbf838a7e8583fb264f76a6ae1d4db5"
     },
     "governance/required-checks.json": {
       "capability": "harden-gate-scripts",
@@ -964,8 +1068,22 @@
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "governance/workflow-drift-policy.json",
-      "sourceSha256": "ecf965d0dd770daf18bd3445fc157a8589dd7865d7cf03b652b25ebc04229818",
-      "renderedSha256": "ecf965d0dd770daf18bd3445fc157a8589dd7865d7cf03b652b25ebc04229818"
+      "sourceSha256": "083aa2b1741a853388191684b979699531a22a780532c42502e7c700f6943730",
+      "renderedSha256": "083aa2b1741a853388191684b979699531a22a780532c42502e7c700f6943730"
+    },
+    "scripts/__tests__/_event_gate_testutil.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/__tests__/_event_gate_testutil.py",
+      "sourceSha256": "ab14c7984d182b0ab6d5d3406896e74c57d6c49cdbac2015407eea6a34ea5249",
+      "renderedSha256": "ab14c7984d182b0ab6d5d3406896e74c57d6c49cdbac2015407eea6a34ea5249"
+    },
+    "scripts/__tests__/test_event_gate_lib.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/__tests__/test_event_gate_lib.py",
+      "sourceSha256": "e9d40a9f7879c61b8ea2fffa082c943192bb58ffa5f6730eb00cfe7e76dc761b",
+      "renderedSha256": "e9d40a9f7879c61b8ea2fffa082c943192bb58ffa5f6730eb00cfe7e76dc761b"
     },
     "scripts/__tests__/test_fuze_code_review_verdict.py": {
       "capability": "workflows",
@@ -978,29 +1096,43 @@
       "capability": "a2a",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_a2a.py",
-      "sourceSha256": "86e1813cf01ade03f613e970eb2c8c8f0e5a8e3be134e613779b38d6fa47bc5c",
-      "renderedSha256": "86e1813cf01ade03f613e970eb2c8c8f0e5a8e3be134e613779b38d6fa47bc5c"
+      "sourceSha256": "06545bbcc956a26f87f289902829661c7fe2604516556b2ad76571dd1e243c23",
+      "renderedSha256": "06545bbcc956a26f87f289902829661c7fe2604516556b2ad76571dd1e243c23"
     },
     "scripts/__tests__/test_gate_api_version.py": {
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_api_version.py",
-      "sourceSha256": "1fafd2bc7aa2ec7411a6486b5ea9750219dcc30d5d6074972cdc8c95c1bde67a",
-      "renderedSha256": "1fafd2bc7aa2ec7411a6486b5ea9750219dcc30d5d6074972cdc8c95c1bde67a"
+      "sourceSha256": "cfe31666f25fcfee83fb9186856b523f92ff8951efcfaa96ce423c412b47054c",
+      "renderedSha256": "cfe31666f25fcfee83fb9186856b523f92ff8951efcfaa96ce423c412b47054c"
+    },
+    "scripts/__tests__/test_gate_event_envelope.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/__tests__/test_gate_event_envelope.py",
+      "sourceSha256": "d1cb3c9a5683a98c7a1ca0ed313dc263fa84e1956b4caff49791827b699c380f",
+      "renderedSha256": "d1cb3c9a5683a98c7a1ca0ed313dc263fa84e1956b4caff49791827b699c380f"
     },
     "scripts/__tests__/test_gate_federation_contract.py": {
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_federation_contract.py",
-      "sourceSha256": "93dd164cdfe1d9c7ed3b3ba8bc0da3e2f49b9b1628669a69d177b957693b5ba5",
-      "renderedSha256": "93dd164cdfe1d9c7ed3b3ba8bc0da3e2f49b9b1628669a69d177b957693b5ba5"
+      "sourceSha256": "4e8aaca986f9059759bc46fadb6790ca7eed56e8ed8fae4986df2e779ac7303a",
+      "renderedSha256": "4e8aaca986f9059759bc46fadb6790ca7eed56e8ed8fae4986df2e779ac7303a"
+    },
+    "scripts/__tests__/test_gate_idempotent_consumer.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/__tests__/test_gate_idempotent_consumer.py",
+      "sourceSha256": "8e588a7c49717b0ade66b9fc57a37869e0460eaeff45f1022ddf556912662587",
+      "renderedSha256": "8e588a7c49717b0ade66b9fc57a37869e0460eaeff45f1022ddf556912662587"
     },
     "scripts/__tests__/test_gate_identifier.py": {
-      "capability": "harden-gate-scripts",
+      "capability": "entity-identity",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_identifier.py",
-      "sourceSha256": "17d58a407e607fd34ac674927c69e44484ca02d55c404ca8caafe2ca5dd5f64b",
-      "renderedSha256": "17d58a407e607fd34ac674927c69e44484ca02d55c404ca8caafe2ca5dd5f64b"
+      "sourceSha256": "7c7e002c0a6176c2d6aeef0a57c3efd06fd2c684bb8c9dc9054b3191bb34b20d",
+      "renderedSha256": "7c7e002c0a6176c2d6aeef0a57c3efd06fd2c684bb8c9dc9054b3191bb34b20d"
     },
     "scripts/__tests__/test_gate_manifest.py": {
       "capability": "harden-gate-scripts",
@@ -1009,33 +1141,47 @@
       "sourceSha256": "cac663af1ede347d623e56f187a9ef70ae6ec1e8673226a87636e2f8dd27fa94",
       "renderedSha256": "cac663af1ede347d623e56f187a9ef70ae6ec1e8673226a87636e2f8dd27fa94"
     },
+    "scripts/__tests__/test_gate_outbox.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/__tests__/test_gate_outbox.py",
+      "sourceSha256": "847361114058f32539087a80f8ff48bdc54d0f62d67dfe4840ee7d98f754f938",
+      "renderedSha256": "847361114058f32539087a80f8ff48bdc54d0f62d67dfe4840ee7d98f754f938"
+    },
     "scripts/__tests__/test_gate_platform_auth.py": {
       "capability": "platform-auth",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_platform_auth.py",
-      "sourceSha256": "f2dcdf6a0ccbceb0ef8cfecf436ba2c98e6494a50c345e07fab821c3d55720fc",
-      "renderedSha256": "f2dcdf6a0ccbceb0ef8cfecf436ba2c98e6494a50c345e07fab821c3d55720fc"
+      "sourceSha256": "b46cf7cc7cca6d5e0cd24b7e62b9759ea409431f561f343f6318a7dccc7c6a9c",
+      "renderedSha256": "b46cf7cc7cca6d5e0cd24b7e62b9759ea409431f561f343f6318a7dccc7c6a9c"
     },
     "scripts/__tests__/test_gate_required_checks.py": {
-      "capability": "harden-gate-scripts",
+      "capability": "required-checks",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_required_checks.py",
-      "sourceSha256": "f0cf7e2415607d1be0ef41efb280374a0f3a0ae4e542774b77dca4d8ae6e9949",
-      "renderedSha256": "f0cf7e2415607d1be0ef41efb280374a0f3a0ae4e542774b77dca4d8ae6e9949"
+      "sourceSha256": "0a59aafb74ec2b627002fbe1e0aa7a1187ae4b34e6df68a74a4de283610bcebc",
+      "renderedSha256": "0a59aafb74ec2b627002fbe1e0aa7a1187ae4b34e6df68a74a4de283610bcebc"
     },
     "scripts/__tests__/test_gate_toolchain.py": {
       "capability": "node-toolchain",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_toolchain.py",
-      "sourceSha256": "160cf911ce618d7979c70597e43672e5d38f6e8e41868ddb0ecad09553b68ba3",
-      "renderedSha256": "160cf911ce618d7979c70597e43672e5d38f6e8e41868ddb0ecad09553b68ba3"
+      "sourceSha256": "bdf6b32eb87b214dfdd5c809351aec77ef33aba7a306cec90f8a0e8e01b82098",
+      "renderedSha256": "bdf6b32eb87b214dfdd5c809351aec77ef33aba7a306cec90f8a0e8e01b82098"
     },
     "scripts/__tests__/test_gate_vacuous_check.py": {
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/__tests__/test_gate_vacuous_check.py",
-      "sourceSha256": "febd1091605fc00fc31f466dcf9529317826d0d648fc5d3250e2cebdda698187",
-      "renderedSha256": "febd1091605fc00fc31f466dcf9529317826d0d648fc5d3250e2cebdda698187"
+      "sourceSha256": "01dd4cb7b81d75c50976cf29e6d68ade8a92772f8cbefc769e1f8977c3204498",
+      "renderedSha256": "01dd4cb7b81d75c50976cf29e6d68ade8a92772f8cbefc769e1f8977c3204498"
+    },
+    "scripts/__tests__/test_mcp_check.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/__tests__/test_mcp_check.py",
+      "sourceSha256": "c7c9ef8d3fd5a99b4262aba25c030f2bb35c2057d2e7604dd1cb36419eb87d1a",
+      "renderedSha256": "c7c9ef8d3fd5a99b4262aba25c030f2bb35c2057d2e7604dd1cb36419eb87d1a"
     },
     "scripts/build-frames-site.mjs": {
       "capability": "workflows",
@@ -1043,6 +1189,13 @@
       "sourcePath": "scripts/build-frames-site.mjs",
       "sourceSha256": "4fcb6bc3cb2d9c658622e55ada484ed9958a9591af36959301c6310a24d75aae",
       "renderedSha256": "4fcb6bc3cb2d9c658622e55ada484ed9958a9591af36959301c6310a24d75aae"
+    },
+    "scripts/event_gate_lib.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/event_gate_lib.py",
+      "sourceSha256": "6fd9cd52e66447326fbd52056841485ba4205bfc50ba9b455b81400d5d3d8b43",
+      "renderedSha256": "6fd9cd52e66447326fbd52056841485ba4205bfc50ba9b455b81400d5d3d8b43"
     },
     "scripts/fuze_code_review_verdict.py": {
       "capability": "workflows",
@@ -1069,15 +1222,22 @@
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/gate_api_version.py",
-      "sourceSha256": "dbdcc301f2a9607ac4b23b71919ff990931cea0ef6404ec8646c03b3c428fafe",
-      "renderedSha256": "dbdcc301f2a9607ac4b23b71919ff990931cea0ef6404ec8646c03b3c428fafe"
+      "sourceSha256": "5114e9dbc01d1aa7b7fef8189a3c1f793b81d28f73c5e38ef02fbd0c8bb8d9a3",
+      "renderedSha256": "5114e9dbc01d1aa7b7fef8189a3c1f793b81d28f73c5e38ef02fbd0c8bb8d9a3"
     },
     "scripts/gate_ds_conformance.py": {
-      "capability": "harden-gate-scripts",
+      "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/gate_ds_conformance.py",
-      "sourceSha256": "fbedf04a6aa91033e0513b00d59184fbe132d76d3d04ad3259efd22b9e0830b3",
-      "renderedSha256": "fbedf04a6aa91033e0513b00d59184fbe132d76d3d04ad3259efd22b9e0830b3"
+      "sourceSha256": "81a5b3dbdb2c014d7b0f19c22decf8b57627b3f1580772a9541a3d3871e74f20",
+      "renderedSha256": "81a5b3dbdb2c014d7b0f19c22decf8b57627b3f1580772a9541a3d3871e74f20"
+    },
+    "scripts/gate_event_envelope.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/gate_event_envelope.py",
+      "sourceSha256": "ba547f20954a3e49e32540a41b0a5b495d51179b38609c6dc5bbcf5421fcb09f",
+      "renderedSha256": "ba547f20954a3e49e32540a41b0a5b495d51179b38609c6dc5bbcf5421fcb09f"
     },
     "scripts/gate_federation_contract.py": {
       "capability": "workflows",
@@ -1085,6 +1245,13 @@
       "sourcePath": "scripts/gate_federation_contract.py",
       "sourceSha256": "306612164d7a33855bb4e1e36f70bbf289b1e00b29c1eebc3c8887f53351e10f",
       "renderedSha256": "306612164d7a33855bb4e1e36f70bbf289b1e00b29c1eebc3c8887f53351e10f"
+    },
+    "scripts/gate_idempotent_consumer.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/gate_idempotent_consumer.py",
+      "sourceSha256": "c33a70509cb9c496591b1bfc6683374070f0891c88fce6dc3146a27fd858ae64",
+      "renderedSha256": "c33a70509cb9c496591b1bfc6683374070f0891c88fce6dc3146a27fd858ae64"
     },
     "scripts/gate_identifier.py": {
       "capability": "harden-gate-scripts",
@@ -1094,39 +1261,60 @@
       "renderedSha256": "ae5f4b8d2c1a8390e1339adb269232754c95b2ad0801c751c29e6dcd02cd4aaf"
     },
     "scripts/gate_manifest.py": {
-      "capability": "harden-gate-scripts",
+      "capability": "schema-validate",
       "mode": "managed",
       "sourcePath": "scripts/gate_manifest.py",
-      "sourceSha256": "527abd1ed32ff9a928b65e082b306b4055e55d1346cf031a3b8b6ec70ccd76b1",
-      "renderedSha256": "527abd1ed32ff9a928b65e082b306b4055e55d1346cf031a3b8b6ec70ccd76b1"
+      "sourceSha256": "f92fc3bda2690923b7288fd7e26c32a310e3e7eedf530ada4192d97596cd6678",
+      "renderedSha256": "f92fc3bda2690923b7288fd7e26c32a310e3e7eedf530ada4192d97596cd6678"
+    },
+    "scripts/gate_outbox.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/gate_outbox.py",
+      "sourceSha256": "9f805425935d29c632da71a59e014505760580bf6b9a0aaeeaf2c22fbb3d4e4f",
+      "renderedSha256": "9f805425935d29c632da71a59e014505760580bf6b9a0aaeeaf2c22fbb3d4e4f"
     },
     "scripts/gate_pagination.py": {
-      "capability": "harden-gate-scripts",
+      "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/gate_pagination.py",
-      "sourceSha256": "7f1e0d79e2a80a79250db72ff8e437c9cb4a7b596728c4c9b377d66c080f6c35",
-      "renderedSha256": "7f1e0d79e2a80a79250db72ff8e437c9cb4a7b596728c4c9b377d66c080f6c35"
+      "sourceSha256": "29d71144f138f5e5a7dd584a9d165839096aece9dec2c8a6d7368c74c18e5dff",
+      "renderedSha256": "29d71144f138f5e5a7dd584a9d165839096aece9dec2c8a6d7368c74c18e5dff"
     },
     "scripts/gate_platform_auth.py": {
       "capability": "platform-auth",
       "mode": "managed",
       "sourcePath": "scripts/gate_platform_auth.py",
-      "sourceSha256": "b2b643073efee75483274ad110c328960d83ecc8105ade3012d7a176500a1b63",
-      "renderedSha256": "b2b643073efee75483274ad110c328960d83ecc8105ade3012d7a176500a1b63"
+      "sourceSha256": "5729f9eb1496502e26932120b4f0a941d3fc8b674be3483148863025fcb00cd3",
+      "renderedSha256": "5729f9eb1496502e26932120b4f0a941d3fc8b674be3483148863025fcb00cd3"
     },
     "scripts/gate_required_checks.py": {
-      "capability": "harden-gate-scripts",
+      "capability": "required-checks",
       "mode": "managed",
       "sourcePath": "scripts/gate_required_checks.py",
-      "sourceSha256": "0bf1dd75d601cfad14e935fd702e2667fc243e020f5e20758a493926c4fe9a6f",
-      "renderedSha256": "0bf1dd75d601cfad14e935fd702e2667fc243e020f5e20758a493926c4fe9a6f"
+      "sourceSha256": "421fc51735640dce29984dda042a0094ae5c37fdda3725e47c60b829c7a460c8",
+      "renderedSha256": "421fc51735640dce29984dda042a0094ae5c37fdda3725e47c60b829c7a460c8"
     },
     "scripts/gate_vacuous_check.py": {
       "capability": "workflows",
       "mode": "managed",
       "sourcePath": "scripts/gate_vacuous_check.py",
-      "sourceSha256": "3415c860699eda3f3a81c2d935251558f25f8a147024842e4dc8927d19bb7fb0",
-      "renderedSha256": "3415c860699eda3f3a81c2d935251558f25f8a147024842e4dc8927d19bb7fb0"
+      "sourceSha256": "885c777486c62b52bd3eeb0c5e33a1271f587acc18856ea53e5de105ab41b731",
+      "renderedSha256": "885c777486c62b52bd3eeb0c5e33a1271f587acc18856ea53e5de105ab41b731"
+    },
+    "scripts/gate_workflow_policy.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/gate_workflow_policy.py",
+      "sourceSha256": "a097f3546efe2fbe98305dfe40e2d7e6a1c88dc6bcfb321e67d95bb932b49330",
+      "renderedSha256": "a097f3546efe2fbe98305dfe40e2d7e6a1c88dc6bcfb321e67d95bb932b49330"
+    },
+    "scripts/mcp_check.py": {
+      "capability": "workflows",
+      "mode": "managed",
+      "sourcePath": "scripts/mcp_check.py",
+      "sourceSha256": "0336df57c7fb438a3827a82547ceeb491c69931def5be45f82a7f36ff7bc4fd9",
+      "renderedSha256": "0336df57c7fb438a3827a82547ceeb491c69931def5be45f82a7f36ff7bc4fd9"
     },
     "scripts/stamp-frames.mjs": {
       "capability": "workflows",

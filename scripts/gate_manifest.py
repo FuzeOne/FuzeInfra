@@ -38,6 +38,26 @@ import json
 import os
 import sys
 
+
+def _rel(path, start=None):
+    """A repo-relative path in POSIX form, always.
+
+    These are GIT paths, not filesystem paths for local use: they are printed in findings,
+    used as dict keys against `git ls-files` output and against the POSIX keys in
+    `.fuze/installed.json`, and read by humans who then grep for them. `os.path.relpath`
+    emits backslashes on Windows, so the same file gets two spellings depending on where
+    the gate ran -- and a non-match is indistinguishable from "not found".
+
+    Local to this module on purpose. Every scripts/gate_*.py is installed into a consuming
+    repo as a STANDALONE file (see gate_openapi_conformance.py's ImportError handler for
+    what one cross-script import already costs), so a shared module would have to be added
+    to every capability's item list and would break any repo that synced one gate without
+    it. One helper per deployable unit is the tightest sharing this model allows.
+    """
+    rel = os.path.relpath(path, start) if start is not None else os.path.relpath(path)
+    return rel.replace(os.sep, "/").replace("\\", "/")
+
+
 SCHEMA_CANDIDATES = (
     os.path.join(".fuze", "repo-manifest.schema.json"),
     os.path.join("governance", "repo-manifest.schema.json"),
@@ -161,7 +181,7 @@ def main(argv):
         violations = validate_structural(manifest, schema)
 
     mode = "full (jsonschema)" if full else "STRUCTURAL FALLBACK — jsonschema not installed"
-    print(f"gate-manifest: schema={os.path.relpath(schema_path, root)} mode={mode}")
+    print(f"gate-manifest: schema={_rel(schema_path, root)} mode={mode}")
     if not full:
         print(
             "gate-manifest: NOTE — this run checked required keys, closed enums and unknown "

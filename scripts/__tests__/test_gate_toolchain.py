@@ -29,6 +29,11 @@ Run: python -m unittest discover -s scripts/__tests__ -p 'test_*.py'
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Self
+
 import json
 import os
 import shutil
@@ -78,7 +83,7 @@ export default {
 
 def run_gate(root: str, *flags: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [NODE, GATE, *flags], cwd=root, capture_output=True, text=True, timeout=180)
+        [NODE, GATE, *flags], cwd=root, capture_output=True, text=True, timeout=180, check=False)
 
 
 class SyntheticRepo:
@@ -106,7 +111,7 @@ class SyntheticRepo:
         subprocess.run(["git", "-C", self.root, "add", "-A"], check=True,
                        capture_output=True)
 
-    def __enter__(self) -> "SyntheticRepo":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc) -> None:

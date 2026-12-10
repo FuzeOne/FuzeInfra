@@ -17,29 +17,64 @@ Heuristic for "collection GET": method == get, path does NOT end in a path param
 bounded lookups are treated as non-collection and skipped (and may also be marked
 exempt explicitly to silence a false positive).
 
-Usage: gate_pagination.py [root]      (default root = .)
+Baselining existing debt: `gate_pagination.py [root] --report` prints every current violation
+as an allowlist line (exit 0). Commit them to governance/pagination-allowlist.txt and the gate
+then fails only on NEW unpaginated collection GETs. The allowlist is meant to shrink: an entry
+whose route is gone or now paginates is reported as STALE (::warning::) so it gets removed.
+
+Usage: gate_pagination.py [root] [--report]      (default root = .)
 Exit 0 = pass / no contracts found (report-only-friendly); exit 1 = hard violation.
 Requires PyYAML (pip install pyyaml). JSON specs work with no extra deps.
 """
 from __future__ import annotations
+
 import json
 import os
 import re
 import sys
 
+
+def _rel(path, start=None):
+    """A repo-relative path in POSIX form, always.
+
+    These are GIT paths, not filesystem paths for local use: they are printed in findings,
+    used as dict keys against `git ls-files` output and against the POSIX keys in
+    `.fuze/installed.json`, and read by humans who then grep for them. `os.path.relpath`
+    emits backslashes on Windows, so the same file gets two spellings depending on where
+    the gate ran -- and a non-match is indistinguishable from "not found".
+
+    Local to this module on purpose. Every scripts/gate_*.py is installed into a consuming
+    repo as a STANDALONE file (see gate_openapi_conformance.py's ImportError handler for
+    what one cross-script import already costs), so a shared module would have to be added
+    to every capability's item list and would break any repo that synced one gate without
+    it. One helper per deployable unit is the tightest sharing this model allows.
+    """
+    rel = os.path.relpath(path, start) if start is not None else os.path.relpath(path)
+    return rel.replace(os.sep, "/").replace("\\", "/")
+
+
 try:
     import yaml  # type: ignore
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     yaml = None
 
-SPEC_NAME_RE = re.compile(r"(openapi|swagger).*\.(ya?ml|json)$", re.I)
+#: What a malformed spec can raise. `yaml` is optional, so the tuple is built from what
+#: is importable. NOTE: yaml.YAMLError does NOT subclass ValueError, so narrowing to
+#: ValueError alone would stop catching YAML syntax errors entirely.
+_SPEC_PARSE_ERRORS: tuple[type[BaseException], ...] = (
+    (OSError, ValueError, yaml.YAMLError) if yaml is not None else (OSError, ValueError)
+)
+
+_FALLBACK_NOTE = "git ls-files unavailable; falling back to a filesystem walk"
+
+SPEC_NAME_RE = re.compile(r"(openapi|swagger).*\.(ya?ml|json)$", re.IGNORECASE)
 ALLOWLIST_PATHS = [
     "governance/pagination-allowlist.txt",
     ".fuze/pagination-allowlist.txt",
 ]
-LIST_HINT_RE = re.compile(r"(list|search|index|all|feed|collection|query)", re.I)
+LIST_HINT_RE = re.compile(r"(list|search|index|all|feed|collection|query)", re.IGNORECASE)
 # plural-ish: path segment ends with 's' and is not a {param}
-PLURAL_SEG_RE = re.compile(r"/[a-z0-9_-]+s(/|$)", re.I)
+PLURAL_SEG_RE = re.compile(r"/[a-z0-9_-]+s(/|$)", re.IGNORECASE)
 PATH_PARAM_TAIL_RE = re.compile(r"\{[^}]+\}/?$")
 
 
@@ -58,7 +93,7 @@ def _candidate_files(root: str) -> list[str]:
         res = subprocess.run(
             ["git", "-C", root, "ls-files", "--",
              "*.yaml", "*.yml", "*.json", "**/*.yaml", "**/*.yml", "**/*.json"],
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, timeout=60, check=False,
         )
         if res.returncode == 0 and res.stdout.strip():
             files = [os.path.join(root, p) for p in res.stdout.splitlines() if p.strip()]
@@ -67,8 +102,12 @@ def _candidate_files(root: str) -> list[str]:
                 f for f in files
                 if not any(seg in PRUNE_DIRS for seg in f.replace("\\", "/").split("/"))
             ]
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError) as exc:
+        # The git fast path is an optimisation; the slow filesystem walk below is the
+        # real answer. Narrow, because ONLY a missing/failing git binary belongs here —
+        # a bug inside the try block must surface, not silently downgrade the gate to
+        # its fallback forever. Logged for the same reason (S110).
+        print(f"{_FALLBACK_NOTE} ({type(exc).__name__}: {exc})", file=sys.stderr)
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [
@@ -141,7 +180,7 @@ def _resp_2xx_schema(op: dict) -> dict | None:
     for code, body in resps.items():
         if str(code).startswith("2"):
             content = (body or {}).get("content", {}) or {}
-            for _, media in content.items():
+            for media in content.values():
                 if isinstance(media, dict) and "schema" in media:
                     return media["schema"]
     return None
@@ -185,16 +224,17 @@ def is_collection_get(path: str, op: dict, resp_schema: dict | None) -> bool:
         return True
     if LIST_HINT_RE.search(opid) or LIST_HINT_RE.search(summary):
         return True
-    if PLURAL_SEG_RE.search(path):
-        return True
-    return False
+    return bool(PLURAL_SEG_RE.search(path))
 
 
-def check_spec(path: str, allow: set[str]) -> list[str]:
+def check_spec(path: str, allow: set[str], used: set[str] | None = None,
+               routes: list[str] | None = None) -> list[str]:
+    """Violations in one spec. Allowlisted violations are suppressed and their key added to
+    `used`; every GET violation's allowlist key (allowlisted or not) is appended to `routes`."""
     violations = []
     try:
         spec = load_spec(path)
-    except Exception as e:  # malformed yaml/json — report-only skip, don't crash the gate
+    except _SPEC_PARSE_ERRORS as e:  # malformed yaml/json — report-only skip, don't crash the gate
         print(f"::warning title=gate-pagination::could not parse {path}: {e}")
         return []
     if not isinstance(spec, dict):
@@ -209,8 +249,7 @@ def check_spec(path: str, allow: set[str]) -> list[str]:
         # explicit exemption
         if str(op.get("x-pagination", "")).lower() == "exempt":
             continue
-        if f"get {route}".lower() in allow:
-            continue
+        key = f"get {route}".lower()
         resp_schema = _resp_2xx_schema(op)
         if not is_collection_get(route, op, resp_schema):
             continue
@@ -226,8 +265,14 @@ def check_spec(path: str, allow: set[str]) -> list[str]:
         if not has_env:
             missing.append("`{items, page}` response envelope")
         if missing:
+            if routes is not None:
+                routes.append(f"GET {route}")
+            if key in allow:
+                if used is not None:
+                    used.add(key)
+                continue
             violations.append(
-                f"{os.path.relpath(path)} :: GET {route} — unbounded collection missing "
+                f"{_rel(path)} :: GET {route} — unbounded collection missing "
                 f"{', '.join(missing)} (add them per pagination standard, or annotate "
                 f"`x-pagination: exempt` if bounded/singleton)"
             )
@@ -235,22 +280,37 @@ def check_spec(path: str, allow: set[str]) -> list[str]:
 
 
 def main() -> int:
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    args = sys.argv[1:]
+    report = "--report" in args
+    pos = [a for a in args if a != "--report"]
+    root = pos[0] if pos else "."
     specs = find_specs(root)
     if not specs:
         print("gate-pagination: no OpenAPI/Swagger contract found — nothing to check (pass)")
         return 0
     allow = load_allowlist(root)
+    used: set[str] = set()
+    routes: list[str] = []
     all_v: list[str] = []
     for s in specs:
-        all_v.extend(check_spec(s, allow))
+        all_v.extend(check_spec(s, allow, used, routes))
+    if report:
+        print(f"gate-pagination: {len(routes)} unpaginated collection GET(s) across {len(specs)} spec(s).")
+        print(f"# Suggested {ALLOWLIST_PATHS[0]} (replace, do not append; one route per line):")
+        for r in sorted(set(routes)):
+            print(r)
+        return 0
+    for stale in sorted(allow - used):
+        print(f"::warning title=gate-pagination::allowlist entry '{stale}' matches no unpaginated "
+              "collection GET (route gone or now paginates) — remove it so the list only shrinks.")
     if all_v:
         print("::error title=gate-pagination::unbounded collection endpoint(s) lack pagination")
         for v in all_v:
             print(f"  - {v}")
         print(
             f"\ngate-pagination FAILED: {len(all_v)} endpoint(s) violate the pagination standard "
-            "(CLAUDE.baseline.md §4.1)."
+            "(CLAUDE.baseline.md §4.1). Fix them, annotate `x-pagination: exempt` if bounded, or "
+            f"baseline existing debt into {ALLOWLIST_PATHS[0]} (`gate_pagination.py . --report`)."
         )
         return 1
     print(f"gate-pagination: checked {len(specs)} spec(s) — all collection GETs paginate or are exempt. OK")
