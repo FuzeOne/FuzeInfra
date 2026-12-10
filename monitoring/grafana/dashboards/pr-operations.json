@@ -1,0 +1,810 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "GitHub pull request and merge operations. Current values use a rolling 30-day GitHub API window; Prometheus preserves sampled history from deployment onward.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "PR Overview",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Merged PRs (30d)",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"})",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Merge Rate (30d)",
+      "description": "",
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}) / clamp_min(sum(fuze_runner_pr_closed_count{org=~\"$org\",repository=~\"$repository\"}),1)",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Average Time to Merge",
+      "description": "Mean creation-to-merge time among PRs merged in the rolling 30-day window.",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"} * on(org,repository) fuze_runner_pr_merge_samples{org=~\"$org\",repository=~\"$repository\"}) / clamp_min(sum(fuze_runner_pr_merge_samples{org=~\"$org\",repository=~\"$repository\"}),1)",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "noValue": "No samples in selected history window"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Average Workflow Duration",
+      "description": "",
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "noValue": "No samples in selected history window"
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Rolling 30-Day Merged PRs",
+      "description": "Rolling 30-day merged PR total sampled by Prometheus. This is a rolling count, not a per-day event histogram.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"})",
+          "instant": false,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Average Time to Merge by Repository",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"}",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Average Workflow Duration by Repo & Workflow",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository,workflow) (fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum by (repository,workflow) (fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Approx. Average Workflow Queue Time by Repo & Workflow",
+      "description": "Approximation: workflow start time minus workflow creation time. The GitHub Actions API does not expose an exact per-job queued_at value here.",
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository,workflow) (fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum by (repository,workflow) (fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "PR Merge Rate by Repository",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * fuze_runner_pr_merge_rate{org=~\"$org\",repository=~\"$repository\"}",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "PR Merges by Repository (30d)",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}",
+          "instant": true,
+          "legendFormat": "{{repository}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "History Data Age",
+      "description": "Time since the last successful refresh. New average-time values appear after the first history refresh.",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - fuze_runner_history_last_success_timestamp_seconds",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "History Refresh Healthy",
+      "description": "1 means a successful refresh occurred within three configured refresh intervals.",
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_history_poll_ok",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": [
+    "FuzeOne",
+    "GitHub",
+    "Pull Requests",
+    "CI"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "org",
+        "label": "Organization",
+        "type": "custom",
+        "query": "FuzeOne",
+        "current": {
+          "text": "FuzeOne",
+          "value": "FuzeOne"
+        },
+        "options": [
+          {
+            "text": "FuzeOne",
+            "value": "FuzeOne",
+            "selected": true
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "fuzeinfra-prometheus"
+        },
+        "query": "label_values(fuze_runner_pr_merged_count{org=~\"$org\"}, repository)",
+        "definition": "label_values(fuze_runner_pr_merged_count{org=~\"$org\"}, repository)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": ".*"
+        },
+        "options": [],
+        "hide": 0
+      },
+      {
+        "name": "workflow",
+        "label": "Workflow",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "fuzeinfra-prometheus"
+        },
+        "query": "label_values(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\"}, workflow)",
+        "definition": "label_values(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\"}, workflow)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": ".*"
+        },
+        "options": [],
+        "hide": 0
+      }
+    ]
+  },
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "1m",
+      "5m",
+      "15m",
+      "1h"
+    ]
+  },
+  "timezone": "browser",
+  "title": "CI Pull Requests & Merges",
+  "uid": "ci-pr-operations",
+  "version": 1
+}

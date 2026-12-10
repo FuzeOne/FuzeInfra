@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "GitHub Actions runner operations dashboard. Uses one semantic color system across runner state, pool, queue, pod, and node views; long table labels wrap within compact columns.",
+  "description": "GitHub Actions runner operations dashboard. Uses one semantic color system across runner state, pool, queue, pod, and node views; long table labels wrap within compact columns. Includes rolling 30-day average workflow duration and queue time.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -391,7 +391,7 @@
           "refId": "A"
         }
       ],
-      "title": "Workflows Queued",
+      "title": "Actionable Queued Runs",
       "type": "stat",
       "options": {
         "colorMode": "background_solid",
@@ -413,7 +413,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Queued jobs are individual schedulable jobs, not workflow runs.",
+      "description": "Queued jobs from workflow runs younger than the stale-run threshold. Older queued records are counted separately below.",
       "fieldConfig": {
         "defaults": {
           "unit": "none",
@@ -3395,6 +3395,450 @@
         "defaults": {},
         "overrides": []
       }
+    },
+    {
+      "id": 34,
+      "type": "stat",
+      "title": "Average Workflow Duration",
+      "description": "Rolling 30-day mean from completed GitHub Actions runs. Queue time is run creation to start; GitHub does not expose an exact per-job queue timestamp.",
+      "gridPos": {
+        "x": 0,
+        "y": 74,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "instant": true,
+          "legendFormat": "mean",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 900
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "noValue": "No samples in selected history window"
+      }
+    },
+    {
+      "id": 35,
+      "type": "stat",
+      "title": "Approx. Average Workflow Queue Time",
+      "description": "Approximation: workflow start time minus workflow creation time; exact job queue timestamps are not available from this Actions endpoint.",
+      "gridPos": {
+        "x": 12,
+        "y": 74,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "instant": true,
+          "legendFormat": "mean",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 900
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "noValue": "No samples in selected history window"
+      }
+    },
+    {
+      "id": 36,
+      "type": "stat",
+      "title": "Current Poll Target",
+      "description": "Configured interval between current-state scans. Scans can take longer; duration is shown alongside.",
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_observability_poll_interval_seconds",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 37,
+      "type": "stat",
+      "title": "Latest Poll Duration",
+      "description": "Duration of the latest GitHub and Kubernetes current-state scan.",
+      "gridPos": {
+        "x": 6,
+        "y": 79,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_observability_poll_duration_seconds",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 38,
+      "type": "stat",
+      "title": "History Data Age",
+      "description": "Age of the latest successful rolling workflow and PR history refresh.",
+      "gridPos": {
+        "x": 12,
+        "y": 79,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - fuze_runner_history_last_success_timestamp_seconds",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 39,
+      "type": "stat",
+      "title": "History Refresh Duration",
+      "description": "Duration of the most recent history refresh.",
+      "gridPos": {
+        "x": 18,
+        "y": 79,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_history_poll_duration_seconds",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 40,
+      "type": "stat",
+      "title": "Stale Queued Workflows (>24h)",
+      "description": "Queued run records older than the configured threshold. These are excluded from actionable queue counts and per-run job API scans; they are not automatically cancelled.",
+      "gridPos": {
+        "x": 0,
+        "y": 83,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_stale_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
+          "instant": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "fuzeinfra-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
     }
   ],
   "refresh": "30s",
@@ -3591,5 +4035,5 @@
   "timezone": "browser",
   "title": "CI Runners Overview",
   "uid": "fuze-runner-observability",
-  "version": 6
+  "version": 7
 }

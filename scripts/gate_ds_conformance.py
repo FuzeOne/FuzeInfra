@@ -389,8 +389,13 @@ def main() -> int:
 
     changed = None
     if changed_only:
-        base_ref = os.environ.get("GATE_BASE_REF", "origin/master")
-        changed = changed_lines(root, base_ref)
+        # An EMPTY GATE_BASE_REF (workflow_dispatch: no PR, merge group or push `before`)
+        # must not become `git diff ...HEAD` -- that diff is always empty, so the gate
+        # scanned nothing and passed. No base means a full scan, by design.
+        # Unset keeps the historical local default; SET-BUT-EMPTY (the template on
+        # workflow_dispatch) means "no base".
+        base_ref = os.environ.get("GATE_BASE_REF", "origin/master").strip() or None
+        changed = changed_lines(root, base_ref) if base_ref else None
         if changed is None:
             print("::warning title=gate-ds-conformance::--changed-only requested but diff "
                   f"unavailable (base '{base_ref}') — falling back to FULL scan")

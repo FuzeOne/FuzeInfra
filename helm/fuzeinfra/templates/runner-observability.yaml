@@ -114,6 +114,14 @@ spec:
               value: {{ .Values.runnerObservability.poolConfig | toJson | quote }}
             - name: POLL_INTERVAL_SECONDS
               value: {{ .Values.runnerObservability.pollIntervalSeconds | quote }}
+            - name: HISTORY_POLL_INTERVAL_SECONDS
+              value: {{ .Values.runnerObservability.historyPollIntervalSeconds | quote }}
+            - name: HISTORY_DAYS
+              value: {{ .Values.runnerObservability.historyDays | quote }}
+            - name: HISTORY_MAX_PAGES
+              value: {{ .Values.runnerObservability.historyMaxPages | quote }}
+            - name: STALE_RUN_AGE_HOURS
+              value: {{ .Values.runnerObservability.staleRunAgeHours | quote }}
             - name: LISTEN_PORT
               value: {{ .Values.runnerObservability.port | quote }}
           volumeMounts:

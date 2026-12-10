@@ -23,7 +23,11 @@ INSTALLATION_ID = os.environ.get("GITHUB_APP_INSTALLATION_ID", "")
 PRIVATE_KEY_FILE = os.environ.get("GITHUB_APP_PRIVATE_KEY_FILE", "/var/run/github-app/private-key.pem")
 ORG = os.environ.get("GITHUB_ORG", "FuzeOne")
 ARC_NAMESPACE = os.environ.get("ARC_NAMESPACE", "arc-runners")
-POLL_SECONDS = max(60, int(os.environ.get("POLL_INTERVAL_SECONDS", "600")))
+POLL_SECONDS = max(15, int(os.environ.get("POLL_INTERVAL_SECONDS", "60")))
+HISTORY_POLL_SECONDS = max(300, int(os.environ.get("HISTORY_POLL_INTERVAL_SECONDS", "900")))
+HISTORY_DAYS = max(1, int(os.environ.get("HISTORY_DAYS", "30")))
+HISTORY_MAX_PAGES = max(1, int(os.environ.get("HISTORY_MAX_PAGES", "10")))
+STALE_RUN_AGE_HOURS = max(1, int(os.environ.get("STALE_RUN_AGE_HOURS", "24")))
 PORT = int(os.environ.get("LISTEN_PORT", "9120"))
 USER_AGENT = "fuzeinfra-runner-observability-exporter"
 LOG = logging.getLogger("runner-observability")
@@ -116,7 +120,7 @@ def _github_token() -> str:
     return token
 
 
-def _github_pages(path: str, token: str, key: str) -> list[dict]:
+def _github_pages(path: str, token: str, key: str, *, max_pages: int | None = None) -> list[dict]:
     rows: list[dict] = []
     page = 1
     while True:
@@ -126,7 +130,7 @@ def _github_pages(path: str, token: str, key: str) -> list[dict]:
         if not isinstance(batch, list):
             raise PollError("GitHub returned an invalid paginated response")
         rows.extend(item for item in batch if isinstance(item, dict))
-        if len(batch) < 100:
+        if len(batch) < 100 or (max_pages is not None and page >= max_pages):
             return rows
         page += 1
 
@@ -271,6 +275,7 @@ def _snapshot() -> dict[str, object]:
     queue_runs: dict[tuple[str, str, str, str, str], set[int]] = {}
     running_runs: dict[tuple[str, str, str, str, str], set[int]] = {}
     queued_workflow_runs: dict[tuple[str, str, str], set[int]] = {}
+    stale_queued_workflow_runs: dict[tuple[str, str, str], set[int]] = {}
     running_workflow_runs: dict[tuple[str, str, str], set[int]] = {}
     queue_oldest_age: dict[tuple[str, str, str, str, str], float] = {}
     repositories: set[str] = set()
@@ -326,6 +331,13 @@ def _snapshot() -> dict[str, object]:
             workflows.add((repo_name, workflow))
             run_status = str(run.get("status") or "")
             if run_status == "queued":
+                age = _age_seconds(run.get("created_at"))
+                if age is not None and age > STALE_RUN_AGE_HOURS * 3600:
+                    stale_key = (ORG, repo_name, workflow)
+                    stale_queued_workflow_runs.setdefault(stale_key, set()).add(run_id)
+                    # These old records cannot represent prompt work. Track
+                    # them separately and avoid one API request per stale run.
+                    continue
                 queued_workflow_runs.setdefault((ORG, repo_name, workflow), set()).add(run_id)
             elif run_status == "in_progress":
                 running_workflow_runs.setdefault((ORG, repo_name, workflow), set()).add(run_id)
@@ -430,6 +442,7 @@ def _snapshot() -> dict[str, object]:
         "queue_runs": queue_runs,
         "running_jobs": running_jobs,
         "queued_workflow_runs": queued_workflow_runs,
+        "stale_queued_workflow_runs": stale_queued_workflow_runs,
         "running_workflow_runs": running_workflow_runs,
         "queue_jobs_by_pool": queue_jobs_by_pool,
         "running_jobs_by_pool": running_jobs_by_pool,
@@ -445,6 +458,100 @@ def _snapshot() -> dict[str, object]:
     }
 
 
+def _history_snapshot() -> dict[str, object]:
+    """Rolling historical aggregates from completed Actions runs and merged PRs."""
+    token = _github_token()
+    cutoff_epoch = time.time() - HISTORY_DAYS * 86400
+    cutoff = datetime.fromtimestamp(cutoff_epoch, timezone.utc).date().isoformat()
+    repositories: list[dict] = []
+    page = 1
+    while True:
+        data, _ = _json_request(f"{API}/orgs/{ORG}/repos?type=all&per_page=100&page={page}", token=token)
+        batch = data if isinstance(data, list) else []
+        repositories.extend(row for row in batch if isinstance(row, dict))
+        if len(batch) < 100:
+            break
+        page += 1
+    workflow_samples: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    pr_samples: dict[str, list[float]] = {}
+    pr_merged: dict[str, int] = {}
+    pr_closed: dict[str, int] = {}
+    for repo in repositories:
+        full_name = repo.get("full_name")
+        if not isinstance(full_name, str):
+            continue
+        name = full_name.split("/", 1)[-1]
+        pr_merged.setdefault(name, 0)
+        pr_closed.setdefault(name, 0)
+        try:
+            runs = _github_pages(
+                f"/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs?status=completed&created={cutoff}..*",
+                token,
+                "workflow_runs",
+                max_pages=HISTORY_MAX_PAGES,
+            )
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                # Actions may be disabled for a repository while its PR
+                # history remains available. Keep collecting PR metrics.
+                runs = []
+            else:
+                raise
+        pulls: list[dict] = []
+        for page in range(1, HISTORY_MAX_PAGES + 1):
+            data, _ = _json_request(
+                f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}",
+                token=token,
+            )
+            if not isinstance(data, list):
+                raise PollError("GitHub returned an invalid pull-request response")
+            batch = data
+            pulls.extend(row for row in batch if isinstance(row, dict))
+            if len(batch) < 100:
+                break
+            # The closed-PR list is sorted by most recently updated. Once its
+            # oldest record is outside the requested window, older pages add
+            # no useful samples and waste API budget.
+            oldest_update = batch[-1].get("updated_at") if isinstance(batch[-1], dict) else None
+            oldest_age = _age_seconds(oldest_update)
+            if oldest_age is not None and oldest_age > HISTORY_DAYS * 86400:
+                break
+        for run in runs:
+            created = run.get("created_at")
+            started = run.get("run_started_at")
+            finished = run.get("updated_at")
+            created_age = _age_seconds(created)
+            if created_age is None or created_age > HISTORY_DAYS * 86400 or not started or not finished:
+                continue
+            queue = max(0.0, (datetime.fromisoformat(started.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
+            duration = max(0.0, (datetime.fromisoformat(finished.replace("Z", "+00:00")) - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds())
+            key = (name, str(run.get("name") or "unknown")[:100])
+            workflow_samples.setdefault(key, []).append((queue, duration))
+        for pull in pulls:
+            created = pull.get("created_at")
+            merged = pull.get("merged_at")
+            closed = pull.get("closed_at")
+            if created and closed:
+                closed_age = _age_seconds(closed)
+                if closed_age is not None and closed_age <= HISTORY_DAYS * 86400:
+                    pr_closed[name] = pr_closed.get(name, 0) + 1
+            if not merged:
+                continue
+            age = _age_seconds(merged)
+            if age is None or age > HISTORY_DAYS * 86400:
+                continue
+            merge_seconds = max(0.0, (datetime.fromisoformat(merged.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
+            pr_samples.setdefault(name, []).append(merge_seconds)
+            pr_merged[name] = pr_merged.get(name, 0) + 1
+    return {
+        "workflow_samples": workflow_samples,
+        "pr_samples": pr_samples,
+        "pr_merged": pr_merged,
+        "pr_closed": pr_closed,
+        "window_days": HISTORY_DAYS,
+    }
+
+
 def _escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
 
@@ -456,20 +563,44 @@ class Collector:
         self.last_success = 0.0
         self.errors = 0
         self.last_error = "not_started"
+        self.poll_duration = 0.0
+        self.poll_interval = POLL_SECONDS
+        self.history: dict[str, object] = {}
+        self.history_last_success = 0.0
+        self.history_errors = 0
+        self.history_poll_duration = 0.0
 
     def poll_once(self) -> None:
+        started = time.monotonic()
         try:
             fresh = _snapshot()
         except Exception as exc:  # keep scrape available and expose sanitized status
             with self.lock:
                 self.errors += 1
                 self.last_error = type(exc).__name__
-            LOG.warning("runner metrics poll failed (%s)", type(exc).__name__)
+                self.poll_duration = time.monotonic() - started
+            LOG.warning("runner metrics poll failed (%s): %s", type(exc).__name__, str(exc)[:160])
             return
         with self.lock:
             self.data = fresh
             self.last_success = time.time()
             self.last_error = ""
+            self.poll_duration = time.monotonic() - started
+
+    def poll_history(self) -> None:
+        started = time.monotonic()
+        try:
+            fresh = _history_snapshot()
+        except Exception as exc:
+            with self.lock:
+                self.history_errors += 1
+                self.history_poll_duration = time.monotonic() - started
+            LOG.warning("runner history poll failed (%s): %s", type(exc).__name__, str(exc)[:160])
+            return
+        with self.lock:
+            self.history = fresh
+            self.history_last_success = time.time()
+            self.history_poll_duration = time.monotonic() - started
 
     def render(self) -> str:
         with self.lock:
@@ -566,6 +697,15 @@ class Collector:
                 f'workflow="{_escape(workflow)}"}} {len(run_ids)}'
             )
         lines.extend([
+            "# HELP fuze_runner_stale_queued_workflow_runs Distinct queued runs older than the configured stale age threshold.",
+            "# TYPE fuze_runner_stale_queued_workflow_runs gauge",
+        ])
+        for (org, repo, workflow), run_ids in sorted((data.get("stale_queued_workflow_runs") or {}).items()):
+            lines.append(
+                f'fuze_runner_stale_queued_workflow_runs{{org="{_escape(org)}",repository="{_escape(repo)}",'
+                f'workflow="{_escape(workflow)}"}} {len(run_ids)}'
+            )
+        lines.extend([
             "# HELP fuze_runner_queued_jobs_by_pool Queued GitHub Actions job count by configured runner pool, including zero-valued configured pools.",
             "# TYPE fuze_runner_queued_jobs_by_pool gauge",
         ])
@@ -646,7 +786,82 @@ class Collector:
             f"fuze_runner_observability_poll_errors_total {errors}",
             "# HELP fuze_runner_observability_poll_ok Whether the most recent complete poll succeeded.",
             "# TYPE fuze_runner_observability_poll_ok gauge",
-            f"fuze_runner_observability_poll_ok {0 if last_error else int(last_success > 0)}",
+            f"fuze_runner_observability_poll_ok {int(not last_error and last_success > 0 and time.time() - last_success < POLL_SECONDS * 3)}",
+            "# HELP fuze_runner_observability_poll_interval_seconds Configured target interval between complete polls.",
+            "# TYPE fuze_runner_observability_poll_interval_seconds gauge",
+            f"fuze_runner_observability_poll_interval_seconds {self.poll_interval}",
+            "# HELP fuze_runner_stale_run_age_threshold_seconds Configured threshold for separating stale queued runs from actionable queue demand.",
+            "# TYPE fuze_runner_stale_run_age_threshold_seconds gauge",
+            f"fuze_runner_stale_run_age_threshold_seconds {STALE_RUN_AGE_HOURS * 3600}",
+            "# HELP fuze_runner_observability_poll_duration_seconds Duration of the latest complete current-state poll.",
+            "# TYPE fuze_runner_observability_poll_duration_seconds gauge",
+            f"fuze_runner_observability_poll_duration_seconds {self.poll_duration:.3f}",
+            "",
+        ])
+        with self.lock:
+            history = self.history
+            history_success = self.history_last_success
+            history_errors = self.history_errors
+            history_duration = self.history_poll_duration
+        lines.extend([
+            "# HELP fuze_runner_workflow_average_duration_seconds Average completed workflow duration in the rolling history window.",
+            "# TYPE fuze_runner_workflow_average_duration_seconds gauge",
+        ])
+        for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
+            lines.append(f'fuze_runner_workflow_average_duration_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[1] for x in samples)/len(samples):.3f}')
+        lines.extend([
+            "# HELP fuze_runner_workflow_average_queue_seconds Average created-to-started time for completed workflow runs in the rolling history window.",
+            "# TYPE fuze_runner_workflow_average_queue_seconds gauge",
+        ])
+        for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
+            lines.append(f'fuze_runner_workflow_average_queue_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[0] for x in samples)/len(samples):.3f}')
+        lines.extend([
+            "# HELP fuze_runner_workflow_completed_samples Completed workflow runs contributing to rolling averages.",
+            "# TYPE fuze_runner_workflow_completed_samples gauge",
+        ])
+        for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
+            lines.append(f'fuze_runner_workflow_completed_samples{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {len(samples)}')
+        lines.extend([
+            "# HELP fuze_runner_pr_average_time_to_merge_seconds Average time from PR creation to merge in rolling history window.",
+            "# TYPE fuze_runner_pr_average_time_to_merge_seconds gauge",
+            "# HELP fuze_runner_pr_merged_count Rolling-window merged PR count.",
+            "# TYPE fuze_runner_pr_merged_count gauge",
+            "# HELP fuze_runner_pr_closed_count Rolling-window closed PR count.",
+            "# TYPE fuze_runner_pr_closed_count gauge",
+            "# HELP fuze_runner_pr_merge_samples Merged PRs contributing to average time-to-merge.",
+            "# TYPE fuze_runner_pr_merge_samples gauge",
+            "# HELP fuze_runner_pr_merge_rate Rolling-window merged PRs divided by all closed PRs.",
+            "# TYPE fuze_runner_pr_merge_rate gauge",
+        ])
+        for repo, samples in sorted((history.get("pr_samples") or {}).items()):
+            lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
+            lines.append(f'fuze_runner_pr_merge_samples{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {len(samples)}')
+        for repo in sorted(set(history.get("pr_merged", {})) | set(history.get("pr_closed", {}))):
+            lines.append(f'fuze_runner_pr_merged_count{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {history["pr_merged"].get(repo, 0)}')
+            lines.append(f'fuze_runner_pr_closed_count{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {history["pr_closed"].get(repo, 0)}')
+            closed = history["pr_closed"].get(repo, 0)
+            merged = history["pr_merged"].get(repo, 0)
+            rate = merged / closed if closed else 0.0
+            lines.append(f'fuze_runner_pr_merge_rate{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {rate:.6f}')
+        lines.extend([
+            "# HELP fuze_runner_history_last_success_timestamp_seconds Unix timestamp of latest successful historical data refresh.",
+            "# TYPE fuze_runner_history_last_success_timestamp_seconds gauge",
+            f"fuze_runner_history_last_success_timestamp_seconds {history_success}",
+            "# HELP fuze_runner_history_poll_errors_total Number of failed historical data refreshes.",
+            "# TYPE fuze_runner_history_poll_errors_total counter",
+            f"fuze_runner_history_poll_errors_total {history_errors}",
+            "# HELP fuze_runner_history_poll_interval_seconds Configured interval between rolling history refreshes.",
+            "# TYPE fuze_runner_history_poll_interval_seconds gauge",
+            f"fuze_runner_history_poll_interval_seconds {HISTORY_POLL_SECONDS}",
+            "# HELP fuze_runner_history_window_days Configured rolling history window in days.",
+            "# TYPE fuze_runner_history_window_days gauge",
+            f"fuze_runner_history_window_days {HISTORY_DAYS}",
+            "# HELP fuze_runner_history_poll_ok Whether a history refresh has succeeded within three configured intervals.",
+            "# TYPE fuze_runner_history_poll_ok gauge",
+            f"fuze_runner_history_poll_ok {int(history_success > 0 and time.time() - history_success < HISTORY_POLL_SECONDS * 3)}",
+            "# HELP fuze_runner_history_poll_duration_seconds Duration of the latest rolling-history refresh.",
+            "# TYPE fuze_runner_history_poll_duration_seconds gauge",
+            f"fuze_runner_history_poll_duration_seconds {history_duration:.3f}",
             "",
         ])
         return "\n".join(lines)
@@ -684,11 +899,22 @@ class Handler(BaseHTTPRequestHandler):
 
 def _poll_loop() -> None:
     while True:
+        started = time.monotonic()
         COLLECTOR.poll_once()
-        time.sleep(POLL_SECONDS)
+        # Keep the target cadence start-to-start. If a full current-state scan
+        # takes longer than the configured interval, start the next one now.
+        time.sleep(max(0.0, POLL_SECONDS - (time.monotonic() - started)))
+
+
+def _history_loop() -> None:
+    while True:
+        started = time.monotonic()
+        COLLECTOR.poll_history()
+        time.sleep(max(0.0, HISTORY_POLL_SECONDS - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     threading.Thread(target=_poll_loop, name="collector", daemon=True).start()
+    threading.Thread(target=_history_loop, name="history-collector", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

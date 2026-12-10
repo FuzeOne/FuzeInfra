@@ -2056,7 +2056,11 @@ runnerObservability:
   imagePullPolicy: Always
   imagePullSecrets: []
   port: 9120
-  pollIntervalSeconds: 600
+  pollIntervalSeconds: 60
+  historyPollIntervalSeconds: 900
+  historyDays: 30
+  historyMaxPages: 10
+  staleRunAgeHours: 24
   githubOrg: FuzeOne
   arcNamespace: arc-runners
   githubAppSecretName: fuzeinfra-runner-observability-github-app
