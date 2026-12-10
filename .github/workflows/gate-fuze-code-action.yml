@@ -1,4 +1,4 @@
-# fuze:managed template=gate-fuze-code-action.yml baseline=v1 digest=sha256:1103745d482a3e3b1e82e3f181d191ffda9c90ac1692a91f389c6f5d57be9726
+# fuze:managed template=gate-fuze-code-action.yml baseline=v1 digest=sha256:f8a7ad4cb2fd9adaec68466af743123449b537984d7f9180c485da8e174a9be5
 name: gate-fuze-code-action
 
 # Runs the self-tests that ship beside .github/actions/fuze-code-action.
@@ -69,3 +69,10 @@ jobs:
 
       - name: Every run block is parseable bash
         run: python3 .github/actions/fuze-code-action/__tests__/test_run_blocks_parse.py
+
+      # llm-endpoint's runner-local fallback must not hang on an unbounded docker CLI
+      # call (a cold image pull on every ephemeral runner pod). Static check that every
+      # docker run/logs/rm is wrapped in `timeout`, plus a behavioural run of the real
+      # step against a stub docker whose `run` never returns.
+      - name: llm-endpoint docker calls are bounded
+        run: python3 .github/actions/fuze-code-action/__tests__/test_llm_endpoint_docker_timeout.py

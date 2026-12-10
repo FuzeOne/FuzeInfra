@@ -236,9 +236,8 @@ spec:
         factor: 2
         maxDuration: 3m
 ---
-# Four temporary high-priority runners on separate elastic nodes. The additional
-# scale-set label keeps existing `runs-on: high-priority-runner` workflows
-# compatible, while the shared runner group preserves the existing repo ACL.
+# Four elastic runners assigned to the low-priority runner group. Keep the
+# scale-set name stable; the low-priority label routes low-group jobs here.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -265,7 +264,7 @@ spec:
           - name: runnerScaleSetName
             value: "high-priority-runner-elastic"
           - name: runnerGroup
-            value: "high-priority-runner"
+            value: "low-priority-runner"
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
           - name: maxRunners

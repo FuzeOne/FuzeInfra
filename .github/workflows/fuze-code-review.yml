@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-code-review.yml baseline=v1 digest=sha256:d5fc9a5215b19482f4299fd0cea9fd0212731adb91fca6381ae17786c5d5514e
+# fuze:managed template=fuze-code-review.yml baseline=v1 digest=sha256:cfd101fb30a57bfb3f55a6eee9c4f8e5b32709d77df060493a8c5e990818f8ee
 name: Fuze Code Review
 
 # THE CANONICAL LLM CODE REVIEW + APPROVAL GATE — now a MANDATORY approve-or-fail check.
@@ -164,7 +164,10 @@ jobs:
       - name: Checkout pick-runner action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          sparse-checkout: .github/actions/pick-runner
+          # .fuze carries the manifest whose ci.runner the chooser honours.
+          sparse-checkout: |
+            .github/actions/pick-runner
+            .fuze
           persist-credentials: false
       - id: pick
         uses: ./.github/actions/pick-runner
@@ -230,6 +233,7 @@ jobs:
         if: steps.pr.outputs.open == 'true'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HAS_CLAUDE_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           HAS_LITELLM: ${{ secrets.LITELLM_FUZE_KEY != '' }}
           HAS_ANTHROPIC: ${{ secrets.ANTHROPIC_API_KEY != '' }}
           HAS_CODEX: ${{ secrets.CODEX_AUTH_JSON != '' }}
@@ -286,10 +290,11 @@ jobs:
           if [ -z "$DIFF" ]; then
             READY=false
             REASON="no reviewable diff (only excluded lockfiles changed, or no changes)"
-          elif [ "${HAS_LITELLM:-false}" != "true" ] && [ "${HAS_ANTHROPIC:-false}" != "true" ] \
+          elif [ "${HAS_CLAUDE_OAUTH:-false}" != "true" ] \
+               && [ "${HAS_LITELLM:-false}" != "true" ] && [ "${HAS_ANTHROPIC:-false}" != "true" ] \
                && [ "${HAS_CODEX:-false}" != "true" ]; then
             READY=false
-            REASON="no LLM credential configured (need one of LITELLM_FUZE_KEY, ANTHROPIC_API_KEY, CODEX_AUTH_JSON) -- skipping, not failing: this is environmental, not a defect in the PR"
+            REASON="no LLM credential configured (need one of CLAUDE_CODE_OAUTH_TOKEN, LITELLM_FUZE_KEY, ANTHROPIC_API_KEY, CODEX_AUTH_JSON) -- skipping, not failing: this is environmental, not a defect in the PR"
           fi
 
           # Per-run nonce for the GITHUB_OUTPUT heredoc delimiters below. The diff and
@@ -517,6 +522,15 @@ jobs:
           set -uo pipefail
           BODY_FILE="${RUNNER_TEMP}/fuze-code-review-body.md"
           printf '%s\n' "$BODY" > "$BODY_FILE"
+
+          # A missing/unknown script output is an interface failure, never a pass.
+          case "${CHECK:-}" in
+            pass|fail) ;;
+            *)
+              echo "::error title=fuze-code-review::missing or invalid check output; failing closed."
+              exit 1
+              ;;
+          esac
 
           case "$DECISION" in
             approve)

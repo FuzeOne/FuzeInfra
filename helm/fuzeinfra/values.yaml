@@ -2086,8 +2086,8 @@ runnerObservability:
         capacityType: fixed
         org: FuzeOne
       high-priority-runner-elastic:
-        pool: high-priority
-        runnerGroup: high-priority-runner
+        pool: low-priority
+        runnerGroup: low-priority-runner
         nodeType: elastic
         capacityType: elastic
         org: FuzeOne
