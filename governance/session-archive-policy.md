@@ -15,19 +15,29 @@ hand-off:
    work in another repo, post-merge verification, deferred scope, anything the agent would
    otherwise have listed as "someone should…".
 2. **Spawn one new session per item** (`create_session`, `source_url` = the repo that owns the
-   item). First reuse: if a session for the item was already spawned earlier in this conversation
-   (archiving was deferred and is being retried), link that session instead of creating a
-   duplicate. Each prompt must stand alone: goal, files by repo-relative path, the PR/commit that
-   motivated it, and what done looks like. Never include secrets.
+   item). Reuse first: if a session for the item was already spawned earlier in this
+   conversation (archiving was deferred and is being retried), link that session instead of
+   creating a duplicate — unless that session failed or rejected the hand-off (step 4), in which
+   case it is not reusable: say so, spawn an explicit replacement with a corrected prompt, and
+   link both (the failed one marked as superseded). Each prompt must stand alone: goal, files by
+   repo-relative path, the PR/commit that motivated it, and what done looks like. Never include
+   secrets.
 3. **Show the spawned sessions** to the user as links (`https://claude.ai/code/<session_id>`),
    one line per item: what it covers and which repo it targets.
 4. **Confirm each child accepted the hand-off** (`get_session` on each). Past pending counts as
    started (working, review-ready or already completed), but a child validates its hand-off
-   against a *running* parent (`governance/cross-session-orchestration.md`) on its first turn,
-   so poll each child a second time after a short interval. If any child is blocked or failed
-   (it paused or rejected the hand-off), or has not left pending, say so and do not archive.
-5. **Archive the current session** (`archive_session`) once the links are posted and every
-   child has started, and no user question is unanswered (see below).
+   against a *running* parent on its first turn, so poll each child a second time after a short
+   interval. A child is **not accepted** — and the session is not archived — if it is:
+   - blocked or failed (it paused or rejected the hand-off);
+   - still pending after both polls;
+   - in a requires-action state (an injection confirmation or a permission prompt awaiting a
+     human). Surface the pending action to the user (what the child is asking and where to
+     answer it) rather than treating the child as started.
+
+   A failed or rejected hand-off is not retried by waiting and is not reused forever: replace it
+   per step 2, then poll the replacement twice.
+5. **Archive the current session** (`archive_session`) once the links are posted, every child is
+   accepted, and no user question is unanswered (see below).
 
 ## Scope
 
@@ -43,11 +53,12 @@ transport that would be needed, and leave archiving to the user.
   state first; do not archive over a live PR, and do not spawn sessions to babysit it.
 - Nothing is uncommitted or unpushed. Work that exists only on local disk is not archivable.
 - Every branch this session created is merged or deleted, or has a PR that is merged or closed
-  with its branch deleted (a closed-but-unmerged PR whose branch still exists is still flagged
-  by the stranded-branch detector). A pushed branch with no PR is stranded: open its PR and
-  drive it to a terminal state first (CLAUDE.md "Branch lifecycle policy").
-- Defects found in this session's own scope are **fixed here** (see CLAUDE.md "FIX is the
-  rule"); only out-of-scope, other-repo, or later-observation items are spawned.
+  **with its branch deleted** — merged PRs included, not only closed ones (a merged PR whose
+  branch still exists, like a closed-but-unmerged one, is still flagged by the stranded-branch
+  detector). A pushed branch with no PR is stranded: open its PR and drive it to a terminal
+  state first (the repo's branch lifecycle policy).
+- Defects found in this session's own scope are **fixed here**, not spawned; only
+  out-of-scope, other-repo, or later-observation items are spawned.
 
 ## Not covered
 

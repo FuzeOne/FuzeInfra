@@ -1,4 +1,4 @@
-# fuze:managed template=fuze.yml baseline=v1 digest=sha256:c9f14cc5e89b7c5b6844e2688bda8f11b13004e3d025a0441295275ec1c93fa6
+# fuze:managed template=fuze.yml baseline=v1 digest=sha256:99cab008c9f3a83572ea81d5e99f825acc7f28836aea3c6c20aaa0ad93834d60
 name: Fuze
 
 # THE CANONICAL `@fuze` ENTRYPOINT. Every onboarded repo gets this file, and this is the
@@ -381,10 +381,23 @@ jobs:
       - name: Mint fuze-agent App token (coder identity)
         id: coder_app
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.FUZE_AGENT_APP_ID }}
           private-key: ${{ secrets.FUZE_AGENT_APP_PRIVATE_KEY }}
+          # Least-privilege: scope the minted installation token to exactly what the coder
+          # needs — commit/push (contents), and comment on the PR/issue (pull-requests, issues).
+          # WITHOUT these, the token inherits the fuze-agent App installation's FULL permission
+          # set, which includes `workflows: write`. That is a real escalation path: this job
+          # runs on PR-head content (the agent executes the checked-out branch, and the
+          # SessionStart hook runs PR-head scripts outside the trusted-restore set), so a
+          # workflows:write token would let malicious PR-head content push a workflow that
+          # reads repository secrets. `workflows`, `actions` and `administration` are
+          # deliberately NOT granted here. (fuze-auto-pr.yml already scopes its own mint; this
+          # closes the same gap on the coder mint — izzywdev/FuzeFront#1699 Codex security P1.)
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
       - name: Resolve coding identity (fuze-agent App; GITHUB_TOKEN fallback)
         id: coder
         env:

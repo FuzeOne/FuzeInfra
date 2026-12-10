@@ -1,0 +1,84 @@
+# fuze:managed template=infra-dispatch.yml baseline=v1 digest=sha256:f7d5591b3552e8d094a46136a51138e6358e2d694a21c0c25aade0e240829fa4
+# infra-dispatch.yml — FuzeSDLC template
+#
+# Fires an infra-request repository_dispatch at FuzeInfra whenever
+# deploy/terraform/** changes on main. FuzeInfra's generic
+# infra-request-handler.yml reconciles it (terraform apply with
+# FuzeInfra's credentials + remote state).
+#
+# This template uses INLINE PAYLOAD mode: the deploy/terraform directory
+# is tar+base64-encoded and sent as `terraform_bundle` in the payload,
+# so FuzeInfra never needs read access to this (potentially private) repo.
+#
+# Required fleet secrets: FUZE_AGENT_APP_ID and FUZE_AGENT_APP_PRIVATE_KEY
+#   The fuze-agent GitHub App mints a one-hour token scoped to FuzeInfra with
+#   Contents: write (needed to fire repository_dispatch). These fleet secrets
+#   are centrally propagated; do not inject a long-lived PAT into each repo.
+#
+# Required file: deploy/terraform/node-requests.json
+#   List of {name, product_id, region, role} objects declaring the nodes
+#   this repo needs. Validated by FuzeInfra's whitelist before apply.
+
+name: Infra request → FuzeInfra
+
+on:
+  push:
+    branches: [main]
+    paths: ['deploy/terraform/**']
+  workflow_dispatch: {}
+
+concurrency:
+  group: infra-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Compute changed terraform paths
+        id: changed
+        run: |
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base="HEAD~1"; fi
+          changed=$(git diff --name-only "$base" HEAD -- deploy/terraform | tr '\n' ',' | sed 's/,$//')
+          echo "paths=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Bundle deploy/terraform for inline dispatch
+        id: bundle
+        run: |
+          bundle=$(tar -czf - -C deploy/terraform . | base64 -w0)
+          echo "terraform_bundle=$bundle" >> "$GITHUB_OUTPUT"
+
+      - name: Mint FuzeInfra-scoped fuze-agent token
+        id: infra_token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.FUZE_AGENT_APP_ID }}
+          private-key: ${{ secrets.FUZE_AGENT_APP_PRIVATE_KEY }}
+          owner: FuzeOne
+          repositories: FuzeInfra
+          permission-contents: write
+
+      - name: Dispatch infra-request to FuzeInfra
+        env:
+          GH_TOKEN: ${{ steps.infra_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          REQ_FILE=deploy/terraform/node-requests.json
+          if [ -f "$REQ_FILE" ]; then REQUESTS=$(cat "$REQ_FILE"); else REQUESTS='[]'; fi
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Could not mint the FuzeInfra-scoped fuze-agent token. Verify the App is installed on FuzeInfra with Contents: write."
+            exit 1
+          fi
+          jq -nc \
+            --arg repo "${{ github.repository }}" \
+            --arg ref "${{ github.sha }}" \
+            --arg changed "${{ steps.changed.outputs.paths }}" \
+            --argjson requests "$REQUESTS" \
+            --arg bundle "${{ steps.bundle.outputs.terraform_bundle }}" \
+            '{event_type:"infra-request", client_payload:{repo:$repo, ref:$ref, changed:$changed, requests:$requests, terraform_bundle:$bundle}}' \
+            | gh api repos/FuzeOne/FuzeInfra/dispatches --input -

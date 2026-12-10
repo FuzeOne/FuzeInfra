@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import ClassVar
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(os.path.dirname(__file__))))
 GATE = os.path.join(REPO, "scripts", "gate_platform_auth.py")
@@ -47,7 +48,7 @@ def make_repo(files, manifest=None):
 
 def run(repo, *flags):
     r = subprocess.run([sys.executable, GATE, repo, *flags],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -126,7 +127,7 @@ app.post('/api/v1/invoices', requireAuth(), requireRoles('admin'), handler);
                             "backend/package.json": self.PKG})
 
     def test_gate_flags_it(self):
-        code, out = run(self.d)
+        _code, out = run(self.d)
         self.assertIn("finding", out.lower(), out)
 
     def test_f1_catches_the_permissive_fallback(self):
@@ -162,7 +163,7 @@ app.post('/api/v1/things', (req, res) => res.status(201).json({}));
     def test_service_with_no_auth_at_all_is_flagged(self):
         d = make_repo({"src/server.js": self.NO_AUTH,
                        "package.json": json.dumps({"dependencies": {}})})
-        code, out = run(d, "--adoption")
+        _code, out = run(d, "--adoption")
         self.assertIn("A1", out)
 
     def test_every_other_family_is_silent_on_it(self):
@@ -174,6 +175,31 @@ app.post('/api/v1/things', (req, res) => res.status(201).json({}));
         for flag in ("--fail-open", "--declared", "--secrets"):
             _, out = run(d, flag)
             self.assertIn("OK", out, f"{flag} unexpectedly reported on a no-auth repo")
+
+    def test_flask_fuzefront_security_boundary_satisfies_adoption(self):
+        """A1 supports the official Python adapter as well as the npm client."""
+        d = make_repo({
+            "backend/auth_middleware.py": """
+def enforce_fuzefront_security():
+    return None
+
+def check():
+    return requests.post('http://security/api/v1/security/authz/check')
+""",
+            "backend/app.py": """
+from auth_middleware import enforce_fuzefront_security
+
+@app.before_request
+def security_boundary():
+    return enforce_fuzefront_security()
+
+@app.get('/api/v1/things')
+def things():
+    return []
+""",
+        })
+        _code, out = run(d, "--adoption")
+        self.assertNotIn("A1", out, out)
 
 
 class SecretHandling(unittest.TestCase):
@@ -253,7 +279,7 @@ class RatchetDefault(unittest.TestCase):
     not coldness, so the default inverted and the escape hatch was made legible.
     """
 
-    FAILING = {"src/server.js": AdoptionIsNotVacuous.NO_AUTH,
+    FAILING: ClassVar[dict] = {"src/server.js": AdoptionIsNotVacuous.NO_AUTH,
                "package.json": json.dumps({"dependencies": {}})}
 
     def test_enforcing_by_default(self):
@@ -563,7 +589,7 @@ class PublicRoutesAreDeclaredNotInferred(unittest.TestCase):
     def test_a_stale_exemption_is_reported(self):
         d = make_repo({"src/api.py": GUARDED_PY, "package.json": CLEAN_PKG,
                        "governance/public-routes.txt": PUBLIC_DECL})
-        code, out = run(d, "--routes")
+        _code, out = run(d, "--routes")
         self.assertIn("E3", out, "an exemption for a now-guarded route survived")
 
 
@@ -753,9 +779,9 @@ class GovernanceManagedFilesAreNotScanned(unittest.TestCase):
             if manifest is not None:
                 files[".fuze/installed.json"] = manifest
             repo = make_repo(files)
-            rc, out = run(repo)
+            _rc, out = run(repo)
             self.assertIn("src/svc.py", out,
-                          "manifest=%r must not suppress real findings" % manifest)
+                          f"manifest={manifest!r} must not suppress real findings")
 
 
 # ---------------------------------------------------------------------------
@@ -793,13 +819,13 @@ class NonRouteGetCallsAreNotRoutes(unittest.TestCase):
     def test_searchparams_and_map_gets_are_not_reported_as_routes(self):
         repo = make_repo({"src/handler.js": SEARCH_PARAMS,
                           "package.json": CLEAN_PKG})
-        rc, out = run(repo)
+        _rc, out = run(repo)
         for phantom in ("GET /url", "GET /days", "GET /content-type",
                         "GET /some-key"):
             self.assertNotIn(
                 phantom, out,
-                "%r came from a non-route .get() call and must not be "
-                "reported as an HTTP route" % phantom)
+                f"{phantom!r} came from a non-route .get() call and must not be "
+                "reported as an HTTP route")
 
     def test_a_real_route_is_STILL_detected(self):
         """The paired half: narrowing must not blind the gate to real routes."""
@@ -818,3 +844,229 @@ class NonRouteGetCallsAreNotRoutes(unittest.TestCase):
         self.assertIn("/api/v1/items", out)
         self.assertNotIn("GET /url", out)
         self.assertNotIn("GET /days", out)
+
+
+# --------------------------------------------------------------------------
+# FuzeSDLC#464 — Python adoption of fuzefront-auth, and Flask routes.
+
+FLASK_ADOPTED = """
+from flask import Blueprint, jsonify
+from fuzefront_auth.middleware.flask import require_auth
+
+orgs_bp = Blueprint("orgs", __name__, url_prefix="/api/orgs")
+
+
+@orgs_bp.route("/<org_id>", methods=["GET", "POST"])
+@require_auth
+def org(org_id):
+    return jsonify({})
+"""
+
+WHEEL_REQ = ("fuzefront-auth @ https://github.com/izzywdev/FuzeFront/releases/"
+             "download/auth-py-v1.0.0/fuzefront_auth-1.0.0-py3-none-any.whl\n")
+
+
+class PythonAdoptionIsRecognised(unittest.TestCase):
+    """A1/D for Python: a requirements/pyproject dependency on fuzefront-auth
+    plus a real `fuzefront_auth` import is adoption. A mention is not."""
+
+    def test_requirements_dependency_and_import_clear_a1(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED,
+                       "backend/requirements.txt": "flask>=3\n" + WHEEL_REQ})
+        _code, out = run(d, "--adoption", "--declared")
+        self.assertNotIn("A1", out, out)
+        self.assertNotIn("D1", out, out)
+        self.assertNotIn("D2", out, out)
+
+    def test_plain_version_pin_counts(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED,
+                       "requirements-prod.txt": "Fuzefront_Auth==1.0.0  # platform auth\n"})
+        _code, out = run(d, "--adoption", "--declared")
+        self.assertNotIn("A1", out, out)
+        self.assertNotIn("D1", out, out)
+
+    def test_pyproject_dependency_counts(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED,
+                       "pyproject.toml": '[project]\nname = "svc"\n'
+                                         'dependencies = [\n  "flask>=3",\n'
+                                         '  "fuzefront-auth>=1.0,<2",\n]\n'})
+        _code, out = run(d, "--adoption", "--declared")
+        self.assertNotIn("A1", out, out)
+        self.assertNotIn("D1", out, out)
+
+    def test_a_comment_in_requirements_is_not_a_declaration(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED.replace(
+                           "from fuzefront_auth.middleware.flask import require_auth",
+                           "# fuzefront_auth will replace this\nrequire_auth = None"),
+                       "backend/requirements.txt": "flask\n# fuzefront-auth once published\n"})
+        _code, out = run(d, "--adoption")
+        self.assertIn("A1", out, "a comment naming the package was read as adoption")
+
+    def test_a_pyproject_description_is_not_a_declaration(self):
+        d = make_repo({"backend/app.py": "@app.route('/x')\ndef x():\n    return ''\n",
+                       "pyproject.toml": '[project]\nname = "svc"\n'
+                                         'description = "fuzefront-auth adapter, someday"\n'
+                                         'dependencies = ["flask"]\n'})
+        _code, out = run(d, "--adoption")
+        self.assertIn("A1", out, "prose in pyproject was read as a dependency")
+
+    def test_a_docstring_mention_is_not_an_import(self):
+        d = make_repo({"backend/app.py": '"""from fuzefront_auth import nothing yet"""\n'
+                                         "@app.route('/x')\ndef x():\n    return ''\n"})
+        _code, out = run(d, "--adoption")
+        self.assertIn("A1", out, "a docstring was read as an import")
+
+    def test_import_without_declaration_is_d1(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED,
+                       "backend/requirements.txt": "flask\n"})
+        code, out = run(d, "--declared")
+        self.assertEqual(code, 1, out)
+        self.assertIn("D1", out)
+        self.assertIn("fuzefront_auth", out)
+
+    def test_an_npm_declaration_does_not_satisfy_a_python_import(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED,
+                       "package.json": json.dumps({"dependencies": {"@fuzefront/auth": "^1"}}),
+                       "src/server.js": "import { requireAuth } from '@fuzefront/auth';\n"})
+        code, out = run(d, "--declared")
+        self.assertEqual(code, 1, out)
+        self.assertIn("D1", out, "pip cannot resolve a package.json dependency")
+
+    def test_declaration_without_import_is_d2(self):
+        d = make_repo({"backend/app.py": "@app.route('/x')\ndef x():\n    return ''\n",
+                       "backend/requirements.txt": WHEEL_REQ})
+        code, out = run(d, "--declared")
+        self.assertEqual(code, 1, out)
+        self.assertIn("D2", out)
+
+    def test_permissive_import_fallback_is_f1(self):
+        d = make_repo({"backend/auth.py": """
+try:
+    from fuzefront_auth.middleware.flask import require_auth
+except ImportError:
+    def require_auth(f):
+        return True
+""", "backend/requirements.txt": WHEEL_REQ})
+        code, out = run(d, "--fail-open")
+        self.assertEqual(code, 1, out)
+        self.assertIn("F1", out)
+
+    def test_the_package_itself_is_the_implementation_not_a_consumer(self):
+        d = make_repo({
+            "packages/auth-py/pyproject.toml": '[project]\nname = "fuzefront-auth"\n'
+                                               'dependencies = ["PyJWT>=2.8"]\n',
+            "packages/auth-py/src/fuzefront_auth/middleware/flask.py":
+                "from fuzefront_auth.verifier import Verifier\n",
+        })
+        code, out = run(d, "--declared")
+        self.assertEqual(code, 0, out)
+
+
+class FlaskRoutesAreScanned(unittest.TestCase):
+    """E for Flask: before #464 every `.route()` was invisible, so a Flask
+    backend examined zero routes and a public-routes entry failed E3."""
+
+    def test_blueprint_prefix_and_methods_are_read(self):
+        unguarded = FLASK_ADOPTED.replace("@require_auth\n", "")
+        d = make_repo({"backend/app.py": unguarded})
+        code, out = run(d, "--routes")
+        self.assertEqual(code, 1, out)
+        self.assertIn("GET /api/orgs/{}", out)
+        self.assertIn("POST /api/orgs/{}", out)
+
+    def test_guard_decorator_counts(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED})
+        code, out = run(d, "--routes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 route(s)", out)
+
+    def test_removing_the_guard_decorator_fails(self):
+        d = make_repo({"backend/app.py": FLASK_ADOPTED.replace("@require_auth\n", "")})
+        code, out = run(d, "--routes")
+        self.assertEqual(code, 1, out)
+        self.assertIn("E1", out)
+
+    def test_default_method_is_get_only(self):
+        d = make_repo({"backend/app.py": "from flask import Flask\napp = Flask(__name__)\n"
+                                         "@app.route('/health')\ndef h():\n    return 'ok'\n",
+                       "governance/public-routes.txt": "GET /health  # liveness probe\n"})
+        code, out = run(d, "--routes")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("E3", out, "a declared Flask route was reported as 'no such route'")
+
+    def test_before_request_guard_covers_that_object_only(self):
+        body = """
+from flask import Blueprint
+bp = Blueprint("a", __name__)
+other = Blueprint("b", __name__)
+bp.before_request(require_auth)
+
+@bp.route("/guarded")
+def g():
+    return ""
+
+@other.route("/open")
+def o():
+    return ""
+"""
+        d = make_repo({"backend/app.py": body})
+        code, out = run(d, "--routes")
+        self.assertEqual(code, 1, out)
+        self.assertIn("GET /open", out)
+        self.assertNotIn("GET /guarded", out)
+
+    def test_decorated_before_request_hook_counts(self):
+        body = """
+from flask import Flask
+app = Flask(__name__)
+
+@app.before_request
+def boundary():
+    return require_auth()
+
+@app.route("/things", methods=["POST"])
+def things():
+    return ""
+"""
+        d = make_repo({"backend/app.py": body})
+        code, out = run(d, "--routes")
+        self.assertEqual(code, 0, out)
+
+    def test_unreadable_methods_list_assumes_every_method(self):
+        body = ("from flask import Flask\napp = Flask(__name__)\nM = ['GET']\n"
+                "@app.route('/x', methods=M)\ndef x():\n    return ''\n")
+        d = make_repo({"backend/app.py": body})
+        _code, out = run(d, "--routes")
+        self.assertIn("DELETE /x", out, "a non-literal methods= list was under-counted")
+
+
+class NonMintingModesClearS2(unittest.TestCase):
+    """S2 asks for a path off the shared HS256 secret. FuzeFront offers three:
+    federated JWKS, session-delegation (the Security API resolves a user
+    token) and M2M introspection. The latter two mean the consumer holds no
+    key at all, so they count; prose that merely names them does not."""
+
+    LEGACY = "# mode: legacy-hs256\nSECRET = os.environ['JWT_SECRET']\n"
+
+    def test_legacy_only_is_s2(self):
+        d = make_repo({"backend/auth.py": self.LEGACY})
+        _, out = run(d, "--secrets")
+        self.assertIn("S2", out)
+
+    def test_session_delegation_clears_s2(self):
+        d = make_repo({"backend/auth.py": self.LEGACY,
+                       "backend/identity.py": "SESSION_PATH = '/api/v1/security/session'\n"})
+        _, out = run(d, "--secrets")
+        self.assertNotIn("S2", out, out)
+
+    def test_m2m_introspection_clears_s2(self):
+        d = make_repo({"backend/auth.py": self.LEGACY,
+                       "svc/auth.py": "v = MachineTokenVerifier(base_url=os.environ['U'])\n"})
+        _, out = run(d, "--secrets")
+        self.assertNotIn("S2", out, out)
+
+    def test_a_comment_naming_the_endpoint_does_not_clear_s2(self):
+        d = make_repo({"backend/auth.py": self.LEGACY +
+                       "# TODO: call /api/v1/security/session instead\n"})
+        _, out = run(d, "--secrets")
+        self.assertIn("S2", out)

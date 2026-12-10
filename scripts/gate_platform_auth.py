@@ -115,6 +115,10 @@ import sys
 CANONICAL_AUTH_PKG = "@fuzefront/auth"
 PUBLISHED_AUTH_PKG = "@izzywdev/fuzefront-auth"
 AUTH_PKGS = (CANONICAL_AUTH_PKG, PUBLISHED_AUTH_PKG)
+# The Python peer of @fuzefront/auth (FuzeFront packages/auth-py, FuzeFront#1267).
+# Distribution name and import name differ, as is normal for Python.
+PY_AUTH_DIST = "fuzefront-auth"
+PY_AUTH_MODULE = "fuzefront_auth"
 
 # Source files worth reading. Deliberately excludes tests: a test SHOULD be able
 # to construct a permissive stub, and flagging that would train people to
@@ -129,17 +133,17 @@ SKIP_FILE = re.compile(r"\.(test|spec|d)\.[tj]sx?$|^test_|_test\.py$")
 # A route that changes state. Used by Z1 and A1 to decide whether a repo is a
 # service at all — a library with no routes is legitimately out of scope.
 MUTATING_ROUTE = re.compile(
-    r"\b(?:app|router|api|server)\s*\.\s*(post|put|patch|delete)\s*\(", re.I)
+    r"\b(?:app|router|api|server)\s*\.\s*(post|put|patch|delete)\s*\(", re.IGNORECASE)
 ANY_ROUTE = re.compile(
     r"\b(?:app|router|api|server)\s*\.\s*(get|post|put|patch|delete)\s*\(|"
-    r"@(?:app|router|bp)\.route\(|@(?:app|router)\.(get|post|put|patch|delete)\(", re.I)
+    r"@[A-Za-z_]\w*\.route\(|@(?:app|router)\.(get|post|put|patch|delete)\(", re.IGNORECASE)
 
 PERMISSIVE = re.compile(
     r"\broles\s*[:=]\s*\[|"          # a fabricated role list
     r"\bnext\s*\(\s*\)|"             # unconditional pass-through
     r"\breq\s*\.\s*identity\s*=|"    # forged identity
     r"\breturn\s+True\b",            # python guard that always allows
-    re.I)
+    re.IGNORECASE)
 
 
 class Finding:
@@ -234,6 +238,72 @@ def manifests(repo):
             if os.path.basename(r) == "package.json" and not SKIP_DIR.search(r)]
 
 
+PY_MANIFEST = re.compile(r"^(?:requirements[\w.-]*\.(?:txt|in)|pyproject\.toml)$")
+
+
+def py_manifests(repo):
+    """Every requirements*.txt / requirements*.in / pyproject.toml except vendored
+    ones. Tests are skipped like everywhere else: a test-only requirement is not
+    the service adopting anything."""
+    return [r for r in tracked_files(repo)
+            if PY_MANIFEST.match(os.path.basename(r)) and not SKIP_DIR.search(r)]
+
+
+def _py_norm(name):
+    """PEP 503 name normalisation: `Fuzefront_Auth` == `fuzefront-auth`."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+# A requirement whose NAME is the package -- PEP 508 names end at the first
+# extras bracket, version operator, `@` (direct reference), `;` (marker) or
+# whitespace. Matching the name rather than the line is the point: a comment
+# saying fuzefront-auth "will replace this verifier" must not read as adoption,
+# the same rule IMPORT_FORMS applies on the JS side.
+PY_REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:[<>=!~;@ ]|$)")
+PY_REQ_SPEC = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*"
+    # Possessive version tokens and atomic groups keep untrusted manifest text
+    # from triggering exponential backtracking in the repeated specifier list.
+    r"(?:(?:@\s*\S++)|(?:(?:===|==|!=|<=|>=|~=|<|>)(?>\s*[^;,\s]++)"
+    r"(?>\s*,\s*(?:===|==|!=|<=|>=|~=|<|>)(?>\s*[^;,\s]++))*))?\s*(?:;.*)?$")
+# A direct wheel/sdist URL with no name in front of it:
+#   https://github.com/FuzeOne/FuzeFront/releases/download/.../fuzefront_auth-1.0.0-py3-none-any.whl
+PY_REQ_URL = re.compile(r"^\s*\S+/fuzefront[_-]auth-\d[^/\s]*\.(?:whl|tar\.gz|zip)\b", re.IGNORECASE)
+
+
+def _py_declares(body, toml):
+    """Whether one requirements/pyproject body declares fuzefront-auth.
+
+    For pyproject.toml only quoted dependency strings (`"fuzefront-auth>=1"`) and
+    Poetry-style keys (`fuzefront-auth = ...`) count -- not prose in a
+    description, and not the `[project] name` of the package itself (that is
+    implementing it, which auth_impl_dirs() handles)."""
+    want = _py_norm(PY_AUTH_DIST)
+    for raw in body.splitlines():
+        line = raw.split("#", 1)[0] if not toml else raw
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if PY_REQ_URL.match(line.strip().strip("\"',")):
+            return True
+        if toml:
+            if re.match(r"^\s*(?:name|description|readme|summary)\s*=", line):
+                continue
+            for q in re.findall(r"""["']([^"']+)["']""", line):
+                # The WHOLE string must be a requirement spec -- a description
+                # that happens to start with the name is prose, not a dependency.
+                m = PY_REQ_SPEC.match(q.strip())
+                if m and _py_norm(m.group(1)) == want:
+                    return True
+            m = re.match(r"^\s*([A-Za-z0-9._-]+)\s*=", line)
+            if m and _py_norm(m.group(1)) == want:
+                return True
+        else:
+            m = PY_REQ_NAME.match(line)
+            if m and _py_norm(m.group(1)) == want:
+                return True
+    return False
+
+
 def auth_impl_dirs(repo):
     """Directories of packages this repo PUBLISHES as the platform auth client.
 
@@ -255,6 +325,13 @@ def auth_impl_dirs(repo):
         except (OSError, json.JSONDecodeError, AttributeError):
             continue
         if name in (CANONICAL_AUTH_PKG, PUBLISHED_AUTH_PKG):
+            dirs.append(os.path.dirname(rel))
+    for rel in py_manifests(repo):
+        if os.path.basename(rel) != "pyproject.toml":
+            continue
+        m = re.search(r'(?ms)^\[project\]\s*$.*?^name\s*=\s*["\']([^"\']+)["\']',
+                      read(repo, rel))
+        if m and _py_norm(m.group(1)) == _py_norm(PY_AUTH_DIST):
             dirs.append(os.path.dirname(rel))
     return dirs
 
@@ -279,6 +356,11 @@ def _under(rel, dirs):
 
 
 def declares_auth(repo):
+    """The manifest declaring the platform auth package, in either language."""
+    return js_declares_auth(repo) or py_declares_auth(repo)
+
+
+def js_declares_auth(repo):
     for rel in manifests(repo):
         try:
             data = json.loads(read(repo, rel) or "{}")
@@ -293,6 +375,18 @@ def declares_auth(repo):
                 spec = (data.get(field) or {}).get(name) or ""
                 if isinstance(spec, str) and any(p in spec for p in AUTH_PKGS):
                     return rel
+    return None
+
+
+def py_declares_auth(repo):
+    impl = auth_impl_dirs(repo)
+    for rel in py_manifests(repo):
+        # The package's own pyproject declares itself as `name`, not as a
+        # dependency; any other manifest inside it is still the implementation.
+        if _under(rel, impl):
+            continue
+        if _py_declares(read(repo, rel), rel.endswith(".toml")):
+            return rel
     return None
 
 
@@ -312,6 +406,14 @@ IMPORT_FORMS = tuple(
         r"""\bimport\s+['"]%s['"]""",        # side-effect: import '@fuzefront/auth'
     )
 )
+# Python: `from fuzefront_auth import ...`, `from fuzefront_auth.middleware.flask
+# import require_auth`, `import fuzefront_auth`, `import fuzefront_auth as fa`.
+# Anchored to the statement start so a docstring or string literal mentioning the
+# module does not count.
+PY_IMPORT_FORMS = (
+    re.compile(r"^\s*from\s+%s(?:\.[A-Za-z_]\w*)*\s+import\b" % PY_AUTH_MODULE),
+    re.compile(r"^\s*import\s+(?:[A-Za-z_][\w.]*\s*,\s*)*%s(?:\.[A-Za-z_]\w*)*\b" % PY_AUTH_MODULE),
+)
 
 
 def strip_comments(line):
@@ -322,13 +424,52 @@ def strip_comments(line):
 
 def imports_auth(repo):
     hits = []
+    impl = auth_impl_dirs(repo)
     for rel in source_files(repo):
         body = read(repo, rel)
+        is_py = rel.endswith(".py")
+        if is_py and _under(rel, impl):
+            continue  # the package importing its own submodules is not adoption
         for i, line in enumerate(body.splitlines(), 1):
             code = strip_comments(line)
-            if any(rx.search(code) for rx in IMPORT_FORMS):
+            forms = PY_IMPORT_FORMS if is_py else IMPORT_FORMS
+            if any(rx.search(code) for rx in forms):
                 hits.append((rel, i))
     return hits
+
+
+def has_fuzefront_python_boundary(repo):
+    """Whether a Python service mounts FuzeFront's fail-closed boundary.
+
+    ``@fuzefront/auth`` is an npm package, but several fleet services are
+    Flask applications.  They cannot truthfully declare an npm dependency.
+    Treating those services as unauthenticated after they mount a verifier and
+    call FuzeFront Security's decision endpoint would make A1 JavaScript-only.
+
+    This intentionally requires all three pieces: a named application-wide
+    boundary, a real ``before_request`` registration, and the Security API
+    contract.  A local JWT helper or a comment mentioning FuzeFront is not
+    sufficient adoption.
+    """
+    boundary_modules = set()
+    mounts_boundary = False
+    calls_security_api = False
+    for rel in source_files(repo):
+        body = read(repo, rel)
+        if re.search(r"def\s+enforce_fuzefront_security\s*\(", body):
+            boundary_modules.add(os.path.splitext(os.path.basename(rel))[0])
+        if "/api/v1/security/authz/check" in body:
+            calls_security_api = True
+    if not boundary_modules or not calls_security_api:
+        return False
+    for rel in source_files(repo):
+        body = read(repo, rel)
+        if ("before_request" in body and
+                re.search(r"\benforce_fuzefront_security\s*\(", body) and
+                not re.search(r"def\s+enforce_fuzefront_security\s*\(", body)):
+            mounts_boundary = True
+            break
+    return mounts_boundary
 
 
 # --------------------------------------------------------------------------- F
@@ -351,7 +492,7 @@ def check_fail_open(repo):
         if _under(rel, impl):
             continue
         body = read(repo, rel)
-        if not any(p in body for p in AUTH_PKGS):
+        if not any(p in body for p in AUTH_PKGS + (PY_AUTH_MODULE,)):
             continue
         lines = body.splitlines()
         in_handler = False
@@ -395,7 +536,7 @@ def check_permissive_guard(repo):
     out = []
     guard_def = re.compile(
         r"\b(?:const|let|var|function|def)\s+"
-        r"(require\w*|auth\w*|ensure\w*|verify\w*|guard\w*)\b", re.I)
+        r"(require\w*|auth\w*|ensure\w*|verify\w*|guard\w*)\b", re.IGNORECASE)
     denial = re.compile(
         r"\b(401|403|throw\b|raise\b|reject\(|abort\(|"
         r"status\s*\(\s*4\d\d|sendStatus\s*\(\s*4\d\d)")
@@ -424,15 +565,28 @@ def check_permissive_guard(repo):
 # --------------------------------------------------------------------------- D
 
 def check_declared(repo):
+    """D1/D2, per language. A Node declaration does not make a Python import
+    resolvable, and vice versa -- `pip` has never read a package.json."""
     out = []
-    declared_in = declares_auth(repo)
     used = imports_auth(repo)
+    py_used = [u for u in used if u[0].endswith(".py")]
+    js_used = [u for u in used if not u[0].endswith(".py")]
+    py_decl, js_decl = py_declares_auth(repo), js_declares_auth(repo)
+    out += _declared_findings(js_used, js_decl)
+    out += _declared_findings(py_used, py_decl)
+    return out
+
+
+def _declared_findings(used, declared_in):
+    out = []
     if used and not declared_in:
         rel, line = used[0]
         out.append(Finding(
             "D1", rel, line,
-            f"imports {AUTH_PKGS[0]} but NO package.json declares it (checked "
-            "dependencies, devDependencies, peerDependencies, optionalDependencies). "
+            f"imports {PY_AUTH_MODULE if rel.endswith('.py') else AUTH_PKGS[0]} but NO "
+            "manifest declares it (checked package.json dependencies, devDependencies, "
+            "peerDependencies, optionalDependencies, and requirements*.txt / "
+            f"pyproject.toml for {PY_AUTH_DIST}). "
             "The import can only ever throw at runtime. If it is wrapped in a "
             "try/catch, the fallback is not a degraded mode — it is the only mode."))
     if declared_in and not used:
@@ -458,16 +612,14 @@ def _is_real_secret_literal(line, value):
     ident = line.split("=")[0].split(":")[0].strip().strip("'\"")
     if value.strip().lower() == ident.strip().lower():
         return False
-    if len(value) < 8:
-        return False
-    return True
+    return not len(value) < 8
 
 
 def check_secrets(repo):
     out = []
     impl = auth_impl_dirs(repo)
     lit_secret = re.compile(
-        r"\b(?:secret|legacySecret|jwtSecret|signingKey)\s*[:=]\s*['\"]([^'\"]{4,})['\"]", re.I)
+        r"\b(?:secret|legacySecret|jwtSecret|signingKey)\s*[:=]\s*['\"]([^'\"]{4,})['\"]", re.IGNORECASE)
     saw_legacy = saw_jwks = False
     for rel in source_files(repo):
         if _under(rel, impl):
@@ -475,7 +627,16 @@ def check_secrets(repo):
         body = read(repo, rel)
         if "legacy-hs256" in body:
             saw_legacy = True
-        if re.search(r"jwks|federated-jwks|oidc-jwks|createRemoteJWKSet", body, re.I):
+        if re.search(r"jwks|federated-jwks|oidc-jwks|createRemoteJWKSet", body, re.IGNORECASE):
+            saw_jwks = True
+        # FuzeFront's other non-minting modes: the consumer holds no signing key
+        # at all and asks the Security API instead -- `session-delegation`
+        # (GET /api/v1/security/session for a user token) or M2M introspection
+        # (POST /api/v1/security/tokens/introspect). Either is a path off the
+        # shared secret, which is all S2 asks for. A bare mention in prose does
+        # not count: the endpoint path must appear as a string literal.
+        if re.search(r"""['"`][^'"`\n]*/api/v1/security/(?:session|tokens/introspect)['"`]""", body) \
+                or re.search(r"\bMachineTokenVerifier\s*\(", body):
             saw_jwks = True
         for i, line in enumerate(body.splitlines(), 1):
             m = lit_secret.search(line)
@@ -497,8 +658,8 @@ def check_secrets(repo):
     if saw_legacy and not saw_jwks:
         out.append(Finding(
             "S2", ".", None,
-            "legacy-hs256 is the only auth mode present — no JWKS/federated path "
-            "exists. A shared symmetric secret means any holder can MINT tokens, not "
+            "legacy-hs256 is the only auth mode present — no JWKS/federated, "
+            "session-delegation or token-introspection path exists. A shared symmetric secret means any holder can MINT tokens, not "
             "merely verify them, so every consumer is also an issuer."))
     return out
 
@@ -510,8 +671,8 @@ def check_authz(repo):
     impl = auth_impl_dirs(repo)
     is_authz_service = serves_authz_api(repo)
     mutating = [(rel, i) for rel in source_files(repo)
-                for i, l in enumerate(read(repo, rel).splitlines(), 1)
-                if MUTATING_ROUTE.search(l)]
+                for i, line in enumerate(read(repo, rel).splitlines(), 1)
+                if MUTATING_ROUTE.search(line)]
     has_authz = False
     for rel in source_files(repo):
         if _under(rel, impl):
@@ -522,7 +683,7 @@ def check_authz(repo):
         for i, line in enumerate(body.splitlines(), 1):
             if is_authz_service:
                 break  # this repo IS the Security API; see serves_authz_api()
-            if re.search(r"permit\.check|permitio|from\s+['\"]permitio", line, re.I):
+            if re.search(r"permit\.check|permitio|from\s+['\"]permitio", line, re.IGNORECASE):
                 out.append(Finding(
                     "Z3", rel, i,
                     "calls the Permit SDK directly. Products must not: they know exactly "
@@ -532,8 +693,8 @@ def check_authz(repo):
         for i, line in enumerate(body.splitlines(), 1):
             if "DECISION_UNAVAILABLE" in line:
                 window = "\n".join(body.splitlines()[i - 1:i + 5])
-                if re.search(r"\bnext\s*\(\s*\)|allow|true|200", window, re.I) and not \
-                        re.search(r"403|deny|reject|throw|raise", window, re.I):
+                if re.search(r"\bnext\s*\(\s*\)|allow|true|200", window, re.IGNORECASE) and not \
+                        re.search(r"403|deny|reject|throw|raise", window, re.IGNORECASE):
                     out.append(Finding(
                         "Z2", rel, i,
                         "DECISION_UNAVAILABLE appears to be handled by allowing the "
@@ -556,7 +717,7 @@ def check_authz(repo):
 def check_rate_limit(repo):
     limiter = re.compile(
         r"rate[-_]?limit|rateLimit|express-rate-limit|slowDown|"
-        r"@fastify/rate-limit|flask_limiter|slowapi", re.I)
+        r"@fastify/rate-limit|flask_limiter|slowapi", re.IGNORECASE)
     routed = any(ANY_ROUTE.search(read(repo, rel)) for rel in source_files(repo))
     if not routed:
         return []
@@ -578,11 +739,11 @@ def check_adoption(repo):
     a service with no auth at all, which is exactly the state that shipped.
     """
     routed = [(rel, i) for rel in source_files(repo)
-              for i, l in enumerate(read(repo, rel).splitlines(), 1)
-              if ANY_ROUTE.search(l)]
+              for i, line in enumerate(read(repo, rel).splitlines(), 1)
+              if ANY_ROUTE.search(line)]
     if not routed:
         return []
-    if declares_auth(repo) or imports_auth(repo):
+    if declares_auth(repo) or imports_auth(repo) or has_fuzefront_python_boundary(repo):
         return []
     rel, line = routed[0]
     return [Finding(
@@ -682,6 +843,7 @@ def _norm_path(p):
     p = "/" + (p or "").strip().strip("/")
     p = re.sub(r"\{[^}]*\}", "{}", p)
     p = re.sub(r":[A-Za-z_][A-Za-z0-9_]*", "{}", p)
+    p = re.sub(r"<[^>]*>", "{}", p)  # Flask: /users/<int:user_id>
     return p.lower() or "/"
 
 
@@ -732,9 +894,33 @@ def _py_guard_names(node, guards):
     return found
 
 
+def _const_str(node):
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _flask_methods(dec):
+    """`methods=[...]` of a Flask `.route()` decorator; GET when absent, which is
+    Flask's own default. A non-literal methods list cannot be read, so every
+    method it MIGHT contain is assumed rather than none -- under-counting routes
+    is the direction that fails open."""
+    for kw in dec.keywords:
+        if kw.arg != "methods":
+            continue
+        if isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
+            got = [_const_str(e) for e in kw.value.elts]
+            if got and all(got):
+                return [m.lower() for m in got]
+        return ["get", "post", "put", "patch", "delete"]
+    return ["get"]
+
+
 def _py_routes(repo, rel, guards):
-    """FastAPI/Starlette routes via AST. Python gets a real parse because the
-    stdlib provides one; the JS/TS side below is textual and says so."""
+    """FastAPI/Starlette AND Flask routes via AST. Python gets a real parse
+    because the stdlib provides one; the JS/TS side below is textual and says so.
+
+    Flask was invisible here until FuzeSDLC#464: only `@app.get(...)` shapes were
+    read, so `@bp.route("/x", methods=["POST"])` -- the whole of a Flask backend --
+    produced zero routes, and a `public-routes.txt` entry for one failed E3."""
     try:
         tree = ast.parse(read(repo, rel))
     except (SyntaxError, ValueError):
@@ -744,18 +930,44 @@ def _py_routes(repo, rel, guards):
     # route registered on them -- this is how simple_main.py was repaired, and
     # how FuzeFront's security service mounts tenantContext.
     global_guarded = set()
+    # Flask Blueprint(..., url_prefix="/x"), so a route's reported path is the
+    # one a client actually calls (and the one public-routes.txt must name).
+    prefixes = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
             continue
         fn = node.value.func
         ctor = getattr(fn, "id", None) or getattr(fn, "attr", None)
-        if ctor not in ("FastAPI", "APIRouter"):
-            continue
-        for kw in node.value.keywords:
-            if kw.arg == "dependencies" and _py_guard_names(kw, guards):
-                for tgt in node.targets:
-                    if isinstance(tgt, ast.Name):
-                        global_guarded.add(tgt.id)
+        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        if ctor in ("FastAPI", "APIRouter"):
+            for kw in node.value.keywords:
+                if kw.arg == "dependencies" and _py_guard_names(kw, guards):
+                    global_guarded.update(names)
+        elif ctor == "Blueprint":
+            for kw in node.value.keywords:
+                if kw.arg == "url_prefix" and _const_str(kw.value):
+                    for n in names:
+                        prefixes[n] = _const_str(kw.value)
+
+    # Flask's app/blueprint-wide boundary: `bp.before_request(guard)`, or
+    # `@bp.before_request` on a function that calls a recognised guard. Either
+    # way every route on THAT object in THIS file is behind it. A blueprint
+    # registered on a guarded app elsewhere is deliberately not inferred:
+    # cross-file wiring is exactly the guess that fails open.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                and node.func.attr == "before_request" and node.args \
+                and _py_guard_names(node.args[0], guards):
+            owner = getattr(node.func.value, "id", None)
+            if owner:
+                global_guarded.add(owner)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Attribute) and dec.attr == "before_request" \
+                        and _py_guard_names(ast.Module(body=node.body, type_ignores=[]), guards):
+                    owner = getattr(dec.value, "id", None)
+                    if owner:
+                        global_guarded.add(owner)
 
     routes = []
     for node in ast.walk(tree):
@@ -765,20 +977,26 @@ def _py_routes(repo, rel, guards):
             if not isinstance(dec, ast.Call):
                 continue
             fn = dec.func
-            if not isinstance(fn, ast.Attribute) or fn.attr not in PY_ROUTE_METHODS:
+            if not isinstance(fn, ast.Attribute):
+                continue
+            if fn.attr == "route":
+                methods = _flask_methods(dec)
+            elif fn.attr in PY_ROUTE_METHODS:
+                methods = [fn.attr]
+            else:
                 continue
             owner = getattr(fn.value, "id", None)
-            path = ""
-            if dec.args and isinstance(dec.args[0], ast.Constant) \
-                    and isinstance(dec.args[0].value, str):
-                path = dec.args[0].value
+            path = (_const_str(dec.args[0]) if dec.args else None) or ""
+            if owner in prefixes:
+                path = prefixes[owner].rstrip("/") + "/" + path.lstrip("/")
             guard = None
             if owner in global_guarded:
                 guard = f"app-level dependency on {owner}"
             else:
                 # per-route: decorator `dependencies=[...]`, the handler
-                # signature, or a guard called in the body (the WebSocket shape,
-                # where app-level deps genuinely do not apply).
+                # signature, a guard decorator (Flask `@require_auth`), or a
+                # guard called in the body (the WebSocket shape, where app-level
+                # deps genuinely do not apply).
                 hits = (_py_guard_names(dec, guards)
                         | _py_guard_names(node.args, guards)
                         | {n for n in _py_guard_names(node, guards)})
@@ -786,8 +1004,9 @@ def _py_routes(repo, rel, guards):
                     guard = "route uses " + ", ".join(sorted(hits))
             start = min([d.lineno for d in node.decorator_list] + [dec.lineno])
             end = getattr(node, "end_lineno", None) or node.lineno
-            routes.append(Route(fn.attr, path, rel, dec.lineno, guard,
-                                span=range(start, end + 1)))
+            for method in methods:
+                routes.append(Route(method, path, rel, dec.lineno, guard,
+                                    span=range(start, end + 1)))
     return routes
 
 
@@ -962,8 +1181,8 @@ def changed_lines(repo, base_ref):
     """
     try:
         res = subprocess.run(
-            ["git", "-C", repo, "diff", "--unified=0", f"{base_ref}...HEAD"],
-            capture_output=True, text=True, timeout=90)
+            ["git", "-C", repo, "diff", "--no-ext-diff", "--unified=0", f"{base_ref}...HEAD"],
+            capture_output=True, text=True, timeout=90, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     if res.returncode != 0:

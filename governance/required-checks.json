@@ -13,7 +13,9 @@
   "allowed_self_hosted_runners_doc": "Self-hosted pools sanctioned as budget-EXHAUSTION fallback targets. A private repo's GitHub-hosted jobs fail instantly when the Actions budget is spent ('the job was not started because an Actions budget is preventing further use'); the budget resets each billing cycle. A required context may fall back to one of these pools ONLY through a hosted-default chooser (a `runs-on` expression that defaults to a GitHub-hosted runner, e.g. harden-gate.yml's `pick-runner`, which targets `fuze-runner`), so it keeps a hosted default and cannot queue forever. A HARDCODED `runs-on` naming one of these pools is still a C3/C6 error — allowlisting a pool sanctions it as a fallback, not as a permanent home. Declared in data, greppable and owned, exactly like `enforce`.",
   "allowed_self_hosted_runners": [
     "fuze-runner",
-    "fuzesdlc"
+    "fuzesdlc",
+    "high-priority-runner",
+    "low-priority-runner"
   ],
   "enforce": {
     "_doc": "Does a finding FAIL the job, per repo? This is the ramp, and it is declared HERE rather than as a `|| true` in the workflow on purpose. gate-toolchain is the counter-example: its suppression is hardcoded in harden-gate.yml, invisible from any policy file, and its own comment block records three successive rounds of false confidence about whether it was enforcing. A ramp written in the data is greppable, diffable, and has an owner. The gate ALWAYS runs and ALWAYS prints every finding either way; `enforce` decides only the exit code, and the summary line says which mode it ran in.",
@@ -34,14 +36,15 @@
     "exit-code: \"0\""
   ],
   "invariants": {
-    "no_self_hosted_required": "A required context's `runs-on` must be a GitHub-hosted label, or a runner-selection EXPRESSION that keeps a GitHub-hosted default and uses a self-hosted pool only as a budget-exhaustion fallback. When that expression selects a chooser job's output (`needs.<job>.outputs.*`), the chooser must exist and must itself run on a GitHub-hosted runner or a pool in `allowed_self_hosted_runners`. A HARDCODED self-hosted `runs-on` may never appear in any `required_now` — with no hosted default it does not fail when the pool is down, it queues forever, blocking merges with no error.",
+    "no_self_hosted_required": "A required context's `runs-on` must be a GitHub-hosted label, or a runner-selection EXPRESSION that keeps a GitHub-hosted default and uses a self-hosted pool only as a budget-exhaustion fallback. When that expression selects a chooser job's output (`needs.<job>.outputs.*`), the chooser must exist and must itself keep a hosted default (a GitHub-hosted runner or another hosted-default expression), never the self-hosted pool it chooses — a chooser stamped onto that pool cannot start when the pool is down, deadlocking every job that needs it (FuzeOne/FuzeSDLC#266). The allowlist sanctions a pool as the chooser's fallback ARM, not as the chooser's own home. A HARDCODED self-hosted `runs-on` may never appear in any `required_now` — with no hosted default it does not fail when the pool is down, it queues forever, blocking merges with no error.",
     "no_path_filtered_required": "A context emitted by a workflow with a `paths:`/`paths-ignore:` trigger filter may never appear in any `required_now`. Filter inside the job instead.",
     "no_phantom_required": "A context may not appear in a repo's `required_now` unless that repo's workflows emit it.",
     "never_require_is_absolute": "No context in `never_require` may appear in any repo's `required_now` or any stage list.",
     "promotion_candidates_are_audited": "A context named in a stage's `promote` list must already satisfy can_fail, always_reports and available WHEREVER it is emitted. C1-C5 audit only what is required TODAY, so without this a defective context can sit in a stage list, green, until the ruleset edit that deadlocks the repo. Not-yet-emitted is silent -- that is what the stage is for."
   },
   "never_require": {
-    "gate-code-review": "Report-only by design AND self-hosted. Routes through an in-cluster LiteLLM gateway reachable only from the `fuzefront` ARC scale set; skips rather than reds when it cannot route, deliberately. Observed `queued` on 4/4 recent FuzeFront PR heads. Permanently violates the self-hosted invariant. Read its header comment in harden-gate.yml before revisiting.",
+    "gate-authz": "Advisory by decision, PERMANENTLY (FuzeSDLC#384). A pattern-absence Semgrep scan that cannot distinguish 'no BOLA risk' from 'idiom not recognised' — facade-based data access matches none of its rules — so its green is not authorization coverage and must never be read as such. Ratcheting an absence-of-pattern scanner toward 'required' cannot deliver the property people read into it; the family already has the positive-requirement enforcing gate (gate-platform-auth: state-changing routes vs authz call sites, self-tested, Stage 3), and two enforcing authz gates with different semantics is a routing ambiguity. gate-authz stays advisory and emits its status in the signal; the enforcing authz gate is gate-platform-auth, not this one.",
+    "gate-code-review": "Report-only by design — that is the DURABLE reason it stays never_require, independent of where it runs. (It USED to be additionally described as reachable only from the `fuzefront` ARC scale set, i.e. hardcoded self-hosted by necessity; that premise is retired. The LiteLLM gateway it depends on is now reachable from GitHub-hosted runners over its PUBLIC Cloudflare-Access ingress via `.github/actions/llm-endpoint`'s public-gateway tier — the cluster CONTROL PLANE (kubectl/helm/argocd) is the only self-hosted-BY-NECESSITY capability, not the LLM gateway; see governance/ci-runners.md §1. So a gateway-consuming check is no longer forced onto a self-hosted runner and could move to a hosted-default runner to become C3-eligible. That runner move is a separate follow-up in harden-gate.yml; until it lands the job is still hardcoded self-hosted and therefore C3-ineligible, but that is now a FIXABLE state, not a permanent one — and it stays never_require regardless, on the report-only ground.) Observed `queued` on 4/4 recent FuzeFront PR heads under the old placement. Read its header comment in harden-gate.yml before revisiting.",
     "call-autofix": "Remediation job — runs BECAUSE something failed. Requiring it makes the repair a merge precondition, inverting the dependency.",
     "claude-ci-autofix": "Remediation job. Same inversion as call-autofix. Retained here even after the caller stub was renamed to fuze-ci-autofix.yml (FuzeOne/FuzeSDLC): FuzeFront, MendysRobotics and MendysRoboticsWP still call izzywdev/AITools/.github/workflows/claude-ci-autofix.yml@main directly and will keep reporting under this name until that follow-up (retiring AITools) lands. Remove once no caller anywhere emits it.",
     "fuze-ci-autofix": "Remediation job. Same inversion as call-autofix. The renamed caller stub (workflow-templates/fuze-ci-autofix.yml, formerly claude-ci-autofix.yml) — same reusable-claude-ci-autofix.yml behind it, same job id (call-autofix), listed separately only because the workflow FILE name changed and this policy is keyed for auditability by every name a caller can surface, not just the job id.",
@@ -97,7 +100,7 @@
       },
       "gate-test": {
         "can_fail": false,
-        "note": "Same shape. PREREQUISITE before flipping: fix the pytest scoping, which the template documents as redding ~16 repos on the gate's own scaffolding."
+        "note": "Same shape (report-only, `exit 0`). Scoping is fixed (only dirs with tests run). Vacuity VISIBILITY fixed: a failed `pip install` used to be silent (`2>/dev/null &&`, so pytest never ran and the job stayed green on FuzePlan for weeks); it is now an `::error::` annotation carrying pip's own output, and each install/pytest run is bounded by `timeout` plus a total budget under the 20-minute job limit so a hung suite cannot get the required check cancelled. STILL report-only: the annotations are the signal, nothing fails the job. PREREQUISITE before flipping: remove `set +e`/`exit 0` as its own ordered step, after measuring fleet annotations."
       },
       "gate-dependency-scan": {
         "can_fail": false,
@@ -107,8 +110,8 @@
   },
   "stages": {
     "stage_0": {
-      "precondition": "none — today",
-      "kind": "de-vacuuming, NOT listing. No ruleset edit, so zero lockout risk.",
+      "precondition": "CORRECTED 2026-09-14 — this read 'none — today', which is true of the RULESET and false of the work. De-vacuuming any WHOLE-TREE checker (gate-lint's `ruff check .` is the first, gate-sast's `semgrep scan` is the next) makes it scan the CANONICAL-MANAGED files this repo vends, and a consuming repo cannot hold a fix to a file it does not own: governance-sync reverts it on the next push, so the gate stays red with no local remedy. Measured on FuzeFront#1054 — the bot pushed 'chore(governance): reconcile managed files to FuzeSDLC v1' within minutes and reverted two of the lint fixes. So the real precondition is TWO steps, in order: (1) the canonical tree is clean for that checker (FuzeSDLC#366 for ruff), and (2) that fix is RELEASED — consuming repos pin `baselineRef: v1`, a MOVING tag, so a merge to `main` reaches nobody until `governance/baseline-version.txt` is bumped and release.yml advances `v1` (versioning.md §5). Step 2 is the one that gets forgotten: three commits sat unreleased behind v1.16.0 while this was written.",
+      "kind": "de-vacuuming, NOT listing. No ruleset edit, so zero lockout risk. That is a statement about LOCKOUT, not about difficulty — see `precondition`.",
       "actions": [
         {
           "what": "gate-dependency-scan: exit-code '0' -> '1'",
@@ -202,7 +205,7 @@
         "stage_3"
       ],
       "scope": "every repo except FuzeFront (all private)",
-      "note": "`ubuntu-latest` jobs on private repos fail instantly: 'The job was not started because an Actions budget is preventing further use.' This is the `available` property failing fleet-wide. Two coherent cures: raise the spending limit (a billing action), or route required gates through a hosted-default budget-fallback chooser so they run on an `allowed_self_hosted_runners` pool while the budget is spent and return to hosted when it resets — the shape harden-gate.yml's `pick-runner` now implements for FuzeSDLC. A repo that has adopted the chooser and whose fallback pool is healthy is no longer blocked here. Still do NOT route around the budget silently: the chooser is visible in the workflow and its selection is logged."
+      "note": "`ubuntu-latest` jobs on private repos fail instantly: 'The job was not started because an Actions budget is preventing further use.' This is the `available` property failing fleet-wide. Two coherent cures: raise the spending limit (a billing action), or route required gates through a hosted-default budget-fallback chooser so they run on an `allowed_self_hosted_runners` pool while the budget is spent and return to hosted when it resets — the shape harden-gate.yml's `pick-runner` now implements for FuzeSDLC. The chooser itself runs hosted-default, never on the pool it chooses (FuzeOne/FuzeSDLC#266), and a runner-liveness probe stops budget alone from selecting a pool with 0 runners online. A repo that has adopted the chooser and whose fallback pool is healthy is no longer blocked here. Still do NOT route around the budget silently: the chooser is visible in the workflow and its selection is logged."
     },
     "stage_5": {
       "precondition": "OWNER DECISION — buy GHAS, or require per-repo on public repos only",
@@ -211,6 +214,16 @@
         "Dependency Review"
       ],
       "note": "Green on FuzeFront (public); errors on private repos. Leaving them advisory everywhere is a coherent choice; believing they gate while they do not is not."
+    },
+    "stage_6": {
+      "precondition": "Per repo, in order: (1) the repo has baselined its own (and flipped `mode` from `baseline-pending` to `ratchet` in) governance/{event-envelope,outbox,idempotent-consumer}-policy.json from each gate's `--report` (replace knownUnhandled, set the real allowedPaths/registry paths, set the non-vacuity floor to ~80% of what --report prints); (2) the three jobs are confirmed green on a real PR on the repo's default branch; (3) only then list. Listing before (1) lists a gate that is red on the repo's inherited debt — the FuzeHub/gate-actionlint lockout, hardening-convention.md section 6.",
+      "kind": "listing, per repo, once baselined. The three jobs shipped in v1.32.0 in RATCHET mode and are in NO repo's required_now.",
+      "promote": [
+        "gate-event-envelope",
+        "gate-outbox",
+        "gate-idempotent-consumer"
+      ],
+      "note": "can_fail and always_reports are established by construction: the verdict step has no `|| true`, the workflow has no `paths:` filter (it is the Harden Gate), and each gate fails closed on an unreadable policy/registry/source file. Sequenced after Stage 3 because, like gate-platform-auth, these have no deployment history. FuzeFront is the first candidate: it owns the registry, the relay and the producer/consumer packages these gates describe."
     },
     "not_a_stage": {
       "arc_pools": "A required context may run on a self-hosted pool ONLY through a hosted-default budget-fallback chooser (see `no_self_hosted_required`), never hardcoded. So the health of the fuzesdlc/fuzeplan/fuzesocial ARC pools matters two ways: it gates whether a chooser's fallback arm can actually run, and (for gate-code-review, which is hardcoded self-hosted by necessity and therefore permanently non-required) it gates reporting only. FuzeSDLC's own harden-gate.yml routed its required + promotion contexts through the `pick-runner` chooser (2026-08-30, on the renamed `fuze-runner` pool), which is what let them satisfy the `available` property; the remaining report-only jobs stay stamped `runs-on: fuze-runner` and are fine there because they are not required."
@@ -221,7 +234,7 @@
       "visibility": "public",
       "deploy_on_push": true,
       "ruleset_name": "Protect Master",
-      "ruleset_name_drift": "Every audit and script in this repo filters rulesets by the canonical name 'Protect default branch'. FuzeFront is therefore INVISIBLE to fleet tooling, and apply_ruleset.sh would CREATE A SECOND competing ruleset rather than update it. Rename before applying anything here. devops-engineer.",
+      "ruleset_name_drift": "CORRECTED 2026-09-14 — this previously read that FuzeFront is INVISIBLE to fleet tooling and that apply_ruleset.sh would CREATE A SECOND competing ruleset, and told readers to rename before applying anything. That is false against the current code and was stopping the automated path from being used at all. scripts/ruleset_sync.py's find_branch_ruleset() matches by TARGET + CONDITION, never by name, and its docstring names this repo's case explicitly: 'FuzeFront's own protection ruleset is named \"Protect Master\", not \"Protect default branch\", and is still the right one.' .github/workflows/apply-ruleset.yml's header records the same fix. Verified live 2026-09-14: ruleset id 17974934, target=branch, conditions.ref_name.include=[~DEFAULT_BRANCH] — found by that matcher, so a dispatch UPDATES it and does not create a second. The name 'Protect Master' is cosmetic drift only; no rename is required before applying.",
       "required_signatures": false,
       "required_signatures_drift": "FuzeFront's CLAUDE.md states 'This repo enables required_signatures on master'. The live ruleset has NO required_signatures rule. Documented-but-false; a widening to file separately.",
       "required_now": [
@@ -235,9 +248,16 @@
         "gate-ds-conformance",
         "gate-sealed-keys",
         "Security Scan",
-        "In-repo packages resolve from source"
+        "In-repo packages resolve from source",
+        "gate-platform-org-pin"
       ],
       "audit": {
+        "gate-platform-org-pin": {
+          "can_fail": true,
+          "always_reports": true,
+          "available": true,
+          "note": "FuzeFront-SPECIFIC (needs the repo's own Helm chart + backend/security ROOT_ORG_ID), so it lives here and never in fleet.required_now. Added per the owner's rule that required-check additions live in this file and are APPLIED by apply-ruleset.yml, never clicked into branch protection. Verified against FuzeFront master (workflow blob 5adf5be0, script blob d9b2c5a9; FuzeFront#1461): can_fail=true -- scripts/gate_platform_org_pin.py exits 1 on every violation AND fails closed (missing/unparsable source, values, chart or helm => exit 1, never a skip); no `|| true`/`exit 0`/`set +e`/`continue-on-error` anywhere in the job; the workflow runs the gate's own unit tests first and a missing test file is a hard failure; a mutated production overlay (platformOrgId = a foreign org TypeID) was exercised and exited 1 with three VIOLATIONs. always_reports=true -- `on: pull_request: branches: [master]` with NO `paths:`/`paths-ignore:` (deliberate, registered in FuzeFront's governance/required-check-triggers.json), job id == `name:` == the context `gate-platform-org-pin`, and it reported success on PR heads that touch nothing near deploy/helm (e.g. #1601 admin fix, #1598 ci-only) as well as on release PRs; 13 of 14 pull_request runs succeeded, the 14th was `action_required` (GitHub's first-run approval hold, not a workflow condition). available=true -- `runs-on: ubuntu-latest` (GitHub-hosted, no chooser, no self-hosted pool)."
+        },
         "gate-frontend-build": {
           "can_fail": true,
           "note": "Real vite/tsc build, no `|| true`. Genuinely required. AHEAD of the canonical template — the template should adopt it."
@@ -264,11 +284,11 @@
           "note": "LIVE MERGE DEADLOCK. The check itself is sound and enforcing (`node scripts/check-workspace-deps.mjs`, no `|| true`) — it is `always_reports` that fails: the workflow's pull_request trigger is `paths:`-filtered to **/package.json. Verified against live master db7a8f6 (2026-08-23T14:25:14Z): still filtered, not fixed. Reported on NONE of four sampled PR heads. Any Helm/docs/workflow-only PR can never satisfy it. Fix: delete the `paths:` block, early-exit inside the job — gate-sealed-keys in the same repo already documents exactly this pattern and its reason."
         }
       },
-      "scored": "4 of 11 required contexts can actually fail a PR, on the repo that deploys to prod on push."
+      "scored": "5 of 12 required contexts can actually fail a PR, on the repo that deploys to prod on push (4 of 11 before gate-platform-org-pin was added)."
     },
     "FuzeSDLC": {
       "visibility": "private",
-      "harden_gate_runner": "hosted-default budget-fallback chooser (harden-gate.yml `pick-runner`) → ubuntu-latest, or fuze-runner while the Actions budget is exhausted",
+      "harden_gate_runner": "hosted-default budget-fallback chooser (harden-gate.yml `pick-runner`, itself on `${{ vars.HARDEN_GATE_RUNNER || vars.CI_RUNNER_LABELS || 'ubuntu-latest' }}` — never on the pool it chooses, FuzeOne/FuzeSDLC#266) → ubuntu-latest, or fuze-runner while the Actions budget is exhausted AND the pool is observed to have a runner online (a liveness probe; 0 online routes back to ubuntu-latest rather than queueing forever)",
       "required_now": [
         "gate-lint",
         "gate-test",
@@ -276,12 +296,19 @@
         "gate-sast",
         "gate-secret-scan",
         "gate-dependency-scan",
-        "gate-policy-integrity"
+        "gate-policy-integrity",
+        "Fuze Code Review"
       ],
       "audit": {
         "gate-policy-integrity": {
           "can_fail": true,
           "note": "`exit 1` on a missing baseline heading. The reference precedent for this whole policy: its header independently discovered BOTH deadlock routes — a `paths:` filter that produced ZERO check runs on #105/#106/#109 while the context was required, and a `name:` override that made the job report under a different string entirely. It also records why the deadlock stayed invisible: the merges that did happen used a ruleset-bypassing credential, so nobody hit the wall the rule was building."
+        },
+        "Fuze Code Review": {
+          "can_fail": true,
+          "always_reports": true,
+          "available": true,
+          "note": "The owner's MANDATORY approve-or-fail review gate (fuze-code-review.yml). can_fail=true: the DECISIVE job (`name: Fuze Code Review`) carries NO vacuity marker — it runs scripts/fuze_code_review_verdict.py and `gh pr review`, and its exit code genuinely propagates (request_changes / a non-sensitive `comment` verdict / a genuine abstain all exit 1). The `continue-on-error` LLM step and the `|| true` diff-gathering live in a SEPARATE, non-required `review` job precisely so this claim is honest under C5 (context name emitted only by the decisive job). always_reports=true: pull_request trigger with NO `paths:` filter, and the decisive job is `if: always()` so it reports even if the review job crashes. available=true: routed through the `pick-runner` hosted-default budget-fallback chooser (§2.2), never a hardcoded self-hosted pool — GitHub-hosted by default, fuze-runner (allowlisted) only while the Actions budget is exhausted. THE CREDIT-OUTAGE EXCEPTION: the owner's 'UNLESS the failure is a credit outage' — a vendor credit/quota/429/5xx exhaustion (fuze-code-action's `availability` output, from classify.sh's exit code, NOT conclusion alone) is a PASS announced as NO REVIEW WAS PERFORMED, distinct from a genuine abstain, so the auto-fix loop never fires on it — EXCEPT on a PR touching the CI/governance or deploy surface (charts, Dockerfiles, release workflow, DB migrations), where it is `outage_blocking` and FAILS (narrowed per FuzeOne/FuzeFront#1266; no review happened where an unreviewed change costs most). A model-approve DOWNGRADED to a comment on this (sensitive) governance surface also PASSES — the check keys on the MODEL verdict, not on which gh command ran, or every governance PR would deadlock. Does NOT collide with the report-only `gate-code-review` (never_require), which is a distinct context. The remediation caller (fuze-ci-autofix / call-autofix) stays in never_require: requiring the repair inverts the dependency."
         }
       },
       "blocker": "RESOLVED 2026-08-30. All seven required contexts (and the gate-manifest/gate-identifier/gate-actionlint/gate-api-version promotion candidates) previously ran on a hardcoded self-hosted `runs-on` (the pool, renamed fuzesdlc→fuze-runner), violating no_self_hosted_required — they queued when the pool was down and could not report. They now route through harden-gate.yml + gate-policy-integrity.yml's `pick-runner` chooser: GitHub-hosted by default, falling back to the allowlisted `fuze-runner` pool only while the private-repo Actions budget is exhausted (Stage 4), and returning to hosted when it resets. This satisfies the `available` property without waiting on the budget."
@@ -336,7 +363,17 @@
       "visibility": "private"
     },
     "fuzecall": {
-      "visibility": "private"
+      "visibility": "private",
+      "required_now": [
+        "gate-lint",
+        "gate-test",
+        "gate-build",
+        "gate-sast",
+        "gate-secret-scan",
+        "gate-dependency-scan",
+        "Fuze Code Review"
+      ],
+      "required_now_note": "Fuze Code Review promoted per owner mandate (verbatim in fuze-code-review.yml's header): mandatory approve-or-fail, with the credit-outage exception. Already piloted on FuzeSDLC's own required_now above (can_fail/always_reports/available all audited true — see the top-level `audit.\"Fuze Code Review\"` entry). gate-workflow-drift is DELIBERATELY NOT added here yet: its job is hardcoded `runs-on: fuzecall` (a bare self-hosted pool, not a hosted-default chooser), which violates this policy's own `no_self_hosted_required` invariant — requiring it today risks a silent permanent merge-lockout if the fuzecall runner pool goes down, with zero error signal. Promote it once it's routed through a pick-runner-style hosted-default chooser like fuze-code-review.yml now is."
     },
     "fuzeexecutive": {
       "visibility": "private"

@@ -4,8 +4,9 @@ description: >-
   `runs-on` label for the jobs that `needs:` the chooser. Public repo: ubuntu-latest.
   Private repo: ubuntu-latest while the Actions budget lasts (when CI_BUDGET_TOKEN can
   read it), otherwise the repo's own ARC scale set. The pool name resolves as
-  vars.HARDEN_GATE_RUNNER (force) > vars.CI_RUNNER_POOL > FuzeSDLC -> fuze-runner, any
-  other repo -> its lowercased name. A pool with 0 runners online is still chosen: ARC
+  vars.HARDEN_GATE_RUNNER (force) > vars.CI_RUNNER_POOL > a FuzeOne repo -> the org-scoped
+  high-priority-runner (FuzeSDLC/FuzeFront/FuzeInfra) or low-priority-runner (every other
+  FuzeOne repo) > any other owner: FuzeSDLC -> fuze-runner, else its lowercased name. A pool with 0 runners online is still chosen: ARC
   scales from zero. See governance/ci-runners.md.
   .
   Callers must check out `.github/actions/pick-runner` first (a local `uses:` resolves

@@ -52,12 +52,34 @@ import re
 import subprocess
 import sys
 
+
+def _rel(path, start=None):
+    """A repo-relative path in POSIX form, always.
+
+    These are GIT paths, not filesystem paths for local use: they are printed in findings,
+    used as dict keys against `git ls-files` output and against the POSIX keys in
+    `.fuze/installed.json`, and read by humans who then grep for them. `os.path.relpath`
+    emits backslashes on Windows, so the same file gets two spellings depending on where
+    the gate ran -- and a non-match is indistinguishable from "not found".
+
+    Local to this module on purpose. Every scripts/gate_*.py is installed into a consuming
+    repo as a STANDALONE file (see gate_openapi_conformance.py's ImportError handler for
+    what one cross-script import already costs), so a shared module would have to be added
+    to every capability's item list and would break any repo that synced one gate without
+    it. One helper per deployable unit is the tightest sharing this model allows.
+    """
+    rel = os.path.relpath(path, start) if start is not None else os.path.relpath(path)
+    return rel.replace(os.sep, "/").replace("\\", "/")
+
+
 try:
     import yaml  # type: ignore
-except Exception:  # pragma: no cover - exercised via the missing-yaml path
+except ImportError:  # pragma: no cover - exercised via the missing-yaml path
     yaml = None
 
-SPEC_NAME_RE = re.compile(r"(openapi|swagger).*\.(ya?ml|json)$", re.I)
+_FALLBACK_NOTE = "git ls-files unavailable; falling back to a filesystem walk"
+
+SPEC_NAME_RE = re.compile(r"(openapi|swagger).*\.(ya?ml|json)$", re.IGNORECASE)
 
 # The rule. `/api/v1`, `/api/v2/...` pass; `/api/accounts`, `/apiv1/x` do not.
 #
@@ -259,7 +281,7 @@ def _tracked_files(root: str, patterns: list[str]) -> list[str]:
     try:
         res = subprocess.run(
             ["git", "-C", root, "ls-files", "--"] + patterns,
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, timeout=60, check=False,
         )
         if res.returncode == 0 and res.stdout.strip():
             files = [os.path.join(root, p) for p in res.stdout.splitlines() if p.strip()]
@@ -267,8 +289,12 @@ def _tracked_files(root: str, patterns: list[str]) -> list[str]:
                 f for f in files
                 if not any(seg in PRUNE_DIRS for seg in f.replace("\\", "/").split("/"))
             ]
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError) as exc:
+        # The git fast path is an optimisation; the slow filesystem walk below is the
+        # real answer. Narrow, because ONLY a missing/failing git binary belongs here —
+        # a bug inside the try block must surface, not silently downgrade the gate to
+        # its fallback forever. Logged for the same reason (S110).
+        print(f"{_FALLBACK_NOTE} ({type(exc).__name__}: {exc})", file=sys.stderr)
     out: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in PRUNE_DIRS]
@@ -313,7 +339,7 @@ def _load_spec(path: str) -> dict:
     if path.lower().endswith(".json"):
         try:
             return json.loads(text)
-        except Exception as exc:
+        except ValueError as exc:
             raise GateError(f"{path}: is not parseable JSON: {exc}")
 
     if yaml is None:
@@ -323,7 +349,7 @@ def _load_spec(path: str) -> dict:
         )
     try:
         return yaml.safe_load(text)
-    except Exception as exc:
+    except yaml.YAMLError as exc:
         raise GateError(f"{path}: is not parseable YAML: {exc}")
 
 
@@ -343,7 +369,7 @@ def check_contracts(root: str, allowed: set[str]) -> list[str]:
             )
         if not isinstance(paths, dict):
             raise GateError(f"{spec_path}: `paths` is not a mapping.")
-        rel = os.path.relpath(spec_path, root)
+        rel = _rel(spec_path, root)
         for route in sorted(paths):
             if not isinstance(route, str) or not route.startswith("/"):
                 continue
@@ -365,7 +391,7 @@ def check_callers(root: str, allowed: set[str]) -> list[str]:
                 lines = fh.readlines()
         except OSError as exc:
             raise GateError(f"{src}: could not be read: {exc}")
-        rel = os.path.relpath(src, root)
+        rel = _rel(src, root)
         if is_test_source(rel):
             continue
         docstrings = (

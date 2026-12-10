@@ -1,4 +1,4 @@
-# fuze:managed template=a2a-maintain.yml baseline=v1 digest=sha256:358b386dcbb903888aca25c760e2327521f2188288d107c7253507d08c8f355d
+# fuze:managed template=a2a-maintain.yml baseline=v1 digest=sha256:657233b60d93832774d0a0941390b0d17926a62b6fc471f414304e81c7272aae
 name: A2A Maintain
 
 # Keeps this repo's agent-to-agent (A2A) surface current, as part of CI. On every PR it
@@ -107,6 +107,8 @@ jobs:
   # in-cluster reachability either, so this split is now purely about signal placement, not
   # runner placement.
   preflight:
+    env:
+      HAS_CLAUDE_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     name: a2a-maintain preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -166,8 +168,10 @@ jobs:
       #
       # Skipping stays correct for the undeclared case above, because there the
       # absence of a surface is the truth, not a gap.
+      # Subscription OAuth is direct to Anthropic, not an API-key endpoint.
+      # Do not reject an OAuth-only repo here; the maintainer validates it by running.
       - name: Resolve LLM endpoint — proves a usable credential exists
-        if: steps.check.outputs.declared == 'true'
+        if: steps.check.outputs.declared == 'true' && env.HAS_CLAUDE_OAUTH != 'true'
         uses: ./.github/actions/llm-endpoint
         with:
           litellm-key: ${{ secrets.LITELLM_FUZE_KEY }}
@@ -177,6 +181,8 @@ jobs:
           fallback-gemini-key: ${{ secrets.GEMINI_API_KEY }}
 
   a2a-maintain:
+    env:
+      HAS_CLAUDE_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     needs: preflight
     # Loop guard: never run on our own maintenance branches.
     # Two conditions, one key (a duplicate `if:` is a YAML syntax error, not an AND):
@@ -210,11 +216,16 @@ jobs:
         run: |
           if [ -n "${APP_TOKEN:-}" ]; then
             tok="$APP_TOKEN"; who="fuze-agent (App installation token)"
-          elif [ -n "${BOT_PAT:-}" ]; then
+          # A PAT can outlive its access: GH_RELEASE_PAT minted for izzywdev/* repos returns 403 on
+          # FuzeOne/* after the org move, and checkout then fails the whole job. Prove it can READ this
+          # repo before choosing it; if not, fall through to GITHUB_TOKEN (commit-back then degrades
+          # with the warning below instead of the job failing). The token stays in env, never argv.
+          elif [ -n "${BOT_PAT:-}" ] && GH_TOKEN="$BOT_PAT" gh api "repos/${GITHUB_REPOSITORY}" --silent 2>/dev/null; then
             tok="$BOT_PAT"; who="GH_RELEASE_PAT (bot PAT)"
           else
             tok="$GH_DEFAULT"; who="GITHUB_TOKEN"
             echo "::warning title=agent-identity::No FUZE_AGENT_APP_* App secrets and no GH_RELEASE_PAT on this repo — the maintainer's commit-back will push as GITHUB_TOKEN, whose head gets NO CI (hardening-convention.md §8). Set the fuze-agent App secrets to fix."
+            if [ -n "${BOT_PAT:-}" ]; then echo "::warning title=agent-identity::GH_RELEASE_PAT is set but cannot read ${GITHUB_REPOSITORY} (expired, revoked, or scoped to the old izzywdev/* owner) — ignored. Replace it or remove it."; fi
           fi
           echo "::add-mask::$tok"
           echo "token=$tok" >> "$GITHUB_OUTPUT"
@@ -260,10 +271,12 @@ jobs:
       # Unreachable is a FALLBACK TRIGGER, not an error: recovering the cluster may
       # itself require an agent run, so the agent path must not depend on the cluster
       # being up. preflight already proved a usable credential exists, so this
-      # resolution cannot legitimately fail here.
+      # resolution is needed only without subscription OAuth. Its presence bypasses
+      # API-only preflight; fuze-code-action actually authenticates the OAuth token
+      # and fails closed if neither that nor an availability fallback succeeds.
       - name: Resolve LLM endpoint (LiteLLM in-cluster, vendor fallback)
         id: llm
-        if: steps.pr.outputs.open == 'true'
+        if: steps.pr.outputs.open == 'true' && env.HAS_CLAUDE_OAUTH != 'true'
         uses: ./.github/actions/llm-endpoint
         with:
           litellm-key: ${{ secrets.LITELLM_FUZE_KEY }}
@@ -312,7 +325,7 @@ jobs:
           # Same shape as gate-code-review in harden-gate.yml: the CLI reads
           # ANTHROPIC_AUTH_TOKEN, some SDK paths still read ANTHROPIC_API_KEY, so
           # both carry the resolved credential — whichever endpoint won the probe.
-          anthropic-api-key: ${{ steps.llm.outputs.auth-token }}
+          anthropic-api-key: ${{ steps.llm.outputs.auth-token || secrets.ANTHROPIC_API_KEY }}
           claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # allowed_bots: scoped to `claude`, deliberately NOT `*`.
           #
@@ -492,3 +505,4 @@ jobs:
             exit 0
           fi
           echo "a2a-maintainer completed."
+
