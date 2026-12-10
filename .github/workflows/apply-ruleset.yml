@@ -127,6 +127,8 @@ jobs:
       - name: Apply ruleset to target repo
         env:
           GH_TOKEN: ${{ secrets.GOVERNANCE_TOKEN }}
+          TARGET_REPO_INPUT: ${{ inputs.repo }}
+          REQUIRE_SIGNATURES_INPUT: ${{ inputs.require_signatures }}
           # Explicit, loudly-logged no-human-reviewer downgrade (hardening-convention.md §1.2).
           # Default '0' preserves the repo's existing pull_request rule verbatim (hazard 3);
           # '1' writes the canonical review-0 rule and only ever touches the pull_request rule.
@@ -135,9 +137,9 @@ jobs:
           # POST/PUT. Default false keeps the previous behaviour (a dispatch with `repo` writes).
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: |
-          REPO_NAME="${{ inputs.repo }}"
+          REPO_NAME="$TARGET_REPO_INPUT"
           REPO_NAME="${REPO_NAME#*/}"
-          bash scripts/apply_ruleset.sh "$REPO_NAME" "${{ inputs.require_signatures }}"
+          bash scripts/apply_ruleset.sh "$REPO_NAME" "$REQUIRE_SIGNATURES_INPUT"
 
   fleet:
     needs: guard
@@ -154,10 +156,12 @@ jobs:
       - name: Reconcile fleet rulesets
         env:
           GH_TOKEN: ${{ secrets.GOVERNANCE_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           MODE="check"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "apply" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_MODE" = "apply" ]; then
             MODE="apply"
           fi
           FLAG="--check"

@@ -59,7 +59,7 @@ jobs:
         with:
           app-id: ${{ secrets.FUZE_AGENT_APP_ID }}
           private-key: ${{ secrets.FUZE_AGENT_APP_PRIVATE_KEY }}
-          owner: izzywdev
+          owner: FuzeOne
           repositories: FuzeInfra
           permission-contents: write
 

@@ -30,7 +30,6 @@ Stdlib only, Python 3.12.
 """
 from __future__ import annotations
 
-import fnmatch
 import json
 import os
 import re

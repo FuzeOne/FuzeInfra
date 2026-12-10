@@ -852,7 +852,7 @@ class RepoSpecificGateIsRequiredThroughPolicyTest(unittest.TestCase):
                   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
                 esac
                 """))
-        os.chmod(stub, 0o755)
+        os.chmod(stub, 0o700)
 
         env = dict(os.environ)  # keep the interpreter's own env (LD_LIBRARY_PATH etc.)
         env["PATH"] = stubdir + os.pathsep + env.get("PATH", "")

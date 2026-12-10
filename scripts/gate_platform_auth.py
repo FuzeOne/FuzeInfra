@@ -262,8 +262,10 @@ def _py_norm(name):
 PY_REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:[<>=!~;@ ]|$)")
 PY_REQ_SPEC = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*"
-    r"(?:(?:@\s*\S+)|(?:(?:===|==|!=|<=|>=|~=|<|>)\s*[^;,\s]+"
-    r"(?:\s*,\s*(?:===|==|!=|<=|>=|~=|<|>)\s*[^;,\s]+)*))?\s*(?:;.*)?$")
+    # Possessive version tokens and atomic groups keep untrusted manifest text
+    # from triggering exponential backtracking in the repeated specifier list.
+    r"(?:(?:@\s*\S++)|(?:(?:===|==|!=|<=|>=|~=|<|>)(?>\s*[^;,\s]++)"
+    r"(?>\s*,\s*(?:===|==|!=|<=|>=|~=|<|>)(?>\s*[^;,\s]++))*))?\s*(?:;.*)?$")
 # A direct wheel/sdist URL with no name in front of it:
 #   https://github.com/FuzeOne/FuzeFront/releases/download/.../fuzefront_auth-1.0.0-py3-none-any.whl
 PY_REQ_URL = re.compile(r"^\s*\S+/fuzefront[_-]auth-\d[^/\s]*\.(?:whl|tar\.gz|zip)\b", re.IGNORECASE)
