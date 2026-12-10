@@ -1554,6 +1554,11 @@ selfHealMetrics:
 # strict-scoped SealedSecret in deploy/sealed-secrets/; the App is read-only.
 runnerObservability:
   enabled: true
+  pollIntervalSeconds: 60
+  historyPollIntervalSeconds: 900
+  historyDays: 30
+  historyMaxPages: 10
+  staleRunAgeHours: 24
   imagePullPolicy: Always
   imagePullSecrets:
     - name: fuzeinfra-runner-observability-registry

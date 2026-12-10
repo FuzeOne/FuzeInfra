@@ -36,16 +36,35 @@ that account can read; keep it read-only and do not reuse an upload token. The
 Secret is sealed strictly to the `fuzeinfra` namespace and referenced only by
 this Deployment.
 
-GitHub discovery polls all FuzeOne repositories and inspects jobs in queued and
-in-progress runs. The default ten-minute poll interval keeps API use bounded
-while the dashboard refreshes every minute. A freshness panel shows age since
-the last complete poll; failed polls retain the last complete snapshot and
-expose a failure indicator instead of presenting partial counts as current.
+GitHub discovery polls current FuzeOne runs and runner state at a configurable
+60-second target interval (`runnerObservability.pollIntervalSeconds`). The
+poller measures each scan and immediately starts the next scan if the scan
+itself takes longer than the target. A freshness panel and poll-duration
+telemetry show that case instead of suggesting a one-minute scan completed
+when it did not. Failed polls retain the last complete snapshot and expose a
+failure indicator rather than presenting partial counts as current.
+
+Historical metrics refresh every 15 minutes by default over a rolling 30-day
+window. Per-repository history is bounded to 1,000 closed PRs and 1,000
+completed workflow runs per refresh; PR paging stops once it reaches records
+outside the window. Prometheus retains samples collected since deployment, so
+Grafana can graph these rolling values over time from that point onward.
 Queued jobs and queued workflow runs are separate metrics because one run can
-contain several jobs. The “oldest queued run age” is measured from workflow
-run creation: the GitHub Actions API response used here does not provide a
-separate per-job `queued_at` timestamp, so this is an explicit approximation
-of queue wait rather than a fabricated exact job wait time.
+contain several jobs. Runs queued longer than the configurable 24-hour stale
+threshold are counted separately and omitted from active job-detail scans, so
+a historical orphan does not make actionable queue age look current. They are
+not cancelled automatically. Average workflow queue time is an approximation
+based on the difference between workflow creation and start timestamps; the
+Actions API does not provide an exact per-job queue timestamp in this endpoint.
+PR time-to-merge uses creation-to-merge timestamps.
+
+The exporter’s polling interval controls dashboard freshness only. GitHub
+Actions and ARC schedule jobs independently, so reducing this interval cannot
+make a runner accept a job sooner. Faster pickup depends on the requested
+runner label/group being eligible for the repository and workflow, plus online
+idle capacity in that same group. Keep the high- and low-priority groups
+separate; the dashboard exposes queued demand by pool so routing and capacity
+problems can be distinguished without silently allowing cross-pool pickup.
 
 The node CPU and memory queries use node labels exported by kube-state-metrics
 to let operators compare fixed CI nodes, elastic nodes, and other nodes. The
