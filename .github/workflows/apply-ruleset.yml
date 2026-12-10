@@ -1,0 +1,233 @@
+name: Apply Governance Ruleset
+
+# Two entry points, one mechanism (scripts/ruleset_sync.py + governance/ruleset.json):
+#
+#   1. SINGLE REPO — workflow_dispatch with `repo` set. Unchanged interface
+#      (scripts/apply_ruleset.sh), now delegating to ruleset_sync.py under the hood so it
+#      matches an existing ruleset by target+condition (not name — FuzeFront's own
+#      protection ruleset is named "Protect Master") and MERGES onto whatever the repo
+#      already requires instead of overwriting it. `dry_run: true` previews the exact write
+#      (DRY_RUN=1) and changes nothing. THIS is the path that applies a repo's own
+#      `required_now` from governance/required-checks.json -- it is how a repo-specific
+#      gate becomes required (procedure: governance/required-checks.md §5.2). The fleet
+#      path below applies only the governance/ruleset.json baseline and does NOT.
+#   2. FLEET — schedule (read-only drift audit), or workflow_dispatch with `repo` left
+#      empty. Targets every repo in governance/ruleset-fleet.json. `check` (the default) never
+#      writes and exits non-zero on any drift, missing ruleset, or unreachable repo; `apply`
+#      creates/updates. A repo this job cannot reach is reported as unreachable, never
+#      counted as compliant — see scripts/ruleset_sync.py's module docstring.
+#
+#   3. AGENT BRANCHES — workflow_dispatch with `ruleset: agent-branches`, or the same weekly schedule
+#      (read-only). Manages the SECOND, independent ruleset "Restrict agent branch creation" (only
+#      trusted identities may create/update/delete `claude/**` + `fuze/**`) via
+#      scripts/agent_branch_ruleset_sync.py. Policy, bypass actors, rollout (evaluate -> active) and
+#      rollback: governance/agent-branch-ruleset.md. It never touches the default-branch ruleset and the
+#      two jobs above stand down when `ruleset` is `agent-branches`.
+#
+# GOVERNANCE_TOKEN is REQUIRED for every run. If the secret is unset the `guard` job FAILS
+# with that fact named in the log — it never skips silently and reports green.
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Single target repo e.g. FuzeOne/FuzeFinance — leave EMPTY to run the full fleet (governance/ruleset-fleet.json) instead"
+        required: false
+        type: string
+        default: ""
+      require_signatures:
+        description: "Single-repo mode only: require signed commits"
+        required: false
+        type: boolean
+        default: true
+      lower_review_policy:
+        description: "Single-repo mode only: EXPLICIT downgrade to the no-human-reviewer policy (required_approving_review_count 0 + human-review booleans false). Only touches the pull_request rule; signatures/checks/bypass_actors untouched. See hardening-convention.md §1.2. Leave false to preserve the repo's existing review rule verbatim."
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: "Single-repo mode only: PREVIEW. Runs scripts/apply_ruleset.sh with DRY_RUN=1 — prints the exact context set and bypass actors it WOULD write (and whether it would update or create) and writes nothing. Run this before every apply. Fleet mode has its own read-only `check`. Procedure for requiring a repo-specific gate: governance/required-checks.md §5.2."
+        required: false
+        type: boolean
+        default: false
+      mode:
+        description: "Fleet mode (and ruleset=agent-branches): check (report drift, exit non-zero, never writes) or apply (create/update rulesets)"
+        required: false
+        type: choice
+        options: [check, apply]
+        default: check
+      ruleset:
+        description: "Which ruleset to manage. default-branch (default) = 'Protect default branch' (ruleset_sync.py / apply_ruleset.sh). agent-branches = 'Restrict agent branch creation' on claude/** + fuze/** (agent_branch_ruleset_sync.py) — see governance/agent-branch-ruleset.md. `repo` then selects ONE repo (a canary); empty = the fleet."
+        required: false
+        type: choice
+        options: [default-branch, agent-branches]
+        default: default-branch
+      agent_enforcement:
+        description: "ruleset=agent-branches only: enforcement for THIS run. config = what governance/agent-branch-ruleset.json says (ships `evaluate`). disabled = ROLLBACK (definition kept, nothing enforced). active is REFUSED unless every required bypass slot in governance/agent-branch-ruleset-actors.json is filled/waived AND the ruleset is already in evaluate."
+        required: false
+        type: choice
+        options: [config, evaluate, active, disabled]
+        default: config
+      agent_dry_run:
+        description: "ruleset=agent-branches + mode=apply: print the exact payloads GitHub would receive and write NOTHING"
+        required: false
+        type: boolean
+        default: false
+      agent_allow_direct_active:
+        description: "ruleset=agent-branches: permit absent/disabled -> active with no evaluate soak. Canary fallback ONLY (use with `repo` set) for when GitHub plan-gates evaluate mode. Still refused while required bypass slots are unfilled."
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    # Weekly fleet-wide drift audit. READ-ONLY — a repo with no ruleset at all (the
+    # FuzeFinance-class gap this tool exists to catch) or one that has drifted from the
+    # common baseline is reported, nothing is written. Apply is always an explicit,
+    # human-triggered workflow_dispatch.
+    - cron: "41 5 * * 1"
+
+permissions:
+  contents: read
+
+# Per-target concurrency so rapid single-repo dispatches QUEUE rather than cancel each
+# other. A single static group meant that firing N single-repo applies in quick succession
+# left only the newest pending run alive — GitHub supersedes an older PENDING run in the same
+# group when a newer one arrives (even with cancel-in-progress: false, which only protects the
+# in-progress run). That silently cancelled real applies. Keying the group by the target repo
+# (empty for the fleet job → one shared 'fleet-<event>' group, so fleet syncs still serialize)
+# gives each repo its own lane: concurrent single-repo applies now queue and all complete.
+concurrency:
+  group: apply-ruleset-${{ github.event.inputs.repo || format('fleet-{0}', github.event_name) }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: high-priority-runner
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - name: Require GOVERNANCE_TOKEN
+        id: check
+        env:
+          TOKEN: ${{ secrets.GOVERNANCE_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::GOVERNANCE_TOKEN repo secret is not set — cannot read or write fleet branch-protection rulesets. Create a token with repo administration access (read is enough for --check; write is needed for --apply) on the target repos and store it as the GOVERNANCE_TOKEN secret on this repo. Failing the job rather than skipping it, so an unconfigured token never reports green."
+            exit 1
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  apply-single-repo:
+    needs: guard
+    if: github.event_name == 'workflow_dispatch' && inputs.repo != '' && inputs.ruleset != 'agent-branches'
+    runs-on: high-priority-runner
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Apply ruleset to target repo
+        env:
+          GH_TOKEN: ${{ secrets.GOVERNANCE_TOKEN }}
+          # Explicit, loudly-logged no-human-reviewer downgrade (hardening-convention.md §1.2).
+          # Default '0' preserves the repo's existing pull_request rule verbatim (hazard 3);
+          # '1' writes the canonical review-0 rule and only ever touches the pull_request rule.
+          LOWER_REVIEW_POLICY: ${{ inputs.lower_review_policy && '1' || '0' }}
+          # dry_run=true -> apply_ruleset.sh reports what it would write and exits before any
+          # POST/PUT. Default false keeps the previous behaviour (a dispatch with `repo` writes).
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          REPO_NAME="${{ inputs.repo }}"
+          REPO_NAME="${REPO_NAME#*/}"
+          bash scripts/apply_ruleset.sh "$REPO_NAME" "${{ inputs.require_signatures }}"
+
+  fleet:
+    needs: guard
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.repo == '' && inputs.ruleset != 'agent-branches')
+    runs-on: high-priority-runner
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Reconcile fleet rulesets
+        env:
+          GH_TOKEN: ${{ secrets.GOVERNANCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          MODE="check"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "apply" ]; then
+            MODE="apply"
+          fi
+          FLAG="--check"
+          [ "$MODE" = "apply" ] && FLAG="--apply"
+          echo "::notice::Running scripts/ruleset_sync.py $FLAG against governance/ruleset-fleet.json"
+          python3 scripts/ruleset_sync.py "$FLAG" \
+            --report ruleset-sync-report.json --markdown ruleset-sync-table.md
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ruleset-sync-report
+          path: |
+            ruleset-sync-report.json
+            ruleset-sync-table.md
+          retention-days: 30
+
+  # "Restrict agent branch creation" — governance/agent-branch-ruleset.md. A separate job so a failure
+  # here never masks (or is masked by) the default-branch fleet audit. On `schedule` it is ALWAYS the
+  # read-only --check: it reports ABSENT/drift/unreachable, and an owner-must-fill bypass slot, until
+  # the owner has applied and promoted the ruleset. A red weekly run is the standing reminder, not a bug.
+  agent-branches:
+    needs: guard
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.ruleset == 'agent-branches')
+    runs-on: high-priority-runner
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Reconcile agent-branch ruleset
+        env:
+          GH_TOKEN: ${{ secrets.GOVERNANCE_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          MODE: ${{ inputs.mode }}
+          TARGET_REPO: ${{ inputs.repo }}
+          ENFORCEMENT: ${{ inputs.agent_enforcement }}
+          DRY_RUN: ${{ inputs.agent_dry_run }}
+          DIRECT_ACTIVE: ${{ inputs.agent_allow_direct_active }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$MODE" = "apply" ]; then
+            ARGS+=(--apply)
+            [ "$DRY_RUN" = "true" ] && ARGS+=(--dry-run)
+            [ "$DIRECT_ACTIVE" = "true" ] && ARGS+=(--allow-direct-active)
+          else
+            # schedule, or dispatch with mode=check: read-only. Writing is only ever an explicit dispatch.
+            ARGS+=(--check)
+          fi
+          if [ -n "${ENFORCEMENT:-}" ] && [ "$ENFORCEMENT" != "config" ]; then
+            ARGS+=(--enforcement "$ENFORCEMENT")
+          fi
+          if [ -n "${TARGET_REPO:-}" ]; then
+            ARGS+=(--repos "${TARGET_REPO#*/}")
+          fi
+          echo "::notice::Running scripts/agent_branch_ruleset_sync.py ${ARGS[*]}"
+          python3 scripts/agent_branch_ruleset_sync.py "${ARGS[@]}" \
+            --report agent-branch-ruleset-report.json --markdown agent-branch-ruleset-table.md
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-branch-ruleset-report
+          path: |
+            agent-branch-ruleset-report.json
+            agent-branch-ruleset-table.md
+          retention-days: 30
