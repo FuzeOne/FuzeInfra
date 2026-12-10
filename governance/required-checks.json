@@ -235,7 +235,8 @@
         "gate-ds-conformance",
         "gate-sealed-keys",
         "Security Scan",
-        "In-repo packages resolve from source"
+        "In-repo packages resolve from source",
+        "gate-platform-org-pin"
       ],
       "audit": {
         "gate-frontend-build": {
@@ -262,6 +263,12 @@
           "can_fail": true,
           "always_reports": false,
           "note": "LIVE MERGE DEADLOCK. The check itself is sound and enforcing (`node scripts/check-workspace-deps.mjs`, no `|| true`) — it is `always_reports` that fails: the workflow's pull_request trigger is `paths:`-filtered to **/package.json. Verified against live master db7a8f6 (2026-08-23T14:25:14Z): still filtered, not fixed. Reported on NONE of four sampled PR heads. Any Helm/docs/workflow-only PR can never satisfy it. Fix: delete the `paths:` block, early-exit inside the job — gate-sealed-keys in the same repo already documents exactly this pattern and its reason."
+        },
+        "gate-platform-org-pin": {
+          "can_fail": true,
+          "always_reports": true,
+          "available": true,
+          "note": "Runs `python3 scripts/gate_platform_org_pin.py` with no vacuity marker. pull_request with no `paths:` filter, job id == name == context string, GitHub-hosted `ubuntu-latest`. Verified against FuzeFront master workflow blob 5adf5be0 (FuzeFront#1461): all four properties true."
         }
       },
       "scored": "4 of 11 required contexts can actually fail a PR, on the repo that deploys to prod on push."
