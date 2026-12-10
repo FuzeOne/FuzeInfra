@@ -1,0 +1,50 @@
+# =============================================================================
+# ArgoCD Application: self-hosted Nx remote cache (namespace nx-cache)
+#
+# Serves the FuzeOne/fuze-products monorepo's CI, which runs on the
+# `fuze-products` ARC scale set (arc-runners.yaml). Syncs deploy/nx-cache/:
+#   * nx-cache-credentials.yaml  SealedSecret (cache token, S3 keypair, s3.json),
+#                                sealed offline with scripts/seal-secret.sh
+#   * s3-store.yaml              single-pod SeaweedFS S3 store + bucket hook Job
+#   * nx-cache-server.yaml       the cache server (ClusterIP, port 80)
+#   * networkpolicy.yaml         ingress only from arc-runners and this namespace
+# Usage, rotation and verification: docs/nx-remote-cache.md.
+#
+# REGISTRATION: applied on every prod deploy by deploy-prod.yml (globs
+# argocd/applications/*.yaml). Needs the `nx-cache` destination in
+# argocd/projects/fuzeinfra.yaml (added with this file).
+# =============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nx-cache
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: fuzeinfra
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeInfra.git
+    targetRevision: main
+    path: deploy/nx-cache
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nx-cache
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      annotations:
+        fuzeinfra.io/owner-repo: FuzeOne/FuzeInfra
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m

@@ -1,0 +1,186 @@
+# S3-compatible store behind the Nx remote cache: a single-pod SeaweedFS
+# (`weed server` = master + volume + filer + S3 gateway in one process).
+#
+# WHY SEAWEEDFS AND NOT MINIO. FuzeInfra runs no object store in the cluster
+# (MinIO exists only in docker-compose.FuzeInfra.yml), and MinIO no longer
+# publishes pullable community images: the compose tag and current RELEASE tags on
+# quay.io and Docker Hub both answer 401 (checked 2026-12-09). SeaweedFS is
+# Apache-2.0, ships a maintained image, and is one of the backends nx-cache-server
+# integration-tests against. Nothing outside this namespace talks to it, so it can
+# be swapped for any other S3 store by changing endpointUrl in nx-cache-server.yaml.
+#
+# It holds only build artifacts that Nx can always recompute, so it is sized and
+# placed for "survives a node drain" rather than for durability: one replica on a
+# durable Longhorn node (elastic nodes are autoscaled away; a local-path PV would
+# strand the pod with them).
+#
+# Auth: S3 requests must sign with the identity in the sealed `s3.json`
+# (nx-cache-credentials.yaml). The master/filer/volume ports have no auth of their
+# own; networkpolicy.yaml admits only pods in this namespace to this pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nx-cache-s3-data
+  labels:
+    app.kubernetes.io/name: nx-cache-s3
+    app.kubernetes.io/part-of: nx-cache
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 30Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nx-cache-s3
+  labels:
+    app.kubernetes.io/name: nx-cache-s3
+    app.kubernetes.io/part-of: nx-cache
+spec:
+  replicas: 1
+  # RWO volume: never run two pods against it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nx-cache-s3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nx-cache-s3
+        app.kubernetes.io/part-of: nx-cache
+    spec:
+      # Durable Longhorn-disk nodes only (same pin as postgres/mongodb in
+      # values-contabo.yaml): Longhorn volumes cannot attach on elastic nodes.
+      nodeSelector:
+        node.longhorn.io/create-default-disk: "true"
+      tolerations:
+        - key: fuzeinfra.io/durable
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      containers:
+        - name: seaweedfs
+          # 4.55 (2026-11-23), pinned by digest.
+          image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+          # The image entrypoint adds -dir=/data -volume.max=0
+          # -master.volumeSizeLimitMB=1024 for `server`, then drops to the
+          # unprivileged `seaweed` user.
+          args:
+            - server
+            - -filer
+            - -s3
+            - -s3.port=8333
+            - -s3.config=/etc/seaweedfs/s3.json
+          ports:
+            - { name: s3, containerPort: 8333 }
+            - { name: master, containerPort: 9333 }
+            - { name: master-grpc, containerPort: 19333 }
+            - { name: filer, containerPort: 8888 }
+            - { name: filer-grpc, containerPort: 18888 }
+            - { name: volume, containerPort: 8080 }
+            - { name: volume-grpc, containerPort: 18080 }
+          readinessProbe:
+            tcpSocket:
+              port: s3
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: master
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: s3-config
+              mountPath: /etc/seaweedfs
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: nx-cache-s3-data
+        - name: s3-config
+          secret:
+            secretName: nx-cache-credentials
+            items:
+              - key: s3.json
+                path: s3.json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nx-cache-s3
+  labels:
+    app.kubernetes.io/name: nx-cache-s3
+    app.kubernetes.io/part-of: nx-cache
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: nx-cache-s3
+  ports:
+    - { name: s3, port: 8333, targetPort: s3 }
+    - { name: master, port: 9333, targetPort: master }
+    - { name: master-grpc, port: 19333, targetPort: master-grpc }
+    - { name: filer, port: 8888, targetPort: filer }
+    - { name: filer-grpc, port: 18888, targetPort: filer-grpc }
+---
+# Creates the `nx-cache` bucket after each sync. Idempotent: an existing bucket is
+# left as is, and the job then fails only if the bucket is still missing.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nx-cache-s3-bucket
+  labels:
+    app.kubernetes.io/name: nx-cache-s3-bucket
+    app.kubernetes.io/part-of: nx-cache
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nx-cache-s3-bucket
+        app.kubernetes.io/part-of: nx-cache
+    spec:
+      restartPolicy: OnFailure
+      tolerations:
+        - key: fuzeinfra.io/durable
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      containers:
+        - name: create-bucket
+          image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              shell() { echo "$1" | weed shell -master=nx-cache-s3:9333 -filer=nx-cache-s3:8888; }
+              i=0
+              until wget -q -O- http://nx-cache-s3:9333/cluster/status >/dev/null 2>&1; do
+                i=$((i+1)); [ "$i" -lt 60 ] || { echo "SeaweedFS master not reachable"; exit 1; }
+                sleep 5
+              done
+              shell "s3.bucket.create -name nx-cache" || true
+              if shell "s3.bucket.list" | grep -qw nx-cache; then
+                echo "bucket nx-cache present"
+              else
+                echo "bucket nx-cache missing"; exit 1
+              fi
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }

@@ -1,0 +1,110 @@
+# arc-org-runner-group: make the FuzeOne org runner groups match
+# runners/arc/org-runner-groups.json.
+#
+# An org-scoped ARC scale set (githubConfigUrl https://github.com/FuzeOne, see
+# argocd/applications/arc-runners.yaml) is restricted to repos by its runner group.
+# Until that group exists the listener cannot register the scale set, and until a
+# repo is in the group, that repo's jobs never get a runner. This workflow is the
+# re-runnable registration step for those groups:
+#
+#   * a group in the config that does not exist is created with visibility
+#     `selected` and public repositories disallowed;
+#   * each listed repo that exists is added to its group (adding twice is a no-op);
+#   * a listed repo that does not exist YET is reported as a warning, not a
+#     failure, so the run can be repeated once the repo has been created.
+#
+# It only ever ADDS. It never removes a repo from a group, never deletes a group,
+# and never touches a group the config does not name (high-priority-runner and
+# low-priority-runner are not in it). There is no free-form input: the config file,
+# reviewed in a PR, is the only thing that decides what is touched.
+#
+# Credential: GH_TF_TOKEN, the org-runner PAT arc-bootstrap.yml already uses (it
+# needs org runner administration: classic `admin:org`/`manage_runners:org`, or
+# fine-grained "Self-hosted runners: write"). A 403 means the token lacks it.
+# This repo's job logs are public: nothing here prints a token or a secret.
+#
+# Run:  gh workflow run arc-org-runner-group.yml --repo FuzeOne/FuzeInfra
+# It also runs on every push to main that changes the config file.
+name: arc-org-runner-group
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - runners/arc/org-runner-groups.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arc-org-runner-group
+  cancel-in-progress: false
+
+jobs:
+  ensure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            runners/arc/org-runner-groups.json
+
+      - name: Ensure runner groups and repo membership
+        env:
+          GH_TOKEN: ${{ secrets.GH_TF_TOKEN }}
+          CONFIG: runners/arc/org-runner-groups.json
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::GH_TF_TOKEN is not set on this repo"; exit 1
+          fi
+          org="$(jq -r '.org' "$CONFIG")"
+
+          if ! existing="$(gh api --paginate "orgs/${org}/actions/runner-groups?per_page=100" \
+                            --jq '.runner_groups[] | "\(.id)\t\(.name)"')"; then
+            echo "::error::Cannot list ${org} runner groups. GH_TF_TOKEN needs org runner administration (admin:org / manage_runners:org, or fine-grained Self-hosted runners: write)."
+            exit 1
+          fi
+
+          pending=0
+          for group in $(jq -r '.groups | keys[]' "$CONFIG"); do
+            echo "::group::${group}"
+            gid="$(printf '%s\n' "$existing" | awk -F'\t' -v n="$group" '$2==n {print $1}')"
+
+            # Resolve the repos first, so a new group is created with its members.
+            ids_json='[]'
+            while IFS= read -r repo; do
+              [ -n "$repo" ] || continue
+              if rid="$(gh api "repos/${org}/${repo}" --jq '.id' 2>/dev/null)"; then
+                ids_json="$(jq -c --argjson id "$rid" '. + [$id]' <<<"$ids_json")"
+                echo "repo ${org}/${repo}: id ${rid}"
+              else
+                echo "::warning::${org}/${repo} does not exist yet (or the token cannot see it); re-run this workflow once it does."
+                pending=1
+              fi
+            done < <(jq -r --arg g "$group" '.groups[$g].repos[]' "$CONFIG")
+
+            if [ -z "$gid" ]; then
+              body="$(jq -n --arg name "$group" --argjson ids "$ids_json" \
+                        '{name:$name, visibility:"selected", allows_public_repositories:false, selected_repository_ids:$ids}')"
+              gid="$(gh api --method POST "orgs/${org}/actions/runner-groups" --input - --jq '.id' <<<"$body")"
+              echo "created runner group ${group} (id ${gid})"
+            else
+              echo "runner group ${group} exists (id ${gid})"
+              for rid in $(jq -r '.[]' <<<"$ids_json"); do
+                gh api --method PUT "orgs/${org}/actions/runner-groups/${gid}/repositories/${rid}" --silent
+                echo "ensured repo id ${rid} is in ${group}"
+              done
+            fi
+
+            echo "members of ${group}:"
+            gh api "orgs/${org}/actions/runner-groups/${gid}/repositories?per_page=100" \
+              --jq '.repositories[].full_name' | sed 's/^/  /'
+            echo "::endgroup::"
+          done
+
+          if [ "$pending" = 1 ]; then
+            echo "::notice::Some listed repos do not exist yet. The groups are in place; re-run this workflow after creating them."
+          fi

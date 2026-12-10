@@ -1,0 +1,22 @@
+{
+  "$comment": [
+    "FuzeOne organization runner groups that FuzeInfra-managed ARC scale sets register into.",
+    "An org-scoped scale set (githubConfigUrl https://github.com/FuzeOne) is restricted to",
+    "repos by its runner group, so the group and its repo list are part of the scale set's",
+    "definition. .github/workflows/arc-org-runner-group.yml reads THIS file and makes the live",
+    "groups match it: it creates a missing group (visibility `selected`, no public repos) and",
+    "adds each listed repo that exists. It never removes a repo and never deletes a group, so",
+    "running it is always safe and it can be re-run, for example once a listed repo has been",
+    "created. The workflow takes no free-form input: only groups named here can be touched.",
+    "",
+    "high-priority-runner and low-priority-runner predate this file and were set up by hand;",
+    "they are not listed, so the workflow leaves them alone."
+  ],
+  "org": "FuzeOne",
+  "groups": {
+    "fuze-products": {
+      "scale_sets": ["fuze-products"],
+      "repos": ["fuze-products"]
+    }
+  }
+}

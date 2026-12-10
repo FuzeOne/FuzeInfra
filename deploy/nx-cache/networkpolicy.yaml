@@ -1,0 +1,39 @@
+# Ingress lockdown for the nx-cache namespace (k3s enforces NetworkPolicy through
+# its embedded kube-router; see helm/fuzeinfra/templates/networkpolicy-admin.yaml).
+#
+#   * nx-cache-server: reachable from the ARC runner pods (namespace arc-runners)
+#     and from this namespace. The bearer token is still required on every call;
+#     this only stops other workloads from probing it.
+#   * nx-cache-s3: reachable from this namespace only. Its master/filer/volume
+#     ports carry no auth of their own.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nx-cache-server-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nx-cache-server
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: arc-runners
+      ports:
+        - port: 3000
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nx-cache-s3-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nx-cache-s3
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}

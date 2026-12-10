@@ -48,6 +48,12 @@ spec:
     # FuzeInfra #668).
     - namespace: kube-system
       server: https://kubernetes.default.svc
+    # Self-hosted Nx remote cache for the FuzeOne/fuze-products monorepo
+    # (argocd/applications/nx-cache.yaml): the cache server, its S3 store and
+    # their SealedSecret. Without this entry Argo rejects that Application with
+    # InvalidSpecError.
+    - namespace: nx-cache
+      server: https://kubernetes.default.svc
   # The chart creates cluster-scoped objects (monitoring ClusterRole/Binding),
   # so cluster resources must be allowed for this project.
   clusterResourceWhitelist:
