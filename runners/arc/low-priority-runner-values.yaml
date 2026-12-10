@@ -1,6 +1,30 @@
 # Runner-pod placement override for the organization-scoped low-priority scale set.
 # Exact node label verified on the cluster: fuzeinfra-ci-runner-1
 # (the node referred to as ci-1).
+#
+# Keep legacy scale-set names as aliases so already-dispatched and older
+# workflows using fuze-runner or a repo-specific label still land in this
+# low-priority runner group. The runner group's selected-repository ACL
+# continues to determine which FuzeOne repos can use this pool.
+scaleSetLabels:
+  - fuze-runner
+  - fuzeplan
+  - fuzekeys
+  - fuzedeploy
+  - fuzepicker
+  - fuzecall
+  - fuzex
+  - fuzehub
+  - fuzesocial
+  - fuzemarket
+  - fuzemerchandize
+  - fuzecontact
+  - fuzebi
+  - fuzesales
+  - fuzeservice
+  - fuzeexecutive
+  - fuzefinance
+
 template:
   spec:
     nodeSelector:

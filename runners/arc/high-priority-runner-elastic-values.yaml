@@ -1,8 +1,15 @@
 # Additional high-priority capacity on elastic nodes. This is a separate ARC
 # scale set in the existing high-priority GitHub runner group so the current
 # ci-2 scale set and any jobs already running there remain untouched.
+# Include the legacy names here too so older high-tier workflows can use this
+# elastic capacity through the same repository-scoped runner-group ACL.
 scaleSetLabels:
   - high-priority-runner
+  - fuze-runner
+  - fuzesdlc
+  - fuzefront
+  - fuzeinfra
+  - fuzeagent
 
 template:
   spec:
