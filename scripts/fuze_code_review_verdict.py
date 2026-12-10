@@ -43,7 +43,7 @@ must fail):
   5. A PR touching `.github/workflows/**`, `.github/actions/**`, `workflow-templates/**`,
      `governance/**`, `scripts/apply_ruleset.sh`, or `scripts/bootstrap/**` (the approval
      machinery and the org's governance surface) NEVER gets an automatic approval, no matter
-     what the model said — downgraded to "comment" so a human is pulled in. This is a
+     what the model said — downgraded to "comment" so no automatic approval is submitted. This is a
      structural rule, checked against the actual changed-file list computed by the workflow
      from `git diff`, NOT against anything the model claims about its own diff — a
      self-approving change to the approval machinery must never be able to talk itself past
@@ -59,12 +59,36 @@ must fail):
      swallowed provider error does NOT reach this branch as a decline — classify.sh surfaces
      it as an availability failure — so a deferral can never mask a real fault.
 
+  7. THE APPROVE-OR-FAIL CONTRACT (the owner's requirement, rule 7). This check is now MANDATORY:
+     "if it ran, the conclusion must be APPROVED or the CI fails and stops." So every
+     decision carries a `check` field, "pass" or "fail", and the workflow's decisive step
+     exits on it:
+       PASS — approve (clean); a model-approve DOWNGRADED by rule 5 (the check keys on the
+              MODEL verdict, not on which gh command ran — otherwise every governance PR
+              deadlocks); the rule-6 self-mod DEFERRAL; a rule-8 credit-outage on a PR
+              touching no sensitive path; an environmental SKIP (main(): no credential /
+              no reviewable diff).
+       FAIL — request_changes; a model `comment` verdict on a non-sensitive PR (not an
+              approval — this is what triggers the bounded auto-fix loop); a genuine ABSTAIN;
+              a rule-8 OUTAGE_BLOCKING (credit-outage on a sensitive path).
+
+  8. AVAILABILITY / CREDIT OUTAGE (the owner's exception) — "UNLESS the failure is a credit outage."
+     A non-success conclusion that fuze-code-action classified as an AVAILABILITY failure
+     (its new `availability` output, derived from classify.sh's exit code, NOT from log
+     grepping and NOT from `conclusion` alone — a task failure and an exhaustion both report
+     conclusion=failure) is an `outage`, kept DISTINCT from a genuine abstain. NARROWED BY
+     PATH (FuzeOne/FuzeFront#1266): on a PR touching the CI/governance surface or the
+     deploy surface (charts, Dockerfiles, release workflow, DB migrations) it is
+     `outage_blocking`, check=FAIL; elsewhere it is `outage`, check=PASS, announced as
+     "NO REVIEW WAS PERFORMED". Neither carries findings, so the auto-fix loop never acts on it.
+
 Exit code is not the interface; call `decide()` from the workflow's own python step, or run
 this file with the documented env vars to have it write GITHUB_OUTPUT directly (see `main`).
 """
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import os
 import re
@@ -72,47 +96,31 @@ import secrets as _secrets_mod  # nonce generation; unrelated to GitHub Secrets
 import sys
 
 VALID_VERDICTS = ("approve", "request_changes", "comment")
-DECISIONS = (
-    "approve", "request_changes", "comment", "abstain", "superseded", "outage", "skip",
-)
+# The gh action a decision maps to. `outage`, `outage_blocking` and `skip` are produced by the
+# approve-or-fail extension (see decide() / main()); `superseded` by the cancelled-job
+# rule at the top of main(); every other value predates them.
+DECISIONS = ("approve", "request_changes", "comment", "abstain", "outage", "outage_blocking",
+             "skip", "superseded")
 
-# Decisions that always pass the required check. `comment` is deliberately ABSENT:
-# it passes only as a downgraded approve or a guard deferral -- see check_for().
-ALWAYS_PASS = frozenset({"approve", "superseded", "outage", "skip"})
+# Embedded in every outage comment (`outage` and `outage_blocking`) so the workflow can find
+# its own earlier comment and PATCH it in place on a re-run instead of stacking a new one.
+OUTAGE_MARKER = "<!-- fuze-code-review-outage -->"
 
-
-def check_for(result: dict) -> str:
-    """pass | fail -- the approve-or-fail verdict the required check exits on.
-
-    THE SINGLE PLACE this is decided, and previously it did not exist at all: the script
-    wrote `decision` and `body` but never `check`, while the workflow gates on
-    `if [ "$CHECK" = "fail" ]`. `$CHECK` was therefore always empty and that line never
-    fired -- observed on PR #1207, where runs 449 and 453 concluded `success` while the
-    verdict was "COMMENT ONLY -- not an approval". The required check has been vacuous,
-    contrary to required-checks.json's `can_fail: true`.
-
-    The mapping is the workflow header's APPROVE-OR-FAIL CONTRACT, verbatim:
-
-      PASS  a clean `approve`; an `approve` DOWNGRADED to a comment on a CI/governance
-            PR (it keys on the MODEL verdict, not on which gh command ran -- keying it
-            on the downgrade would deadlock every governance PR, this one included); a
-            self-modification-guard DEFERRAL; a credit/quota AVAILABILITY OUTAGE (the
-            owner's stated exception); an environmental SKIP.
-      FAIL  `request_changes`; a model `comment` on a NON-sensitive PR -- not an
-            approval, and precisely what triggers fuze-ci-autofix's bounded loop; a
-            genuine ABSTAIN.
-
-    The subtlety worth stating: a bare `comment` FAILS. Treating every `comment` as a
-    pass would silence the auto-fix loop entirely, which is the opposite of the mandate.
-    An unrecognized decision fails, so a future decision added without thinking about
-    this function blocks rather than waves through.
-    """
-    decision = result["decision"]
-    if decision in ALWAYS_PASS:
-        return "pass"
-    if decision == "comment":
-        return "pass" if (result.get("downgraded") or result.get("deferred")) else "fail"
-    return "fail"
+# Whether a decision PASSES or FAILS the (now REQUIRED) fuze-code-review check. This
+# is the owner's approve-or-fail contract, encoded as data so the workflow's decisive
+# step maps it to an exit code without re-deriving logic, and so it is unit-testable:
+#   PASS — the model approved (even when the GitHub review was DOWNGRADED to a
+#          comment on a sensitive PR: the check keys on the MODEL verdict, not on
+#          which gh command ran, or keying it on the downgrade would deadlock every
+#          governance PR); the self-mod guard DEFERRED the review; a credit/quota
+#          AVAILABILITY outage (the owner's explicit exception); an environmental
+#          SKIP (no credential / no reviewable diff); or a SUPERSEDED run (the review
+#          job was cancelled because a newer commit landed).
+#   FAIL — request_changes; a model `comment` verdict on a non-sensitive PR (not an
+#          approval — this is what triggers the bounded auto-fix loop); or a genuine
+#          ABSTAIN (unparseable / self-contradictory output, or a non-success
+#          conclusion that is neither an availability outage nor the self-mod
+#          deferral). Fail-closed: unparseable is NOT clean.
 
 
 def make_nonce() -> str:
@@ -181,105 +189,37 @@ def extract_verdict_json(result_text: str, nonce: str) -> tuple[dict | None, str
     return {"verdict": verdict, "summary": summary, "findings": findings}, "ok"
 
 
+def _result(decision, check, reason, *, verdict=None, summary="", findings=None,
+            downgraded=False, deferred=False, outage=False) -> dict:
+    """A decision dict with EVERY key always present, so callers never have to `.get()`
+    a key that one branch happened to omit. `check` is "pass" or "fail" — the single
+    thing the workflow's decisive step keys its exit code on."""
+    return {
+        "decision": decision, "check": check, "reason": reason, "verdict": verdict,
+        "summary": summary, "findings": findings or [], "downgraded": downgraded,
+        "deferred": deferred, "outage": outage,
+    }
+
+
 def decide(action_conclusion: str, result_text: str, nonce: str,
-           sensitive_files: list[str], mode: str = "", job_result: str = "",
-           ready: str = "", availability: str = "") -> dict:
-    """The single decision point. Returns a dict with keys: decision, reason, verdict,
-    summary, findings, downgraded (bool: true iff a model "approve" was overridden by the
-    sensitive-files rule), deferred (bool: true iff the review was legitimately deferred by
-    the workflow-self-modification guard — see rule 6 below).
+           sensitive_files: list[str], mode: str = "", availability: bool = False,
+           deploy_sensitive_files: list[str] | None = None) -> dict:
+    """The single decision point. Returns a dict (see `_result`) with keys: decision,
+    check ("pass"|"fail" — the approve-or-fail verdict the required check exits on),
+    reason, verdict, summary, findings, downgraded (bool: true iff a model "approve" was
+    overridden by the sensitive-files rule), deferred (bool: true iff the review was
+    legitimately deferred by the workflow-self-modification guard — rule 6), outage
+    (bool: true iff a credit/quota AVAILABILITY exhaustion — the owner's exception, rule 7).
+    `deploy_sensitive_files` is the deploy surface (charts, Dockerfiles, the release workflow,
+    DB migrations); together with `sensitive_files` it decides whether an outage is
+    `outage_blocking` (FAIL) rather than `outage` (PASS) — see rule 7.
 
     `decision` is always one of DECISIONS. Only `decision == "approve"` may ever result in
-    the workflow calling `gh pr review --approve` — every other value must not.
-
-    `job_result` is FUZE_REVIEW_JOB_RESULT from the workflow — the GitHub-set result of the
-    review job itself (not the fuze-code-action conclusion). The only value that changes
-    behaviour here is "cancelled": a cancelled job was superseded by a newer commit, so it
-    returns decision="superseded" and posts nothing, rather than abstaining and failing the
-    required check. Any other non-empty value falls through to the normal conclusion checks.
+    the workflow calling `gh pr review --approve` — every other value must not. `check` is
+    the authoritative PASS/FAIL signal; only decisions on the PASS side leave the required
+    check green.
     """
-    # RULE 0 — A CANCELLED RUN WAS SUPERSEDED; IT IS NOT A FAILED REVIEW.
-    # Concurrency cancels the in-flight run whenever a new commit lands, so every push
-    # during a review produces one cancelled run. Routed through the abstain branch below
-    # it posted "No verdict was reached — this run is NOT an approval … reported as a
-    # failed check deliberately", which reads exactly like a provider outage. Five such
-    # comments landed across FuzeInfra#1188 and #1207, every one of them caused by the
-    # author's own next push. That is not a harmless nit: the whole point of the abstain
-    # text is to make a review that COULD NOT RUN impossible to mistake for a clean one,
-    # and a channel that cries wolf on every push trains readers to skim past the real thing.
-    #
-    # Keyed on the JOB's result, which GitHub sets, and never on an empty
-    # `action_conclusion`: a skipped or never-started review job also yields an empty
-    # conclusion, and that must keep failing closed as an abstain
-    # (test_empty_conclusion_abstains pins it). Only "cancelled" is a supersede.
-    #
-    # Safe to pass the check: a cancelled run is always superseded by a newer run on a
-    # newer SHA, and GitHub evaluates required checks against the head SHA — so this
-    # verdict can never be the one a merge relies on. It posts NOTHING.
-    if job_result == "cancelled":
-        return {
-            "decision": "superseded",
-            "reason": (
-                "the review job was cancelled, which on this workflow means a newer commit "
-                "superseded it. A newer run is reviewing that commit; this one has nothing "
-                "to say and posts nothing."
-            ),
-            "verdict": None, "summary": "", "findings": [], "downgraded": False,
-            "deferred": False,
-        }
-
-    # RULE 0b — NOTHING TO REVIEW IS AN ENVIRONMENTAL SKIP, NOT A VERDICT.
-    # The review job gates its steps on `ready == 'true'`; when there is no LLM credential
-    # or no reviewable diff it never runs, leaving an EMPTY conclusion. Routed through the
-    # abstain branch below, a repo with no credential configured would block every PR
-    # forever on a defect that is not in the PR. The workflow header lists this as a PASS.
-    #
-    # Matched on the exact string "false" (the only other value the workflow emits), NOT on
-    # `ready != "true"`. That direction matters: an UNSET or unrecognised value must fall
-    # through to the conclusion checks and end up abstaining, because a skip PASSES -- if a
-    # missing env var meant skip, deleting one line from the workflow would silently make
-    # this gate vacuous again, which is the exact bug being fixed here.
-    if ready == "false":
-        return {
-            "decision": "skip",
-            "reason": (
-                "the review job reported nothing to review (no LLM credential configured, "
-                "or no reviewable diff). That is environmental, not a defect in this PR, so "
-                "the check passes; see the review job log for which."
-            ),
-            "verdict": None, "summary": "", "findings": [], "downgraded": False,
-            "deferred": False,
-        }
-
     if action_conclusion != "success":
-        # RULE 0c — A CLASSIFIED CREDIT/QUOTA OUTAGE PASSES. The owner's stated exception:
-        # "fuze-code-review becomes a mandatory check UNLESS the failure is a credit
-        # outage." Keyed on the action's `availability` output, which is true ONLY when
-        # every rung failed on a classified credit/quota/429/5xx signal (classify.sh exit
-        # 1) -- never on a task failure, and derived from the per-rung classify codes
-        # rather than by grepping logs.
-        #
-        # Exact "true" only, so an unset or unrecognised value stays an abstain. The action
-        # documents its own output as failing closed on an unknown failure ("treating it as
-        # real rather than as an outage"); reading it any more loosely here would undo that
-        # at the one place it decides whether a PR can merge.
-        #
-        # Checked AFTER the deferral below only in the sense that the deferral is a
-        # `neutral` conclusion with mode=declined, which never carries availability=true --
-        # the two cannot both apply.
-        if availability == "true":
-            return {
-                "decision": "outage",
-                "reason": (
-                    "every provider rung failed on a classified credit/quota/availability "
-                    "signal, not on the review itself. The owner's exception: a vendor "
-                    "outage does not block a PR. No review was produced, so this is not an "
-                    "approval either -- it comments and passes."
-                ),
-                "verdict": None, "summary": "", "findings": [], "downgraded": False,
-                "deferred": False,
-            }
-
         # RULE 6 — WORKFLOW-SELF-MODIFICATION GUARD IS A DEFERRAL, NOT A FAILURE.
         # claude-code-action deliberately DECLINES to review a PR that modifies the workflow
         # file invoking it (every workflow-migration PR trips it); fuze-code-action reports
@@ -287,7 +227,7 @@ def decide(action_conclusion: str, result_text: str, nonce: str,
         # post-merge on the default branch — so turning the required check red there would
         # permanently wedge every legitimate workflow change against a gate that structurally
         # cannot run on it. Such a decline is DEFERRED (a non-approving, non-blocking
-        # "comment") rather than abstained.
+        # "comment", check=PASS) rather than abstained.
         #
         # Guarded on BOTH signals, never on `mode` alone: the decline must coincide with the
         # PR actually touching the sensitive CI/governance surface (the exact precondition for
@@ -297,90 +237,140 @@ def decide(action_conclusion: str, result_text: str, nonce: str,
         # classify.sh surfaces it as an availability failure — so this branch cannot mask a
         # real auth/quota fault as a benign deferral.
         if mode == "declined" and sensitive_files:
-            return {
-                "decision": "comment",
-                "reason": (
-                    "review deferred by claude-code-action's workflow-self-modification "
-                    "guard: this PR changes CI/governance files (" + ", ".join(sensitive_files)
-                    + "), which the reviewer refuses to run against on-PR by design. The review "
-                    "runs post-merge on the default branch. This is NOT a review failure and "
-                    "does not block the check; the required gates and human review still apply."
-                ),
-                "verdict": None, "summary": "", "findings": [], "downgraded": False,
-                "deferred": True,
-            }
-        return {
-            "decision": "abstain",
-            "reason": (
-                f"fuze-code-action conclusion was {action_conclusion!r}, not 'success' — no "
-                "review was produced, so none can be approved. See the per-rung "
-                "'fuze-code-action' notices in the job log for the specific classification "
-                "(availability / task / declined) and, on an availability failure, the named "
-                "provider error that triggered it."
-            ),
-            "verdict": None, "summary": "", "findings": [], "downgraded": False,
-            "deferred": False,
-        }
+            return _result(
+                "comment", "pass",
+                "review deferred by claude-code-action's workflow-self-modification "
+                "guard: this PR changes CI/governance files (" + ", ".join(sensitive_files)
+                + "), which the reviewer refuses to run against on-PR by design. The review "
+                "runs post-merge on the default branch. This is NOT a review failure and "
+                "does not block the check; the required gates still apply.",
+                deferred=True,
+            )
+        # RULE 7 — AVAILABILITY / CREDIT-OUTAGE EXCEPTION (the owner's explicit "UNLESS the
+        # failure is a credit outage"). The provider chain was exhausted on a CLASSIFIED
+        # availability failure (vendor credit/quota/429/5xx/could-not-start), surfaced by
+        # fuze-code-action's `availability` output, which is derived from classify.sh's exit
+        # code — NEVER from grepping logs, and NEVER from `conclusion` alone (a task failure
+        # and an availability exhaustion BOTH report conclusion=failure). This is a
+        # NON-BLOCKING notice, check=PASS, and it is deliberately kept DISTINCT from a genuine
+        # abstain: nothing in the PR is wrong, so the auto-fix loop must NOT be triggered
+        # (an outage passes the check, so fuze-ci-autofix never fires on it — see that
+        # workflow). It is the ONE way a non-success conclusion leaves the gate green other
+        # than the self-mod deferral above.
+        #
+        # NARROWED BY PATH (mirrored from FuzeOne/FuzeFront#1266). Nearly every recent PASS
+        # through here was an outage skip, so the exception had become a blanket pass. An
+        # outage on a PR touching the CI/governance surface (`sensitive_files`) or the
+        # deploy surface (`deploy_sensitive_files`) is NOT absorbed: no review happened on
+        # exactly the paths where an unreviewed change costs most, so it is
+        # `outage_blocking`, check=FAIL. Other paths still PASS, but loudly: the body, the
+        # annotation and the step summary all say NO REVIEW WAS PERFORMED. Either way the
+        # auto-fix loop has nothing to act on (fuze-ci-autofix keys on actionable findings,
+        # and an outage body carries none).
+        if availability:
+            reason = (
+                "fuze-code-action reported an AVAILABILITY failure (vendor credit/quota "
+                "exhausted, rate-limited, or the provider could not be reached) — its "
+                "`availability` output was true. This is not a defect in this PR. Re-run "
+                "once a provider recovers. The auto-fix loop is deliberately NOT triggered "
+                "(there is nothing to fix)."
+            )
+            blocking_paths = list(sensitive_files) + [
+                f for f in (deploy_sensitive_files or []) if f not in sensitive_files
+            ]
+            if blocking_paths:
+                return _result(
+                    "outage_blocking", "fail",
+                    reason + " BLOCKING: this PR touches sensitive paths ("
+                    + ", ".join(blocking_paths) + ") and NO REVIEW WAS PERFORMED, so the "
+                    "outage exception does not apply.",
+                    outage=True,
+                )
+            return _result(
+                "outage", "pass",
+                reason + " NO REVIEW WAS PERFORMED. The check passes only because no "
+                "sensitive path is touched.",
+                outage=True,
+            )
+        # Genuine abstain: a non-success conclusion that is NEITHER the self-mod deferral NOR
+        # an availability outage (e.g. a real task failure the reviewer LLM hit). FAIL,
+        # fail-closed — a review that could not be produced must never read as a clean one,
+        # and it must NOT trigger a code auto-fix (there is nothing to fix), only block + a
+        # human comment.
+        return _result(
+            "abstain", "fail",
+            f"fuze-code-action conclusion was {action_conclusion!r}, not 'success', and it "
+            "was NOT classified as an availability outage (availability output was false) "
+            "nor a self-modification deferral — so no usable review was produced and none "
+            "can be approved. Failing closed. See the per-rung 'fuze-code-action' notices in "
+            "the job log for the specific classification.",
+        )
 
     parsed, reason = extract_verdict_json(result_text, nonce)
     if parsed is None:
-        return {
-            "decision": "abstain",
-            "reason": f"reviewer output was unusable: {reason}",
-            "verdict": None, "summary": "", "findings": [], "downgraded": False,
-        }
+        return _result(
+            "abstain", "fail",
+            f"reviewer output was unusable: {reason}",
+        )
 
     verdict = parsed["verdict"]
     findings = parsed["findings"]
     summary = parsed["summary"]
 
+    # RULE 5 — SENSITIVE-PATH DOWNGRADE. The MODEL approved, but the PR touches the approval
+    # machinery / governance surface, so NO auto-approve is submitted; the PR merges through the
+    # normal auto-merge path once the required checks pass and any approvals the repo's
+    # ruleset requires (FuzeFront requires 0) are satisfied. The CHECK nonetheless
+    # PASSES: it keys on the MODEL verdict being `approve`, NOT on whether the GitHub review
+    # was an approve vs a comment. Keying the check FAILURE on this downgraded decision would
+    # deadlock EVERY governance PR (they all touch the sensitive surface), which is exactly
+    # why check=pass here.
     if verdict == "approve" and sensitive_files:
-        return {
-            "decision": "comment",
-            "reason": (
-                "the model's verdict was 'approve', but this PR touches CI/governance "
-                "files (" + ", ".join(sensitive_files) + "). A self-approving change to "
-                "the approval machinery deserves a human — auto-approve is disabled for "
-                "this class of change regardless of review outcome."
-            ),
-            "verdict": verdict, "summary": summary, "findings": findings, "downgraded": True,
-        }
+        return _result(
+            "comment", "pass",
+            "the model's verdict was 'approve', but this PR touches CI/governance "
+            "files (" + ", ".join(sensitive_files) + "). Auto-approve is disabled for "
+            "this class of change regardless of review outcome, so no approving review is "
+            "submitted. The check still PASSES: the MODEL approved, and the PR merges via "
+            "the normal auto-merge path once the required checks pass.",
+            verdict=verdict, summary=summary, findings=findings, downgraded=True,
+        )
 
-    return {
-        "decision": verdict,
-        "reason": "ok",
-        "verdict": verdict, "summary": summary, "findings": findings, "downgraded": False,
-    }
+    if verdict == "approve":
+        # Clean model approve on a non-sensitive PR: submit the approving review, PASS.
+        return _result(
+            "approve", "pass", "ok",
+            verdict=verdict, summary=summary, findings=findings,
+        )
+
+    if verdict == "request_changes":
+        # Blocking issues found. FAIL → triggers the bounded auto-fix loop.
+        return _result(
+            "request_changes", "fail", "ok",
+            verdict=verdict, summary=summary, findings=findings,
+        )
+
+    # verdict == "comment": the model was NOT confident enough to approve (with or without
+    # findings). On a non-sensitive PR that is not an approval, so the required check FAILS
+    # and the auto-fix loop is triggered — the owner's rule is APPROVED or the check fails.
+    # (The downgraded and deferred PASS paths above already handled the sensitive cases.)
+    return _result(
+        "comment", "fail", "ok",
+        verdict=verdict, summary=summary, findings=findings,
+    )
 
 
 def render_body(result: dict, mode: str, vendor: str) -> str:
     """Human-readable GitHub review body for the decision `result` from decide()."""
-    lines = ["## fuze-code-review — automated verdict", ""]
-
-    if result["decision"] == "outage":
-        lines.append("**Provider outage — the check passes, but this is NOT an approval.**")
-        lines.append("")
-        lines.append(result["reason"])
-        lines.append("")
-        lines.append(
-            "_The required gates and human review still apply. Re-run this check once the "
-            "provider recovers if you want an actual review on this commit._"
-        )
-        return "\n".join(lines)
-
-    if result["decision"] == "skip":
-        lines.append("**Not reviewed this run — environmental, not a defect in this PR.**")
-        lines.append("")
-        lines.append(result["reason"])
-        return "\n".join(lines)
-
     if result["decision"] == "superseded":
-        # Never posted — the workflow short-circuits before any gh call. Rendered only so
-        # every decision has a body and the job log can show why nothing was said.
-        lines.append("**Superseded — nothing posted.**")
-        lines.append("")
-        lines.append(result["reason"])
-        return "\n".join(lines)
+        # Deliberately EMPTY, and asserted empty by the tests. A cancelled run has nothing
+        # to say: the newer run on the newer SHA is the one that reviews that commit. The
+        # workflow's `superseded)` case posts nothing, so this body is never sent — but it
+        # is returned empty rather than left to fall through to the generic renderer, so a
+        # future caller that does post it cannot resurrect the noise this rule removes.
+        return ""
+
+    lines = ["## fuze-code-review — automated verdict", ""]
 
     if result["decision"] == "abstain":
         lines.append("**No verdict was reached — this run is NOT an approval.**")
@@ -389,7 +379,40 @@ def render_body(result: dict, mode: str, vendor: str) -> str:
         lines.append("")
         lines.append(
             "This is reported as a failed check deliberately: a review that could not "
-            "run must never be silently indistinguishable from a clean one."
+            "run must never be silently indistinguishable from a clean one. This is NOT a "
+            "code auto-fix trigger — there is nothing in the PR to fix, so the auto-fix loop does not run."
+        )
+        return "\n".join(lines)
+
+    if result["decision"] == "skip":
+        lines.append("**Not reviewed this run — this is not a failure.**")
+        lines.append("")
+        lines.append(result["reason"])
+        return "\n".join(lines)
+
+    if result["decision"] == "outage_blocking":
+        lines.append(OUTAGE_MARKER)
+        lines.append("**NO REVIEW WAS PERFORMED — blocking: this PR touches sensitive paths.**")
+        lines.append("")
+        lines.append(result["reason"])
+        lines.append("")
+        lines.append(
+            "_The provider-outage exception does not cover CI/governance, deploy or "
+            "migration paths. This check FAILS until a real review runs. Re-run this "
+            "workflow once a provider recovers._"
+        )
+        return "\n".join(lines)
+
+    if result.get("outage"):
+        lines.append(OUTAGE_MARKER)
+        lines.append("**NO REVIEW WAS PERFORMED — skipped on a credit/availability outage.**")
+        lines.append("")
+        lines.append(result["reason"])
+        lines.append("")
+        lines.append(
+            "_The check passes only because no sensitive path is touched. This is NOT a "
+            "review and NOT an approval; the required gates still gate this PR. Re-run this "
+            "workflow once a provider recovers to get a real review verdict._"
         )
         return "\n".join(lines)
 
@@ -399,14 +422,14 @@ def render_body(result: dict, mode: str, vendor: str) -> str:
         lines.append(result["reason"])
         lines.append("")
         lines.append(
-            "_Only the automated AI review is deferred; the required gates and human "
-            "review still gate this PR. The review runs on the post-merge commit on the "
+            "_Only the automated AI review is deferred; the required gates still "
+            "gate this PR. The review runs on the post-merge commit on the "
             "default branch, which no longer modifies the reviewer's own workflow._"
         )
         return "\n".join(lines)
 
     if result["downgraded"]:
-        lines.append("**Human review required — auto-approve disabled for this PR.**")
+        lines.append("**Auto-approve disabled for this PR (CI/governance paths) — no approving review submitted.**")
         lines.append("")
         lines.append(result["reason"])
         lines.append("")
@@ -439,47 +462,110 @@ def render_body(result: dict, mode: str, vendor: str) -> str:
 def _write_github_output(decision: dict, body: str) -> None:
     out_path = os.environ.get("GITHUB_OUTPUT")
     if not out_path:
-        print(json.dumps({
-            "decision": decision["decision"],
-            "check": check_for(decision),
-            "reason": decision["reason"],
-        }))
+        print(json.dumps({"decision": decision["decision"], "reason": decision["reason"]}))
         return
     delim = f"FUZE_REVIEW_BODY_{_secrets_mod.token_hex(8)}"
     with open(out_path, "a", encoding="utf-8") as fh:
         fh.write(f"decision={decision['decision']}\n")
-        # `check` is what the workflow's decisive line exits on. Writing it is the whole
-        # point: without this row the step reads an empty $CHECK and never fails.
-        fh.write(f"check={check_for(decision)}\n")
+        # `check` is the authoritative PASS/FAIL the workflow's decisive step exits on.
+        fh.write(f"check={decision['check']}\n")
         fh.write(f"body<<{delim}\n{body}\n{delim}\n")
 
 
 def main() -> int:
     action_conclusion = os.environ.get("FUZE_ACTION_CONCLUSION", "")
-    # The workflow base64-encodes the review text for cross-job transfer because GitHub's
-    # secret masker can suppress raw JSON output when CODEX_AUTH_JSON is registered.
-    # Decode here; fall back to FUZE_RESULT_TEXT for local/test use without the workflow.
+    result_text = os.environ.get("FUZE_RESULT_TEXT", "")
     result_text_b64 = os.environ.get("FUZE_RESULT_TEXT_B64", "")
-    if result_text_b64:
-        result_text = base64.b64decode(result_text_b64).decode("utf-8", errors="replace")
-    else:
-        result_text = os.environ.get("FUZE_RESULT_TEXT", "")
+    if not result_text and result_text_b64:
+        # GitHub suppresses job outputs that its secret masker considers secret-bearing.
+        # CODEX_AUTH_JSON is structured JSON, so review verdict JSON can collide with that
+        # heuristic even though it contains no credential. The review job therefore sends
+        # the non-secret result as base64 across the job boundary; malformed transport must
+        # stay empty so the existing fail-closed verdict path abstains.
+        try:
+            result_text = base64.b64decode(result_text_b64, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            result_text = ""
     nonce = os.environ.get("FUZE_VERDICT_NONCE", "")
     mode = os.environ.get("FUZE_ACTION_MODE", "")
     vendor = os.environ.get("FUZE_ACTION_VENDOR", "")
+    # `availability` is fuze-code-action's boolean output derived from classify.sh's exit
+    # code (1 = availability). It is the ONLY reliable way to tell a credit/quota outage
+    # from a genuine task failure — both report conclusion=failure — so decide() reads it,
+    # never the logs. Absent/empty defaults to False (fail-closed: an unknown failure is
+    # treated as a real one, not an outage).
+    availability = os.environ.get("FUZE_ACTION_AVAILABILITY", "").strip().lower() == "true"
+    # `ready` is the review job's own signal (this workflow runs the review in a separate,
+    # non-required job so the decisive job's body stays free of the continue-on-error / `||
+    # true` machinery a required check may not carry — see the workflow). "true" = a review
+    # was attempted; "false" = an environmental skip (no credential / no reviewable diff);
+    # anything else (empty) = the review job did not complete and fails closed.
+    ready = os.environ.get("FUZE_REVIEW_READY", "true")
+    # The review JOB's own result, as GitHub reports it (`needs.review.result`): one of
+    # success / failure / cancelled / skipped. Only "cancelled" is consulted — see below.
+    # Absent/empty means the workflow does not pass it yet, and every branch behaves
+    # exactly as it did before, so an un-updated caller loses nothing.
+    job_result = os.environ.get("FUZE_REVIEW_JOB_RESULT", "")
     sensitive_raw = os.environ.get("FUZE_SENSITIVE_FILES", "")
     sensitive_files = [line for line in sensitive_raw.splitlines() if line.strip()]
-    job_result = os.environ.get("FUZE_REVIEW_JOB_RESULT", "")
-    ready = os.environ.get("FUZE_REVIEW_READY", "")
-    availability = os.environ.get("FUZE_ACTION_AVAILABILITY", "")
+    deploy_raw = os.environ.get("FUZE_DEPLOY_SENSITIVE_FILES", "")
+    deploy_sensitive_files = [line for line in deploy_raw.splitlines() if line.strip()]
 
-    result = decide(action_conclusion, result_text, nonce, sensitive_files, mode,
-                    job_result, ready, availability)
+    if job_result == "cancelled":
+        # A CANCELLED REVIEW JOB IS A SUPERSEDE, NOT A VERDICT.
+        # This workflow's `concurrency` group cancels the in-flight run whenever a new
+        # commit lands, so every push during a review produces one cancelled run. Without
+        # this branch such a run falls to the `ready != "true"` abstain below (cancellation
+        # kills the job before it can set `ready`) and posts "No verdict was reached — this
+        # run is NOT an approval … reported as a failed check deliberately" — wording
+        # indistinguishable from a real provider outage, on a run whose only sin was being
+        # overtaken by its own author's next push. Measured on FuzeInfra: five such comments
+        # across #1188 and #1207, plus four red checks on FuzeSDLC#441. That is not a
+        # cosmetic nit. The entire point of the abstain text is to make a review that COULD
+        # NOT RUN impossible to mistake for a clean one, and a channel that cries wolf on
+        # every push trains readers to skim past the real thing.
+        #
+        # Keyed on the JOB's result, which GitHub sets, and NEVER on an empty
+        # `action_conclusion`: a skipped or never-started review job also yields an empty
+        # conclusion and must keep failing closed as an abstain. Only "cancelled" supersedes.
+        #
+        # Safe to PASS the check: a cancelled run is always superseded by a newer run on a
+        # newer SHA, and GitHub evaluates required checks against the HEAD sha — so this
+        # verdict can never be the one a merge relies on. It posts NOTHING (see the
+        # workflow's `superseded)` case and render_body below).
+        result = _result(
+            "superseded", "pass",
+            "the review job was cancelled, which on this workflow means a newer commit "
+            "superseded it. A newer run is reviewing that commit; this one has nothing to "
+            "say and posts nothing.",
+        )
+    elif ready == "false":
+        result = _result(
+            "skip", "pass",
+            "fuze-code-review did not run this time: no LLM credential is configured, or "
+            "the PR has no reviewable diff (only excluded lockfiles changed). This is "
+            "environmental, not a defect in the PR, so the required check PASSES.",
+        )
+    elif ready != "true":
+        # Empty / unexpected — the review job crashed or was skipped before setting `ready`.
+        # A missing review on a REQUIRED gate must fail closed, never pass silently.
+        result = _result(
+            "abstain", "fail",
+            "the review job did not complete (its `ready` signal was "
+            f"{ready!r}, neither 'true' nor 'false'). A required review gate must fail "
+            "closed when no review was produced rather than pass on a missing signal.",
+        )
+    else:
+        result = decide(action_conclusion, result_text, nonce, sensitive_files, mode, availability,
+                        deploy_sensitive_files=deploy_sensitive_files)
+
     body = render_body(result, mode, vendor)
 
+    # An outage is never quiet: blocking is an error, a passing outage is a warning.
+    level = {"outage_blocking": "error", "outage": "warning"}.get(result["decision"], "notice")
     print(
-        f"::notice title=fuze-code-review::decision={result['decision']} "
-        f"check={check_for(result)} reason={result['reason']}"
+        f"::{level} title=fuze-code-review::decision={result['decision']} "
+        f"check={result['check']} reason={result['reason']}"
     )
     _write_github_output(result, body)
 

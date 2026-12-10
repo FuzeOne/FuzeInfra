@@ -719,7 +719,7 @@ runs:
 
         if [ "$ready" != true ]; then
           echo "::error title=llm-endpoint::runner-local LiteLLM fallback container did not become ready within ${LOCAL_LITELLM_STARTUP_TIMEOUT:-45}s (waited ${elapsed}s). Container logs (redacted):"
-          timeout --kill-after=5s "${DOCKER_CLI_TIMEOUT}" docker logs fuze-llm-fallback 2>&1 | while IFS= read -r line; do redact "$line"; done
+          timeout --kill-after=5s "${DOCKER_CLI_TIMEOUT}" docker logs fuze-llm-fallback 2>&1 | while IFS= read -r line; do redact "$line"; done || true
           timeout --kill-after=5s "${DOCKER_CLI_TIMEOUT}" docker rm -f fuze-llm-fallback >/dev/null 2>&1 || true
           degrade_to_anthropic "runner-local LiteLLM did not become ready within ${LOCAL_LITELLM_STARTUP_TIMEOUT:-45}s"
         fi

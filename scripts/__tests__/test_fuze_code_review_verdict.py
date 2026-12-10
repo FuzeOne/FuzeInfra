@@ -12,19 +12,18 @@ matters rather than just asserting it once.
 
 Run: python -m unittest discover -s scripts/__tests__ -p 'test_fuze_code_review_verdict.py'
 """
+import base64
 import json
 import os
-import pathlib
 import sys
 import unittest
-
-import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
-import fuze_code_review_verdict as V  # noqa: E402
+from typing import ClassVar
 
+import fuze_code_review_verdict as V
 
 NONCE = "deadbeefcafef00d0000000000000001"
 
@@ -79,258 +78,6 @@ class ProviderChainTests(unittest.TestCase):
     def test_unexpected_conclusion_string_abstains(self):
         result = V.decide("partial", sentinel(NONCE, CLEAN_APPROVE), NONCE, [])
         self.assertEqual(result["decision"], "abstain")
-
-
-class SupersededTests(unittest.TestCase):
-    """Rule 0: a cancelled review job was superseded by a newer commit, not broken.
-
-    Concurrency cancels the in-flight run on every push during a review, so routing that
-    through abstain posted "No verdict was reached ... this run is NOT an approval" on the
-    PR every time -- text indistinguishable from a real provider outage. Five such false
-    alarms landed across FuzeInfra#1188 and #1207, all self-inflicted by the author's own
-    pushes. The abstain wording only works if it is rare, so a supersede must be silent.
-
-    The distinction carrying the safety here is job_result vs action_conclusion: a skipped
-    or never-started review job ALSO yields an empty conclusion and must keep failing
-    closed. Only GitHub's own "cancelled" job result is a supersede.
-    """
-
-    def test_cancelled_job_is_superseded_not_abstain(self):
-        result = V.decide("", "", NONCE, [], "", "cancelled")
-        self.assertEqual(result["decision"], "superseded")
-
-    def test_cancelled_job_is_superseded_even_with_stale_approve_text(self):
-        """A cancelled run's result-text is whatever the partial attempt left behind."""
-        result = V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "cancelled")
-        self.assertEqual(result["decision"], "superseded")
-        self.assertNotEqual(result["decision"], "approve")
-
-    def test_superseded_body_is_not_the_abstain_alarm(self):
-        result = V.decide("", "", NONCE, [], "", "cancelled")
-        body = V.render_body(result, "", "")
-        self.assertNotIn("NOT an approval", body)
-        self.assertNotIn("could not run", body)
-        self.assertIn("Superseded", body)
-
-    def test_empty_job_result_does_not_supersede(self):
-        """The default must never turn an ordinary abstain into a silent pass."""
-        result = V.decide("", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "")
-        self.assertEqual(result["decision"], "abstain")
-
-    def test_failed_job_does_not_supersede(self):
-        """Only `cancelled`. A failed review job is a real failure and still abstains."""
-        result = V.decide("failure", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "failure")
-        self.assertEqual(result["decision"], "abstain")
-
-    def test_skipped_job_does_not_supersede(self):
-        result = V.decide("", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "skipped")
-        self.assertEqual(result["decision"], "abstain")
-
-    def test_superseded_is_a_declared_decision(self):
-        self.assertIn("superseded", V.DECISIONS)
-
-
-class CheckOutputTests(unittest.TestCase):
-    """The approve-or-fail verdict the required check exits on.
-
-    It did not exist: the script wrote `decision` and `body` but never `check`, while the
-    workflow gates on `if [ "$CHECK" = "fail" ]`. $CHECK was always empty, so that line
-    never fired and the required check was VACUOUS -- observed on PR #1207, runs 449 and
-    453, both concluding `success` on a "COMMENT ONLY -- not an approval" verdict.
-
-    These pin the workflow header's APPROVE-OR-FAIL CONTRACT. The case that carries the
-    most weight is `test_bare_comment_fails`: passing every comment would have been the
-    easy reading, and it would silence fuze-ci-autofix's bounded loop entirely -- the
-    opposite of the mandate. The one directly above it, a DOWNGRADED approve passing, is
-    its mirror: keying on the gh command rather than the model verdict would deadlock
-    every governance PR, this one included.
-    """
-
-    def test_clean_approve_passes(self):
-        r = V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE, [])
-        self.assertEqual(r["decision"], "approve")
-        self.assertEqual(V.check_for(r), "pass")
-
-    def test_downgraded_approve_passes(self):
-        """Sensitive PR + model approve -> comment, but the CHECK keys on the verdict."""
-        r = V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE,
-                     [".github/workflows/fuze-code-review.yml"])
-        self.assertEqual(r["decision"], "comment")
-        self.assertTrue(r["downgraded"])
-        self.assertEqual(V.check_for(r), "pass")
-
-    def test_bare_comment_fails(self):
-        """A model `comment` on a NON-sensitive PR is not an approval -- it must fail.
-
-        This is what triggers the bounded auto-fix loop. Passing it would make the gate
-        look enforcing while never blocking anything.
-        """
-        r = V.decide("success", sentinel(NONCE, COMMENT_ONLY), NONCE, [])
-        self.assertEqual(r["decision"], "comment")
-        self.assertFalse(r["downgraded"])
-        self.assertEqual(V.check_for(r), "fail")
-
-    def test_request_changes_fails(self):
-        r = V.decide("success", sentinel(NONCE, REQUEST_CHANGES), NONCE, [])
-        self.assertEqual(V.check_for(r), "fail")
-
-    def test_abstain_fails(self):
-        r = V.decide("failure", sentinel(NONCE, CLEAN_APPROVE), NONCE, [])
-        self.assertEqual(r["decision"], "abstain")
-        self.assertEqual(V.check_for(r), "fail")
-
-    def test_deferral_passes(self):
-        r = V.decide("neutral", "", NONCE, [".github/workflows/x.yml"], "declined")
-        self.assertTrue(r["deferred"])
-        self.assertEqual(V.check_for(r), "pass")
-
-    def test_superseded_passes(self):
-        r = V.decide("", "", NONCE, [], "", "cancelled")
-        self.assertEqual(V.check_for(r), "pass")
-
-    def test_unknown_decision_fails_closed(self):
-        """A decision added later without revisiting check_for() must BLOCK, not pass."""
-        self.assertEqual(V.check_for({"decision": "something_new"}), "fail")
-
-    def test_every_declared_decision_is_mapped(self):
-        for decision in V.DECISIONS:
-            self.assertIn(
-                V.check_for({"decision": decision}), ("pass", "fail"),
-                f"{decision} has no check mapping",
-            )
-
-
-class OutageAndSkipTests(unittest.TestCase):
-    """The two PASS paths the contract documents and the script never implemented.
-
-    `outage` and `skip` are arms in the workflow's case statement, but nothing could ever
-    emit them: FUZE_ACTION_AVAILABILITY and FUZE_REVIEW_READY were passed as env and never
-    read. Both fell through to abstain. That was harmless only while `check` was unwired;
-    the moment the gate actually blocks, the owner's stated exception -- "mandatory UNLESS
-    the failure is a credit outage" -- would have inverted into every vendor outage
-    blocking every PR, and a repo with no LLM credential would block forever on a defect
-    that is not in the PR.
-
-    Both are matched on an EXACT string, never on `!= "true"` or truthiness, because both
-    decisions PASS: if an unset env var meant outage-or-skip, deleting one line from the
-    workflow would make this gate vacuous again -- the very bug being fixed.
-    """
-
-    def test_availability_outage_passes(self):
-        r = V.decide("failure", "", NONCE, [], "", "", "", "true")
-        self.assertEqual(r["decision"], "outage")
-        self.assertEqual(V.check_for(r), "pass")
-
-    def test_task_failure_is_not_an_outage(self):
-        """availability=false is a real failure and must still abstain."""
-        r = V.decide("failure", "", NONCE, [], "", "", "", "false")
-        self.assertEqual(r["decision"], "abstain")
-        self.assertEqual(V.check_for(r), "fail")
-
-    def test_unset_availability_fails_closed(self):
-        r = V.decide("failure", "", NONCE, [], "", "", "", "")
-        self.assertEqual(r["decision"], "abstain")
-
-    def test_unrecognised_availability_fails_closed(self):
-        for value in ("TRUE", "yes", "1", "maybe"):
-            with self.subTest(value=value):
-                r = V.decide("failure", "", NONCE, [], "", "", "", value)
-                self.assertEqual(r["decision"], "abstain")
-
-    def test_not_ready_skips_and_passes(self):
-        r = V.decide("", "", NONCE, [], "", "", "false")
-        self.assertEqual(r["decision"], "skip")
-        self.assertEqual(V.check_for(r), "pass")
-
-    def test_unset_ready_does_not_skip(self):
-        """The dangerous direction: a missing env var must NOT become a silent pass."""
-        r = V.decide("", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "", "")
-        self.assertEqual(r["decision"], "abstain")
-        self.assertEqual(V.check_for(r), "fail")
-
-    def test_unrecognised_ready_does_not_skip(self):
-        for value in ("FALSE", "no", "0", ""):
-            with self.subTest(value=value):
-                r = V.decide("", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "", value)
-                self.assertNotEqual(r["decision"], "skip")
-
-    def test_ready_true_reviews_normally(self):
-        r = V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE, [], "", "", "true")
-        self.assertEqual(r["decision"], "approve")
-
-    def test_outage_body_is_not_an_approval_claim(self):
-        body = V.render_body(V.decide("failure", "", NONCE, [], "", "", "", "true"), "", "")
-        self.assertIn("NOT an approval", body)
-
-    def test_skip_body_says_environmental(self):
-        body = V.render_body(V.decide("", "", NONCE, [], "", "", "false"), "", "")
-        self.assertIn("environmental", body)
-
-
-class WorkflowWiringTests(unittest.TestCase):
-    """IF the workflow wires the job result, it must wire it correctly.
-
-    decide() reading FUZE_REVIEW_JOB_RESULT is inert unless the workflow sets it, and a
-    `superseded` the case statement does not know falls to the `*)` arm -- which comments
-    AND exits 1, i.e. louder than the behaviour being fixed. So the two halves must agree.
-
-    CONDITIONAL, because this repo cannot hold the other half. fuze-code-review.yml carries
-    `# fuze:managed template=fuze-code-review.yml baseline=v1 digest=sha256:...` on line 1:
-    governance-sync reconciles it back to the FuzeSDLC canonical, and did exactly that to
-    this change (commit ce0a015, "reconcile managed files to FuzeSDLC v1", -14 lines). An
-    unconditional assertion here would be a test no one in this repository can ever make
-    pass -- it would sit red forever, blaming the wrong repo.
-
-    So: skip while the wiring is absent, ASSERT the moment it appears. The day FuzeSDLC
-    ships the template half, these activate on the next run with no edit here. Until then
-    the script's `superseded` rule is dormant and harmless -- job_result stays "", which is
-    the pre-existing abstain path, unchanged.
-    """
-
-    WORKFLOW = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/fuze-code-review.yml"
-    UPSTREAM = "FuzeSDLC workflow-templates/fuze-code-review.yml"
-
-    def _verdict_job(self):
-        doc = yaml.safe_load(self.WORKFLOW.read_text(encoding="utf-8"))
-        for job in doc["jobs"].values():
-            for step in job.get("steps") or []:
-                if step.get("id") == "verdict":
-                    return job, step
-        raise AssertionError("no step with id 'verdict' in fuze-code-review.yml")
-
-    def _require_wiring(self, step):
-        if "FUZE_REVIEW_JOB_RESULT" not in (step.get("env") or {}):
-            self.skipTest(
-                "fuze-code-review.yml is a governance-managed template (# fuze:managed, "
-                "digest-pinned) and does not yet wire FUZE_REVIEW_JOB_RESULT. The workflow "
-                f"half belongs in {self.UPSTREAM}; this test activates automatically once "
-                "it lands here via governance-sync."
-            )
-
-    def test_workflow_passes_the_job_result_to_the_script(self):
-        _job, step = self._verdict_job()
-        self._require_wiring(step)
-        self.assertIn("needs.review.result", step["env"]["FUZE_REVIEW_JOB_RESULT"])
-
-    def test_workflow_handles_superseded_without_posting(self):
-        job, step = self._verdict_job()
-        self._require_wiring(step)
-        submit = next(
-            s for s in job["steps"] if "Submit GitHub review" in (s.get("name") or "")
-        )
-        run = submit["run"]
-        self.assertIn(
-            "superseded)", run,
-            "the workflow feeds FUZE_REVIEW_JOB_RESULT but its case statement has no "
-            "`superseded)` arm, so that decision falls through to `*)` -- which comments "
-            "AND exits 1, louder than the behaviour this was meant to fix",
-        )
-        arm = run.split("superseded)", 1)[1].split(";;", 1)[0]
-        for posting in ("gh pr review", "gh pr comment"):
-            self.assertNotIn(
-                posting, arm,
-                f"the superseded arm calls `{posting}` -- the entire point is that it posts nothing",
-            )
 
 
 class UnparseableIsNotCleanTests(unittest.TestCase):
@@ -534,6 +281,416 @@ class MutationProofTests(unittest.TestCase):
             self.assertNotEqual(result["decision"], "approve")
 
 
+class ApproveOrFailContractTests(unittest.TestCase):
+    """The owner's rule 7: "if it ran, the conclusion must be APPROVED or the CI fails
+    and stops." Every decision carries a `check` field, and the mapping is the contract.
+    Flipping any single row here must break a test — these pin the PASS/FAIL boundary that
+    the workflow's decisive step exits on.
+    """
+
+    # --- PASS side ---------------------------------------------------------
+    def test_clean_approve_passes_the_check(self):
+        r = V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE, [])
+        self.assertEqual(r["decision"], "approve")
+        self.assertEqual(r["check"], "pass")
+
+    def test_model_approve_downgraded_on_sensitive_pr_STILL_PASSES(self):
+        # THE deadlock-avoidance property: keying the check failure on the downgraded
+        # decision would block every governance PR. The check keys on the MODEL verdict
+        # being approve, not on whether a GitHub approve vs comment was submitted.
+        r = V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE,
+                     ["governance/required-checks.json"])
+        self.assertEqual(r["decision"], "comment")   # GitHub review downgraded
+        self.assertTrue(r["downgraded"])
+        self.assertEqual(r["check"], "pass")         # ...but the MODEL approved → PASS
+        self.assertEqual(r["verdict"], "approve")
+
+    def test_deferred_self_mod_guard_passes(self):
+        r = V.decide("neutral", "", NONCE, ["workflow-templates/harden-gate.yml"],
+                     mode="declined")
+        self.assertEqual(r["decision"], "comment")
+        self.assertTrue(r["deferred"])
+        self.assertEqual(r["check"], "pass")
+
+    # --- FAIL side ---------------------------------------------------------
+    def test_request_changes_fails_the_check(self):
+        r = V.decide("success", sentinel(NONCE, REQUEST_CHANGES), NONCE, [])
+        self.assertEqual(r["decision"], "request_changes")
+        self.assertEqual(r["check"], "fail")
+
+    def test_comment_with_findings_fails_the_check(self):
+        payload = {
+            "verdict": "comment", "summary": "concerns",
+            "findings": [{"path": "a.py", "line": 4, "description": "suspicious"}],
+        }
+        r = V.decide("success", sentinel(NONCE, payload), NONCE, [])
+        self.assertEqual(r["decision"], "comment")
+        self.assertEqual(r["check"], "fail")
+        self.assertFalse(r["downgraded"])
+        self.assertFalse(r["deferred"])
+
+    def test_bare_comment_without_findings_also_fails(self):
+        # A model `comment` (not confident enough to approve) is not an approval → FAIL,
+        # per the owner's rule, even with no explicit findings.
+        r = V.decide("success", sentinel(NONCE, COMMENT_ONLY), NONCE, [])
+        self.assertEqual(r["decision"], "comment")
+        self.assertEqual(r["check"], "fail")
+
+    def test_genuine_abstain_fails_the_check(self):
+        r = V.decide("success", "no sentinel here at all", NONCE, [])
+        self.assertEqual(r["decision"], "abstain")
+        self.assertEqual(r["check"], "fail")
+
+    def test_non_success_without_outage_or_deferral_fails(self):
+        # conclusion != success, not availability, not the self-mod deferral → fail-closed.
+        r = V.decide("failure", "", NONCE, [], mode="claude", availability=False)
+        self.assertEqual(r["decision"], "abstain")
+        self.assertEqual(r["check"], "fail")
+
+
+class AvailabilityOutageTests(unittest.TestCase):
+    """Rule 8 — the owner's explicit "UNLESS the failure is a credit outage" exception.
+    A non-success conclusion that fuze-code-action classified as availability (its
+    `availability` output true) is an `outage`: PASS, non-blocking, and DISTINCT from a
+    genuine abstain so the auto-fix loop never fires on it.
+    """
+
+    def test_availability_outage_passes_and_is_distinct_from_abstain(self):
+        r = V.decide("failure", "", NONCE, [], mode="failed", availability=True)
+        self.assertEqual(r["decision"], "outage")
+        self.assertEqual(r["check"], "pass")
+        self.assertTrue(r["outage"])
+        self.assertNotEqual(r["decision"], "abstain")
+
+    def test_task_failure_is_NOT_an_outage(self):
+        # Same conclusion=failure, but availability is false → a real failure → FAIL.
+        r = V.decide("failure", "", NONCE, [], mode="failed", availability=False)
+        self.assertEqual(r["decision"], "abstain")
+        self.assertEqual(r["check"], "fail")
+        self.assertFalse(r["outage"])
+
+    def test_outage_defaults_off_when_flag_absent(self):
+        # decide()'s availability param defaults False — an unknown failure is a real one.
+        r = V.decide("failure", sentinel(NONCE, CLEAN_APPROVE), NONCE, [])
+        self.assertEqual(r["decision"], "abstain")
+        self.assertEqual(r["check"], "fail")
+
+    def test_self_mod_deferral_wins_over_availability(self):
+        # A declined+sensitive result is the self-mod deferral even if availability were
+        # somehow set: the deferral branch is evaluated first and is the correct reading.
+        r = V.decide("neutral", "", NONCE, [".github/workflows/x.yml"],
+                     mode="declined", availability=True)
+        self.assertEqual(r["decision"], "comment")
+        self.assertTrue(r["deferred"])
+        self.assertEqual(r["check"], "pass")
+
+    def test_outage_body_says_no_review_was_performed(self):
+        # Truthful text (izzywdev/FuzeFront#1266): a passing outage is announced as a missing
+        # review, never as a pass that reads like a clean one.
+        r = V.decide("failure", "", NONCE, [], mode="failed", availability=True)
+        body = V.render_body(r, mode="failed", vendor="none")
+        self.assertIn("outage", body.lower())
+        self.assertIn("NO REVIEW WAS PERFORMED", body)
+        self.assertIn("check passes", body)
+        self.assertNotIn("No verdict was reached", body)  # the abstain text, a different case
+
+    def test_availability_flag_cannot_rescue_a_success_task_verdict(self):
+        # A successful run that produced request_changes is a real finding; availability
+        # only matters on a non-success conclusion. It must never turn a real verdict green.
+        r = V.decide("success", sentinel(NONCE, REQUEST_CHANGES), NONCE, [], availability=True)
+        self.assertEqual(r["decision"], "request_changes")
+        self.assertEqual(r["check"], "fail")
+
+
+class ReadyGatingTests(unittest.TestCase):
+    """main()'s environmental-skip vs missing-review distinction (the split-job design
+    passes the review job's `ready` signal to the decisive job). Exercised through main()
+    so the GITHUB_OUTPUT contract (decision + check) is covered end to end.
+    """
+
+    def _run_main(self, env):
+        import tempfile
+        fd, path = tempfile.mkstemp()
+        os.close(fd)
+        old = dict(os.environ)
+        try:
+            os.environ["GITHUB_OUTPUT"] = path
+            for k in ("FUZE_ACTION_CONCLUSION", "FUZE_RESULT_TEXT", "FUZE_RESULT_TEXT_B64",
+                      "FUZE_VERDICT_NONCE",
+                      "FUZE_ACTION_MODE", "FUZE_ACTION_VENDOR", "FUZE_ACTION_AVAILABILITY",
+                      "FUZE_REVIEW_READY", "FUZE_REVIEW_JOB_RESULT", "FUZE_SENSITIVE_FILES",
+                      "FUZE_DEPLOY_SENSITIVE_FILES"):
+                os.environ.pop(k, None)
+            os.environ.update(env)
+            rc = V.main()
+            with open(path, encoding="utf-8") as fh:
+                out = fh.read()
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+            os.remove(path)
+        outputs = {}
+        for line in out.splitlines():
+            if line.startswith("decision="):
+                outputs["decision"] = line.split("=", 1)[1]
+            elif line.startswith("check="):
+                outputs["check"] = line.split("=", 1)[1]
+        return rc, outputs
+
+    def test_ready_false_is_an_environmental_skip_that_passes(self):
+        rc, out = self._run_main({"FUZE_REVIEW_READY": "false"})
+        self.assertEqual(rc, 0)
+        self.assertEqual(out["decision"], "skip")
+        self.assertEqual(out["check"], "pass")
+
+    def test_empty_ready_means_the_review_job_did_not_complete_and_fails_closed(self):
+        _rc, out = self._run_main({"FUZE_REVIEW_READY": ""})
+        self.assertEqual(out["decision"], "abstain")
+        self.assertEqual(out["check"], "fail")
+
+    def test_ready_true_runs_the_normal_decision(self):
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_READY": "true",
+            "FUZE_ACTION_CONCLUSION": "success",
+            "FUZE_RESULT_TEXT": sentinel(NONCE, CLEAN_APPROVE),
+            "FUZE_VERDICT_NONCE": NONCE,
+        })
+        self.assertEqual(out["decision"], "approve")
+        self.assertEqual(out["check"], "pass")
+
+    def test_base64_result_survives_cross_job_secret_scanning(self):
+        encoded = base64.b64encode(
+            sentinel(NONCE, CLEAN_APPROVE).encode("utf-8")
+        ).decode("ascii")
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_READY": "true",
+            "FUZE_ACTION_CONCLUSION": "success",
+            "FUZE_RESULT_TEXT_B64": encoded,
+            "FUZE_VERDICT_NONCE": NONCE,
+        })
+        self.assertEqual(out["decision"], "approve")
+        self.assertEqual(out["check"], "pass")
+
+    def test_malformed_base64_fails_closed(self):
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_READY": "true",
+            "FUZE_ACTION_CONCLUSION": "success",
+            "FUZE_RESULT_TEXT_B64": "not valid base64!",
+            "FUZE_VERDICT_NONCE": NONCE,
+        })
+        self.assertEqual(out["decision"], "abstain")
+        self.assertEqual(out["check"], "fail")
+
+    def test_ready_true_availability_outage_through_main_passes(self):
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_READY": "true",
+            "FUZE_ACTION_CONCLUSION": "failure",
+            "FUZE_ACTION_AVAILABILITY": "true",
+            "FUZE_VERDICT_NONCE": NONCE,
+        })
+        self.assertEqual(out["decision"], "outage")
+        self.assertEqual(out["check"], "pass")
+
+    def test_outage_on_deploy_sensitive_path_through_main_blocks(self):
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_READY": "true",
+            "FUZE_ACTION_CONCLUSION": "failure",
+            "FUZE_ACTION_AVAILABILITY": "true",
+            "FUZE_VERDICT_NONCE": NONCE,
+            "FUZE_DEPLOY_SENSITIVE_FILES": "helm/app/values.yaml\n",
+        })
+        self.assertEqual(out["decision"], "outage_blocking")
+        self.assertEqual(out["check"], "fail")
+
+
+class OutagePathSensitivityTests(unittest.TestCase):
+    """The outage exception is narrowed by path (mirrored from izzywdev/FuzeFront#1266): no
+    review + a CI/governance or deploy-surface path = outage_blocking, check FAIL."""
+
+    def test_outage_on_sensitive_path_blocks(self):
+        r = V.decide("failure", "", NONCE, [".github/workflows/x.yml"], availability=True)
+        self.assertEqual(r["decision"], "outage_blocking")
+        self.assertEqual(r["check"], "fail")
+
+    def test_outage_on_deploy_sensitive_path_blocks(self):
+        r = V.decide("failure", "", NONCE, [], availability=True,
+                     deploy_sensitive_files=["helm/app/values.yaml"])
+        self.assertEqual(r["decision"], "outage_blocking")
+        self.assertEqual(r["check"], "fail")
+        self.assertIn("helm/app/values.yaml", r["reason"])
+
+    def test_outage_on_plain_path_passes_loudly(self):
+        r = V.decide("failure", "", NONCE, [], availability=True, deploy_sensitive_files=[])
+        self.assertEqual(r["decision"], "outage")
+        self.assertEqual(r["check"], "pass")
+        self.assertIn("NO REVIEW WAS PERFORMED", V.render_body(r, "", ""))
+
+    def test_task_failure_still_abstains(self):
+        r = V.decide("failure", "", NONCE, [], availability=False,
+                     deploy_sensitive_files=["deploy/x.yaml"])
+        self.assertEqual(r["decision"], "abstain")
+        self.assertEqual(r["check"], "fail")
+
+    def test_hang_without_availability_still_fails_closed(self):
+        # The canonical never had FuzeFront's `action_reported` outage path: an empty
+        # conclusion with availability false is an abstain (FAIL) on ANY path. Pin that the
+        # port did not loosen it.
+        r = V.decide("", "", NONCE, [], availability=False,
+                     deploy_sensitive_files=["backend/src/db/migrations/001.sql"])
+        self.assertEqual(r["decision"], "abstain")
+        self.assertEqual(r["check"], "fail")
+
+    def test_both_outage_bodies_carry_the_dedupe_marker(self):
+        for kwargs in ({}, {"deploy_sensitive_files": ["deploy/a"]}):
+            r = V.decide("failure", "", NONCE, [], availability=True, **kwargs)
+            self.assertIn(V.OUTAGE_MARKER, V.render_body(r, "", ""))
+
+    def test_marker_is_what_the_workflows_match(self):
+        # fuze-code-review.yml upserts on it and fuze-ci-autofix.yml treats it as
+        # non-actionable; a drift between them would stack comments or auto-fix an outage.
+        # Hub-only: this file is stamped into consuming repos, which carry no
+        # workflow-templates/ and may hold a deliberately forked workflow; asserting on those
+        # would red an unrelated PR there. The canonical pair is what this pins.
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        templates = os.path.join(root, "workflow-templates")
+        if not os.path.isdir(templates):
+            self.skipTest("not the FuzeSDLC hub (no workflow-templates/)")
+        for wf in ("fuze-code-review.yml", "fuze-ci-autofix.yml"):
+            with open(os.path.join(templates, wf), encoding="utf-8") as fh:
+                self.assertIn(V.OUTAGE_MARKER, fh.read(), wf)
+
+    def test_outage_blocking_is_a_declared_decision(self):
+        self.assertIn("outage_blocking", V.DECISIONS)
+
+    def test_outage_blocking_never_approves(self):
+        r = V.decide("failure", sentinel(NONCE, CLEAN_APPROVE), NONCE, ["governance/x"],
+                     availability=True)
+        self.assertNotEqual(r["decision"], "approve")
+        self.assertEqual(r["check"], "fail")
+
+    def test_self_mod_deferral_still_wins_on_a_sensitive_path(self):
+        # The deferral is evaluated before the outage branch; narrowing must not turn every
+        # workflow-migration PR's structural decline into a block.
+        r = V.decide("neutral", "", NONCE, [".github/workflows/x.yml"],
+                     mode="declined", availability=True)
+        self.assertTrue(r["deferred"])
+        self.assertEqual(r["check"], "pass")
+
+
+class SupersededRunTests(ReadyGatingTests):
+    """A CANCELLED review job is a supersede, not a verdict.
+
+    The workflow's concurrency group cancels the in-flight run whenever a new commit
+    lands, so every push during a review produces one cancelled run. Before this rule such
+    a run reached the `ready != 'true'` abstain (cancellation kills the job before it can
+    set the `ready` OUTPUT) and posted "No verdict was reached — this run is NOT an
+    approval", failing a REQUIRED check over the author's own next push.
+
+    Inherits ReadyGatingTests for `_run_main`; the inherited cases re-run here, which is
+    the point — they pin that adding this branch did not disturb the ready gating.
+    """
+
+    def test_cancelled_job_is_superseded_and_passes(self):
+        _rc, out = self._run_main({"FUZE_REVIEW_JOB_RESULT": "cancelled"})
+        self.assertEqual(out["decision"], "superseded")
+        self.assertEqual(out["check"], "pass")
+
+    def test_cancelled_wins_even_though_ready_is_empty(self):
+        """The ordering that matters. A cancelled job leaves `ready` EMPTY, which is the
+        exact input the abstain branch keys on — so if this branch were placed after the
+        ready checks it would never be reached and the bug would survive the fix."""
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_JOB_RESULT": "cancelled",
+            "FUZE_REVIEW_READY": "",
+        })
+        self.assertEqual(out["decision"], "superseded")
+        self.assertEqual(out["check"], "pass")
+
+    def test_superseded_posts_nothing(self):
+        """`body` must be empty: a cancelled run has nothing to say about a SHA nobody is
+        merging. The workflow's `superseded)` case posts nothing either — belt and braces,
+        because a body that exists is a body some future caller will send."""
+        result = V._result("superseded", "pass", "irrelevant")
+        self.assertEqual(V.render_body(result, "", ""), "")
+
+    def test_superseded_is_a_declared_decision(self):
+        self.assertIn("superseded", V.DECISIONS)
+
+    # --- the negative half: everything that is NOT a cancellation still fails closed ---
+
+    def test_a_failed_review_job_is_NOT_superseded(self):
+        """Only "cancelled" supersedes. A job that genuinely FAILED must keep abstaining,
+        or this rule becomes a way to launder any broken review into a green check."""
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_JOB_RESULT": "failure",
+            "FUZE_REVIEW_READY": "",
+        })
+        self.assertEqual(out["decision"], "abstain")
+        self.assertEqual(out["check"], "fail")
+
+    def test_a_skipped_review_job_is_NOT_superseded(self):
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_JOB_RESULT": "skipped",
+            "FUZE_REVIEW_READY": "",
+        })
+        self.assertEqual(out["decision"], "abstain")
+        self.assertEqual(out["check"], "fail")
+
+    def test_absent_job_result_changes_nothing(self):
+        """The compatibility guarantee: a caller that does not yet pass
+        FUZE_REVIEW_JOB_RESULT behaves exactly as it did before."""
+        _rc, out = self._run_main({"FUZE_REVIEW_READY": ""})
+        self.assertEqual(out["decision"], "abstain")
+        self.assertEqual(out["check"], "fail")
+
+    def test_cancelled_does_not_override_a_real_completed_review(self):
+        """A completed review whose job reports success is decided on its merits, not
+        short-circuited. Pins that the branch keys on "cancelled" alone."""
+        _rc, out = self._run_main({
+            "FUZE_REVIEW_JOB_RESULT": "success",
+            "FUZE_REVIEW_READY": "true",
+            "FUZE_ACTION_CONCLUSION": "success",
+            "FUZE_RESULT_TEXT": sentinel(NONCE, CLEAN_APPROVE),
+            "FUZE_VERDICT_NONCE": NONCE,
+        })
+        self.assertEqual(out["decision"], "approve")
+        self.assertEqual(out["check"], "pass")
+
+
+class MutationProofCheckFieldTests(unittest.TestCase):
+    """The `check` field is the load-bearing PASS/FAIL. These pin the two halves so a
+    future edit that collapses either (everything passes, or everything fails) breaks."""
+
+    PASS_CASES: ClassVar[list] = [
+        ("success", sentinel(NONCE, CLEAN_APPROVE), [], "", False),          # clean approve
+        ("success", sentinel(NONCE, CLEAN_APPROVE), ["governance/x"], "", False),  # downgraded
+        ("neutral", "", ["workflow-templates/x.yml"], "declined", False),    # deferred
+        ("failure", "", [], "failed", True),                                 # outage
+    ]
+    FAIL_CASES: ClassVar[list] = [
+        ("success", sentinel(NONCE, REQUEST_CHANGES), [], "", False),        # request_changes
+        ("success", sentinel(NONCE, COMMENT_ONLY), [], "", False),           # comment
+        ("success", "garbage no sentinel", [], "", False),                   # abstain (unparseable)
+        ("failure", "", [], "failed", False),                                # abstain (real failure)
+        ("failure", "", ["governance/x"], "failed", True),                   # outage_blocking
+    ]
+
+    def test_every_pass_case_passes(self):
+        for concl, text, sens, mode, avail in self.PASS_CASES:
+            r = V.decide(concl, text, NONCE, sens, mode, avail)
+            self.assertEqual(r["check"], "pass", f"expected PASS for {(concl, mode, avail)}: {r}")
+
+    def test_every_fail_case_fails(self):
+        for concl, text, sens, mode, avail in self.FAIL_CASES:
+            r = V.decide(concl, text, NONCE, sens, mode, avail)
+            self.assertEqual(r["check"], "fail", f"expected FAIL for {(concl, mode, avail)}: {r}")
+
+    def test_approve_check_is_never_pass_for_a_non_success_non_outage(self):
+        for concl in ("failure", "cancelled", "timed_out"):
+            r = V.decide(concl, sentinel(NONCE, CLEAN_APPROVE), NONCE, [], availability=False)
+            self.assertEqual(r["check"], "fail", f"{concl} without outage must fail")
+
+
 class RenderBodyTests(unittest.TestCase):
     """render_body must never crash on any decide() output, and must clearly say
     'not an approval' for abstain so the PR comment itself is honest even before anyone
@@ -552,6 +709,10 @@ class RenderBodyTests(unittest.TestCase):
             V.decide("success", sentinel(NONCE, COMMENT_ONLY), NONCE, []),
             V.decide("success", sentinel(NONCE, CLEAN_APPROVE), NONCE, ["x.yml"]),
             V.decide("failure", "", NONCE, []),
+            V.decide("failure", "", NONCE, [], mode="failed", availability=True),  # outage
+            V.decide("failure", "", NONCE, ["governance/x"], availability=True),  # blocking
+            V.decide("neutral", "", NONCE, ["governance/x"], mode="declined"),     # deferred
+            V._result("skip", "pass", "no credential"),                            # skip
         ]
         for result in cases:
             body = V.render_body(result, "claude", "litellm")
