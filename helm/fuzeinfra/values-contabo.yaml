@@ -1555,9 +1555,9 @@ selfHealMetrics:
 runnerObservability:
   enabled: true
   pollIntervalSeconds: 60
-  # The exporter build workflow publishes the default-branch image as `main`.
-  # Keep production on that tag so a merge of exporter fixes rolls this workload.
-  tag: main
+  # Pin the exporter build from FuzeInfra #11518 so Argo changes the pod
+  # template and pulls the fixed image instead of retaining the old mutable tag.
+  tag: sha-eb10374
   historyPollIntervalSeconds: 900
   historyRetryIntervalSeconds: 60
   historyDays: 30
