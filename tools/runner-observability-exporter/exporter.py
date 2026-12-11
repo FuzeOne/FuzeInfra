@@ -982,7 +982,8 @@ class Collector:
             "# TYPE fuze_runner_workflow_average_duration_seconds gauge",
         ])
         for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
-            lines.append(f'fuze_runner_workflow_average_duration_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[1] for x in samples)/len(samples):.3f}')
+            if samples:
+                lines.append(f'fuze_runner_workflow_average_duration_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[1] for x in samples)/len(samples):.3f}')
         lines.extend([
             "# HELP fuze_runner_workflow_average_queue_seconds Average job creation-to-start time for a recent sample of completed workflow runs.",
             "# TYPE fuze_runner_workflow_average_queue_seconds gauge",
@@ -1018,7 +1019,8 @@ class Collector:
             "# TYPE fuze_runner_pr_merge_rate gauge",
         ])
         for repo, samples in sorted((history.get("pr_samples") or {}).items()):
-            lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
+            if samples:
+                lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
             lines.append(f'fuze_runner_pr_merge_samples{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {len(samples)}')
         for repo in sorted(set(history.get("pr_merged", {})) | set(history.get("pr_closed", {}))):
             lines.append(f'fuze_runner_pr_merged_count{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {history["pr_merged"].get(repo, 0)}')
