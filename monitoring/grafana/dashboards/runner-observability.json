@@ -3400,7 +3400,7 @@
       "id": 34,
       "type": "stat",
       "title": "Average Workflow Duration",
-      "description": "Rolling 30-day mean from completed GitHub Actions runs. Queue time is run creation to start; GitHub does not expose an exact per-job queue timestamp.",
+      "description": "Rolling 30-day mean of completed GitHub Actions workflow durations.",
       "gridPos": {
         "x": 0,
         "y": 74,
@@ -3470,7 +3470,7 @@
       "id": 35,
       "type": "stat",
       "title": "Average Workflow Queue Time",
-      "description": "Approximation: workflow start time minus workflow creation time; exact job queue timestamps are not available from this Actions endpoint.",
+      "description": "Average of job creation-to-start times sampled from the latest completed workflow runs. Prometheus retains the rolling average samples over time.",
       "gridPos": {
         "x": 12,
         "y": 74,

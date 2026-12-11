@@ -436,7 +436,7 @@
       "id": 9,
       "type": "table",
       "title": "Average Workflow Queue Time by Repo & Workflow",
-      "description": "Approximation: workflow start time minus workflow creation time. The GitHub Actions API does not expose an exact per-job queued_at value here.",
+      "description": "Average job creation-to-start time sampled from recent completed runs. The displayed rolling average is retained by Prometheus over time.",
       "gridPos": {
         "x": 12,
         "y": 13,

@@ -80,6 +80,11 @@ def _https_opener(context: ssl.SSLContext | None = None) -> urllib.request.Opene
 GITHUB_OPENER = _https_opener()
 THREAD_OPENERS = threading.local()
 JOB_DETAILS_CACHE: dict[int, tuple[str, str, float, list[dict] | None]] = {}
+API_CACHE_MAX_AGE_SECONDS = max(60, int(os.environ.get("API_CACHE_MAX_AGE_SECONDS", "86400")))
+API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS = max(60, int(os.environ.get("API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS", "600")))
+HTTP_RESPONSE_CACHE: dict[str, tuple[object, dict[str, str], float]] = {}
+HTTP_RESPONSE_CACHE_LOCK = threading.Lock()
+API_RATE_LIMIT_FALLBACKS = 0
 
 
 def _thread_opener() -> urllib.request.OpenerDirector:
@@ -99,6 +104,15 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": USER_AGENT,
     }
+    cached: tuple[object, dict[str, str], float] | None = None
+    cacheable = method == "GET" and url.startswith(API + "/")
+    if cacheable:
+        with HTTP_RESPONSE_CACHE_LOCK:
+            cached = HTTP_RESPONSE_CACHE.get(url)
+        if cached and time.monotonic() - cached[2] <= API_CACHE_MAX_AGE_SECONDS:
+            etag = cached[1].get("ETag") or cached[1].get("Etag")
+            if etag:
+                headers["If-None-Match"] = etag
     if token:
         headers["Authorization"] = f"Bearer {token}"
     payload = json.dumps(body).encode() if body is not None else None
@@ -107,8 +121,35 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
     request = urllib.request.Request(url, data=payload, headers=headers, method=method)
     try:
         with opener.open(request, timeout=20) as response:
-            return json.loads(response.read().decode("utf-8")), dict(response.headers.items())
+            data = json.loads(response.read().decode("utf-8"))
+            response_headers = dict(response.headers.items())
+            if cacheable:
+                with HTTP_RESPONSE_CACHE_LOCK:
+                    HTTP_RESPONSE_CACHE[url] = (data, response_headers, time.monotonic())
+            return data, response_headers
     except urllib.error.HTTPError as exc:
+        # GitHub conditional requests do not consume the installation's primary
+        # rate limit when the response is unchanged. Reuse only this exact URL's
+        # previously successful response; never turn an authorization failure
+        # into success.
+        if cacheable and exc.code == 304 and cached and time.monotonic() - cached[2] <= API_CACHE_MAX_AGE_SECONDS:
+            with HTTP_RESPONSE_CACHE_LOCK:
+                HTTP_RESPONSE_CACHE[url] = (cached[0], cached[1], time.monotonic())
+            return cached[0], cached[1]
+        # On a primary rate-limit response, keep the last good sample briefly so
+        # dashboards remain available until GitHub resets the quota. This is
+        # deliberately narrower than generic 403 handling and is bounded to ten
+        # minutes by default; permissions failures still fail closed.
+        if cacheable and exc.code == 403 and cached and time.monotonic() - cached[2] <= API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS:
+            try:
+                error = json.loads(exc.read().decode("utf-8"))
+            except Exception:
+                error = {}
+            if "rate limit exceeded" in str(error.get("message", "")).lower():
+                global API_RATE_LIMIT_FALLBACKS
+                with HTTP_RESPONSE_CACHE_LOCK:
+                    API_RATE_LIMIT_FALLBACKS += 1
+                return cached[0], {**cached[1], "X-Fuze-Rate-Limit-Cache": "1"}
         # Never include response bodies or credentials in logs/metrics.
         if exc.code == 404:
             raise
@@ -924,6 +965,9 @@ class Collector:
             "# HELP fuze_runner_observability_poll_duration_seconds Duration of the latest complete current-state poll.",
             "# TYPE fuze_runner_observability_poll_duration_seconds gauge",
             f"fuze_runner_observability_poll_duration_seconds {poll_duration:.3f}",
+            "# HELP fuze_runner_github_api_rate_limit_fallbacks_total GitHub primary-rate-limit responses served from a recently revalidated cached response.",
+            "# TYPE fuze_runner_github_api_rate_limit_fallbacks_total counter",
+            f"fuze_runner_github_api_rate_limit_fallbacks_total {API_RATE_LIMIT_FALLBACKS}",
             "",
         ])
         with self.lock:
