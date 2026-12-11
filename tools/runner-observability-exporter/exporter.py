@@ -565,6 +565,7 @@ class Collector:
         self.last_error = "not_started"
         self.poll_duration = 0.0
         self.poll_interval = POLL_SECONDS
+        self.poll_in_progress = False
         self.history: dict[str, object] = {}
         self.history_last_success = 0.0
         self.history_errors = 0
@@ -572,6 +573,8 @@ class Collector:
 
     def poll_once(self) -> None:
         started = time.monotonic()
+        with self.lock:
+            self.poll_in_progress = True
         try:
             fresh = _snapshot()
         except Exception as exc:  # keep scrape available and expose sanitized status
@@ -579,6 +582,7 @@ class Collector:
                 self.errors += 1
                 self.last_error = type(exc).__name__
                 self.poll_duration = time.monotonic() - started
+                self.poll_in_progress = False
             LOG.warning("runner metrics poll failed (%s): %s", type(exc).__name__, str(exc)[:160])
             return
         with self.lock:
@@ -586,6 +590,7 @@ class Collector:
             self.last_success = time.time()
             self.last_error = ""
             self.poll_duration = time.monotonic() - started
+            self.poll_in_progress = False
 
     def poll_history(self) -> None:
         started = time.monotonic()
@@ -608,6 +613,8 @@ class Collector:
             last_success = self.last_success
             errors = self.errors
             last_error = self.last_error
+            poll_in_progress = self.poll_in_progress
+            poll_duration = self.poll_duration
         lines = [
             "# HELP fuze_runner_group_runners Registered GitHub runners by group and online/busy state.",
             "# TYPE fuze_runner_group_runners gauge",
@@ -786,16 +793,19 @@ class Collector:
             f"fuze_runner_observability_poll_errors_total {errors}",
             "# HELP fuze_runner_observability_poll_ok Whether the most recent complete poll succeeded.",
             "# TYPE fuze_runner_observability_poll_ok gauge",
-            f"fuze_runner_observability_poll_ok {int(not last_error and last_success > 0 and time.time() - last_success < POLL_SECONDS * 3)}",
+            f"fuze_runner_observability_poll_ok {int(not last_error and last_success > 0 and (poll_in_progress or time.time() - last_success < POLL_SECONDS * 3))}",
             "# HELP fuze_runner_observability_poll_interval_seconds Configured target interval between complete polls.",
             "# TYPE fuze_runner_observability_poll_interval_seconds gauge",
             f"fuze_runner_observability_poll_interval_seconds {self.poll_interval}",
+            "# HELP fuze_runner_observability_poll_in_progress Whether a current-state scan is running.",
+            "# TYPE fuze_runner_observability_poll_in_progress gauge",
+            f"fuze_runner_observability_poll_in_progress {int(poll_in_progress)}",
             "# HELP fuze_runner_stale_run_age_threshold_seconds Configured threshold for separating stale queued runs from actionable queue demand.",
             "# TYPE fuze_runner_stale_run_age_threshold_seconds gauge",
             f"fuze_runner_stale_run_age_threshold_seconds {STALE_RUN_AGE_HOURS * 3600}",
             "# HELP fuze_runner_observability_poll_duration_seconds Duration of the latest complete current-state poll.",
             "# TYPE fuze_runner_observability_poll_duration_seconds gauge",
-            f"fuze_runner_observability_poll_duration_seconds {self.poll_duration:.3f}",
+            f"fuze_runner_observability_poll_duration_seconds {poll_duration:.3f}",
             "",
         ])
         with self.lock:
@@ -877,7 +887,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
         elif self.path == "/readyz":
-            ready = COLLECTOR.last_success > 0 and time.time() - COLLECTOR.last_success < POLL_SECONDS * 3
+            with COLLECTOR.lock:
+                has_snapshot = COLLECTOR.last_success > 0
+                scan_running = COLLECTOR.poll_in_progress
+                snapshot_age = time.time() - COLLECTOR.last_success
+            ready = has_snapshot and (scan_running or snapshot_age < POLL_SECONDS * 3)
             body = b"ready\n" if ready else b"waiting for a complete metrics poll\n"
             self.send_response(200 if ready else 503)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
