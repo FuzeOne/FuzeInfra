@@ -2060,6 +2060,8 @@ runnerObservability:
   historyPollIntervalSeconds: 900
   historyDays: 30
   historyMaxPages: 10
+  historyApiWorkers: 8
+  historyQueueRunsPerRepo: 5
   staleRunAgeHours: 24
   githubOrg: FuzeOne
   arcNamespace: arc-runners

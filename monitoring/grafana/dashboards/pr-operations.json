@@ -435,7 +435,7 @@
     {
       "id": 9,
       "type": "table",
-      "title": "Approx. Average Workflow Queue Time by Repo & Workflow",
+      "title": "Average Workflow Queue Time by Repo & Workflow",
       "description": "Approximation: workflow start time minus workflow creation time. The GitHub Actions API does not expose an exact per-job queued_at value here.",
       "gridPos": {
         "x": 12,
@@ -450,7 +450,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (repository,workflow) (fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum by (repository,workflow) (fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum by (repository,workflow) (fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum by (repository,workflow) (fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
