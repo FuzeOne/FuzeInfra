@@ -39,10 +39,17 @@ this Deployment.
 GitHub discovery polls current FuzeOne runs and runner state at a configurable
 60-second target interval (`runnerObservability.pollIntervalSeconds`). The
 poller measures each scan and immediately starts the next scan if the scan
-itself takes longer than the target. A freshness panel and poll-duration
-telemetry show that case instead of suggesting a one-minute scan completed
-when it did not. Failed polls retain the last complete snapshot and expose a
-failure indicator rather than presenting partial counts as current.
+itself takes longer than the target. It fetches job details for separate runs
+concurrently (bounded to 12 workers) and reuses details for stable queued runs
+until the workflow run changes state. Job details for running workflows refresh
+on the configured interval. Runner state, workflow-run lists, and Kubernetes
+capacity are still refreshed on every current-state poll. This avoids repeating
+hundreds of unchanged job-detail API requests each minute. A freshness panel
+and poll-duration telemetry show when scans exceed the target instead of
+suggesting a one-minute scan completed when it did not. Failed polls retain the
+last complete snapshot and expose a failure indicator rather than presenting
+partial counts as current. During a scan, the last complete snapshot remains
+scrapeable and `poll_in_progress` reports that an update is underway.
 
 Historical metrics refresh every 15 minutes by default over a rolling 30-day
 window. Per-repository history is bounded to 1,000 closed PRs and 1,000

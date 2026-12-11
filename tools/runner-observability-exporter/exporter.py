@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -28,6 +29,8 @@ HISTORY_POLL_SECONDS = max(300, int(os.environ.get("HISTORY_POLL_INTERVAL_SECOND
 HISTORY_DAYS = max(1, int(os.environ.get("HISTORY_DAYS", "30")))
 HISTORY_MAX_PAGES = max(1, int(os.environ.get("HISTORY_MAX_PAGES", "10")))
 STALE_RUN_AGE_HOURS = max(1, int(os.environ.get("STALE_RUN_AGE_HOURS", "24")))
+JOB_DETAIL_REFRESH_SECONDS = max(30, int(os.environ.get("JOB_DETAIL_REFRESH_SECONDS", str(POLL_SECONDS))))
+JOB_API_WORKERS = min(16, max(1, int(os.environ.get("JOB_API_WORKERS", "12"))))
 PORT = int(os.environ.get("LISTEN_PORT", "9120"))
 USER_AGENT = "fuzeinfra-runner-observability-exporter"
 LOG = logging.getLogger("runner-observability")
@@ -73,6 +76,16 @@ def _https_opener(context: ssl.SSLContext | None = None) -> urllib.request.Opene
 
 
 GITHUB_OPENER = _https_opener()
+THREAD_OPENERS = threading.local()
+JOB_DETAILS_CACHE: dict[int, tuple[str, str, float, list[dict] | None]] = {}
+
+
+def _thread_opener() -> urllib.request.OpenerDirector:
+    opener = getattr(THREAD_OPENERS, "opener", None)
+    if opener is None:
+        opener = _https_opener()
+        THREAD_OPENERS.opener = opener
+    return opener
 
 
 def _json_request(url: str, *, token: str | None = None, method: str = "GET", body: dict | None = None,
@@ -238,6 +251,52 @@ def _age_seconds(value: str | None) -> float | None:
     return max(0.0, time.time() - timestamp)
 
 
+def _run_job_details(task: tuple[str, dict, str]) -> list[dict] | None:
+    """Fetch a run's jobs with a bounded cache for stable queued runs.
+
+    A queued workflow run cannot have a runner-assigned job until its run status changes,
+    so its job labels/status are stable enough to reuse. In-progress runs refresh on the
+    configured short interval. This avoids repeating hundreds of identical detail calls
+    every current-state poll while keeping runner registration and workflow-run counts
+    on the normal poll cadence.
+    """
+    full_name, run, token = task
+    run_id = run.get("id")
+    if not isinstance(run_id, int):
+        return []
+    status = str(run.get("status") or "")
+    now = time.monotonic()
+    cached = JOB_DETAILS_CACHE.get(run_id)
+    if cached and cached[0] == full_name and cached[1] == status:
+        if status == "queued":
+            if cached[3] is not None or now - cached[2] < 15:
+                return cached[3]
+        elif now - cached[2] < JOB_DETAIL_REFRESH_SECONDS:
+            return cached[3]
+
+    jobs: list[dict] = []
+    page = 1
+    opener = _thread_opener()
+    while True:
+        url = f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs/{run_id}/jobs?per_page=100&page={page}"
+        try:
+            data, _ = _json_request(url, token=token, opener=opener)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                JOB_DETAILS_CACHE[run_id] = (full_name, status, now, None)
+                return None
+            raise
+        batch = data.get("jobs", []) if isinstance(data, dict) else []
+        if not isinstance(batch, list):
+            raise PollError("GitHub returned an invalid workflow-job response")
+        jobs.extend(job for job in batch if isinstance(job, dict))
+        if len(batch) < 100:
+            break
+        page += 1
+    JOB_DETAILS_CACHE[run_id] = (full_name, status, time.monotonic(), jobs)
+    return jobs
+
+
 def _snapshot() -> dict[str, object]:
     token = _github_token()
     groups = _github_pages(f"/orgs/{ORG}/actions/runner-groups", token, "runner_groups")
@@ -292,6 +351,8 @@ def _snapshot() -> dict[str, object]:
             break
         page += 1
 
+    run_tasks: list[tuple[str, str, dict]] = []
+    seen_run_ids: set[int] = set()
     for repo in repo_rows:
         full_name = repo.get("full_name")
         if not isinstance(full_name, str):
@@ -327,6 +388,7 @@ def _snapshot() -> dict[str, object]:
             run_id = run.get("id")
             if not isinstance(run_id, int):
                 continue
+            seen_run_ids.add(run_id)
             workflow = str(run.get("name") or "unknown")[:100]
             workflows.add((repo_name, workflow))
             run_status = str(run.get("status") or "")
@@ -341,45 +403,49 @@ def _snapshot() -> dict[str, object]:
                 queued_workflow_runs.setdefault((ORG, repo_name, workflow), set()).add(run_id)
             elif run_status == "in_progress":
                 running_workflow_runs.setdefault((ORG, repo_name, workflow), set()).add(run_id)
-            page = 1
-            while True:
-                url = f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs/{run_id}/jobs?per_page=100&page={page}"
-                try:
-                    data, _ = _json_request(url, token=token)
-                except urllib.error.HTTPError as exc:
-                    if exc.code == 404:
-                        # GitHub can expose a queued run before its job list is
-                        # materialized. Keep the run visible, but don't invent
-                        # a queued job count or guess its runner pool.
-                        if run_status == "queued":
-                            queue_runs.setdefault((ORG, repo_name, workflow, "unmapped", "unmapped"), set()).add(run_id)
-                        break
-                    raise
-                jobs = data.get("jobs", []) if isinstance(data, dict) else []
-                if not isinstance(jobs, list):
-                    raise PollError("GitHub returned an invalid workflow-job response")
-                for job in jobs:
-                    if not isinstance(job, dict) or job.get("status") not in ("queued", "in_progress"):
-                        continue
-                    labels = job.get("labels", [])
-                    labels = [str(label) for label in labels] if isinstance(labels, list) else []
-                    pool, runner_group = _job_pool(labels)
-                    key = (ORG, repo_name, workflow, pool, runner_group)
-                    aggregate_key = (ORG, repo_name, workflow, pool, runner_group)
-                    if job.get("status") == "queued":
-                        queue_jobs[key] = queue_jobs.get(key, 0) + 1
-                        queue_jobs_by_pool[(ORG, pool, runner_group)] = queue_jobs_by_pool.get((ORG, pool, runner_group), 0) + 1
-                        queue_runs.setdefault(aggregate_key, set()).add(run_id)
-                        age = _age_seconds(run.get("created_at"))
-                        if age is not None:
-                            queue_oldest_age[aggregate_key] = max(queue_oldest_age.get(aggregate_key, 0.0), age)
-                    else:
-                        running_jobs[key] = running_jobs.get(key, 0) + 1
-                        running_jobs_by_pool[(ORG, pool, runner_group)] = running_jobs_by_pool.get((ORG, pool, runner_group), 0) + 1
-                        running_runs.setdefault(aggregate_key, set()).add(run_id)
-                if len(jobs) < 100:
-                    break
-                page += 1
+            run_tasks.append((full_name, repo_name, run))
+
+    # Jobs are a separate endpoint per run. Fetch those details concurrently on the
+    # initial pass, then reuse stable queued-run details until the run itself starts.
+    # This keeps the configured one-minute poll from repeating hundreds of identical
+    # job-detail requests while preserving frequent refresh for in-progress runs.
+    tasks = [(full_name, run, token) for full_name, _repo_name, run in run_tasks]
+    with ThreadPoolExecutor(max_workers=JOB_API_WORKERS) as executor:
+        job_results = executor.map(_run_job_details, tasks)
+        for (full_name, repo_name, run), jobs in zip(run_tasks, job_results):
+            run_id = run["id"]
+            workflow = str(run.get("name") or "unknown")[:100]
+            if jobs is None:
+                # GitHub can expose a queued run before its job list is materialized.
+                # Keep it visible, but don't invent a queued-job count or pool.
+                if run.get("status") == "queued":
+                    queue_runs.setdefault((ORG, repo_name, workflow, "unmapped", "unmapped"), set()).add(run_id)
+                continue
+            for job in jobs:
+                if job.get("status") not in ("queued", "in_progress"):
+                    continue
+                labels = job.get("labels", [])
+                labels = [str(label) for label in labels] if isinstance(labels, list) else []
+                pool, runner_group = _job_pool(labels)
+                key = (ORG, repo_name, workflow, pool, runner_group)
+                aggregate_key = key
+                if job.get("status") == "queued":
+                    queue_jobs[key] = queue_jobs.get(key, 0) + 1
+                    pool_key = (ORG, pool, runner_group)
+                    queue_jobs_by_pool[pool_key] = queue_jobs_by_pool.get(pool_key, 0) + 1
+                    queue_runs.setdefault(aggregate_key, set()).add(run_id)
+                    age = _age_seconds(run.get("created_at"))
+                    if age is not None:
+                        queue_oldest_age[aggregate_key] = max(queue_oldest_age.get(aggregate_key, 0.0), age)
+                else:
+                    running_jobs[key] = running_jobs.get(key, 0) + 1
+                    pool_key = (ORG, pool, runner_group)
+                    running_jobs_by_pool[pool_key] = running_jobs_by_pool.get(pool_key, 0) + 1
+                    running_runs.setdefault(aggregate_key, set()).add(run_id)
+    now_mono = time.monotonic()
+    for run_id, cached in list(JOB_DETAILS_CACHE.items()):
+        if run_id not in seen_run_ids and now_mono - cached[2] > 86400:
+            JOB_DETAILS_CACHE.pop(run_id, None)
 
     kube_opener, kube_root, kube_token = _kube_api()
     namespace = urllib.parse.quote(ARC_NAMESPACE, safe="")
@@ -565,6 +631,7 @@ class Collector:
         self.last_error = "not_started"
         self.poll_duration = 0.0
         self.poll_interval = POLL_SECONDS
+        self.poll_in_progress = False
         self.history: dict[str, object] = {}
         self.history_last_success = 0.0
         self.history_errors = 0
@@ -572,6 +639,8 @@ class Collector:
 
     def poll_once(self) -> None:
         started = time.monotonic()
+        with self.lock:
+            self.poll_in_progress = True
         try:
             fresh = _snapshot()
         except Exception as exc:  # keep scrape available and expose sanitized status
@@ -579,6 +648,7 @@ class Collector:
                 self.errors += 1
                 self.last_error = type(exc).__name__
                 self.poll_duration = time.monotonic() - started
+                self.poll_in_progress = False
             LOG.warning("runner metrics poll failed (%s): %s", type(exc).__name__, str(exc)[:160])
             return
         with self.lock:
@@ -586,6 +656,7 @@ class Collector:
             self.last_success = time.time()
             self.last_error = ""
             self.poll_duration = time.monotonic() - started
+            self.poll_in_progress = False
 
     def poll_history(self) -> None:
         started = time.monotonic()
@@ -608,6 +679,8 @@ class Collector:
             last_success = self.last_success
             errors = self.errors
             last_error = self.last_error
+            poll_in_progress = self.poll_in_progress
+            poll_duration = self.poll_duration
         lines = [
             "# HELP fuze_runner_group_runners Registered GitHub runners by group and online/busy state.",
             "# TYPE fuze_runner_group_runners gauge",
@@ -786,16 +859,22 @@ class Collector:
             f"fuze_runner_observability_poll_errors_total {errors}",
             "# HELP fuze_runner_observability_poll_ok Whether the most recent complete poll succeeded.",
             "# TYPE fuze_runner_observability_poll_ok gauge",
-            f"fuze_runner_observability_poll_ok {int(not last_error and last_success > 0 and time.time() - last_success < POLL_SECONDS * 3)}",
+            f"fuze_runner_observability_poll_ok {int(not last_error and last_success > 0 and (poll_in_progress or time.time() - last_success < POLL_SECONDS * 3))}",
             "# HELP fuze_runner_observability_poll_interval_seconds Configured target interval between complete polls.",
             "# TYPE fuze_runner_observability_poll_interval_seconds gauge",
             f"fuze_runner_observability_poll_interval_seconds {self.poll_interval}",
+            "# HELP fuze_runner_observability_poll_in_progress Whether a current-state scan is running.",
+            "# TYPE fuze_runner_observability_poll_in_progress gauge",
+            f"fuze_runner_observability_poll_in_progress {int(poll_in_progress)}",
+            "# HELP fuze_runner_job_detail_refresh_interval_seconds Refresh target for job details on in-progress runs; stable queued runs refresh when the workflow-run state changes.",
+            "# TYPE fuze_runner_job_detail_refresh_interval_seconds gauge",
+            f"fuze_runner_job_detail_refresh_interval_seconds {JOB_DETAIL_REFRESH_SECONDS}",
             "# HELP fuze_runner_stale_run_age_threshold_seconds Configured threshold for separating stale queued runs from actionable queue demand.",
             "# TYPE fuze_runner_stale_run_age_threshold_seconds gauge",
             f"fuze_runner_stale_run_age_threshold_seconds {STALE_RUN_AGE_HOURS * 3600}",
             "# HELP fuze_runner_observability_poll_duration_seconds Duration of the latest complete current-state poll.",
             "# TYPE fuze_runner_observability_poll_duration_seconds gauge",
-            f"fuze_runner_observability_poll_duration_seconds {self.poll_duration:.3f}",
+            f"fuze_runner_observability_poll_duration_seconds {poll_duration:.3f}",
             "",
         ])
         with self.lock:
@@ -877,7 +956,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
         elif self.path == "/readyz":
-            ready = COLLECTOR.last_success > 0 and time.time() - COLLECTOR.last_success < POLL_SECONDS * 3
+            with COLLECTOR.lock:
+                has_snapshot = COLLECTOR.last_success > 0
+                scan_running = COLLECTOR.poll_in_progress
+                snapshot_age = time.time() - COLLECTOR.last_success
+            ready = has_snapshot and (scan_running or snapshot_age < POLL_SECONDS * 3)
             body = b"ready\n" if ready else b"waiting for a complete metrics poll\n"
             self.send_response(200 if ready else 503)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
