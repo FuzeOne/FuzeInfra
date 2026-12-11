@@ -28,6 +28,8 @@ POLL_SECONDS = max(15, int(os.environ.get("POLL_INTERVAL_SECONDS", "60")))
 HISTORY_POLL_SECONDS = max(300, int(os.environ.get("HISTORY_POLL_INTERVAL_SECONDS", "900")))
 HISTORY_DAYS = max(1, int(os.environ.get("HISTORY_DAYS", "30")))
 HISTORY_MAX_PAGES = max(1, int(os.environ.get("HISTORY_MAX_PAGES", "10")))
+HISTORY_API_WORKERS = min(12, max(1, int(os.environ.get("HISTORY_API_WORKERS", "8"))))
+HISTORY_QUEUE_RUNS_PER_REPO = min(20, max(1, int(os.environ.get("HISTORY_QUEUE_RUNS_PER_REPO", "5"))))
 STALE_RUN_AGE_HOURS = max(1, int(os.environ.get("STALE_RUN_AGE_HOURS", "24")))
 JOB_DETAIL_REFRESH_SECONDS = max(30, int(os.environ.get("JOB_DETAIL_REFRESH_SECONDS", str(POLL_SECONDS))))
 JOB_API_WORKERS = min(16, max(1, int(os.environ.get("JOB_API_WORKERS", "12"))))
@@ -133,12 +135,13 @@ def _github_token() -> str:
     return token
 
 
-def _github_pages(path: str, token: str, key: str, *, max_pages: int | None = None) -> list[dict]:
+def _github_pages(path: str, token: str, key: str, *, max_pages: int | None = None,
+                  opener: urllib.request.OpenerDirector = GITHUB_OPENER) -> list[dict]:
     rows: list[dict] = []
     page = 1
     while True:
         url = f"{API}{path}{'&' if '?' in path else '?'}per_page=100&page={page}"
-        data, _ = _json_request(url, token=token)
+        data, _ = _json_request(url, token=token, opener=opener)
         batch = data.get(key, []) if isinstance(data, dict) else []
         if not isinstance(batch, list):
             raise PollError("GitHub returned an invalid paginated response")
@@ -524,6 +527,103 @@ def _snapshot() -> dict[str, object]:
     }
 
 
+def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: str) -> tuple[str, dict[tuple[str, str], list[tuple[float | None, float]]], dict[str, list[float]], int, int] | None:
+    full_name = repo.get("full_name")
+    if not isinstance(full_name, str):
+        return None
+    name = full_name.split("/", 1)[-1]
+    opener = _thread_opener()
+    try:
+        runs = _github_pages(
+            f"/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs?status=completed&created={cutoff}..*",
+            token,
+            "workflow_runs",
+            max_pages=HISTORY_MAX_PAGES,
+            opener=opener,
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            # Actions may be disabled for a repository while its PR history
+            # remains available. Keep collecting PR metrics.
+            runs = []
+        else:
+            raise
+
+    pulls: list[dict] = []
+    for page in range(1, HISTORY_MAX_PAGES + 1):
+        data, _ = _json_request(
+            f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}",
+            token=token,
+            opener=opener,
+        )
+        if not isinstance(data, list):
+            raise PollError("GitHub returned an invalid pull-request response")
+        pulls.extend(row for row in data if isinstance(row, dict))
+        if len(data) < 100:
+            break
+        # The closed-PR list is sorted by most recently updated. Once its
+        # oldest record is outside the requested window, older pages add
+        # no useful samples and waste API budget.
+        oldest_update = data[-1].get("updated_at") if isinstance(data[-1], dict) else None
+        oldest_age = _age_seconds(oldest_update)
+        if oldest_age is not None and oldest_age > HISTORY_DAYS * 86400:
+            break
+
+    workflow_samples: dict[tuple[str, str], list[tuple[float | None, float]]] = {}
+    for run_index, run in enumerate(runs):
+        created = run.get("created_at")
+        started = run.get("run_started_at")
+        finished = run.get("updated_at")
+        created_age = _age_seconds(created)
+        if created_age is None or created_age > HISTORY_DAYS * 86400 or not started or not finished:
+            continue
+        duration = max(0.0, (datetime.fromisoformat(finished.replace("Z", "+00:00")) - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds())
+        key = (name, str(run.get("name") or "unknown")[:100])
+        # Workflow-level created_at/run_started_at are often identical, even
+        # when its jobs waited for a runner. Use actual job timestamps for a
+        # bounded recent sample instead of reporting misleading zero waits.
+        if run_index < HISTORY_QUEUE_RUNS_PER_REPO and isinstance(run.get("id"), int):
+            jobs = _github_pages(
+                f"/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs/{run['id']}/jobs",
+                token,
+                "jobs",
+                max_pages=HISTORY_MAX_PAGES,
+                opener=opener,
+            )
+            job_queues: list[float] = []
+            for job in jobs:
+                job_created = job.get("created_at")
+                job_started = job.get("started_at")
+                if not job_created or not job_started:
+                    continue
+                job_queues.append(max(0.0, (datetime.fromisoformat(job_started.replace("Z", "+00:00")) - datetime.fromisoformat(job_created.replace("Z", "+00:00"))).total_seconds()))
+            queue = sum(job_queues) / len(job_queues) if job_queues else None
+        else:
+            queue = None
+        workflow_samples.setdefault(key, []).append((queue, duration))
+
+    pr_samples: list[float] = []
+    pr_closed = 0
+    pr_merged = 0
+    for pull in pulls:
+        created = pull.get("created_at")
+        merged = pull.get("merged_at")
+        closed = pull.get("closed_at")
+        if created and closed:
+            closed_age = _age_seconds(closed)
+            if closed_age is not None and closed_age <= HISTORY_DAYS * 86400:
+                pr_closed += 1
+        if not merged:
+            continue
+        age = _age_seconds(merged)
+        if age is None or age > HISTORY_DAYS * 86400:
+            continue
+        merge_seconds = max(0.0, (datetime.fromisoformat(merged.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
+        pr_samples.append(merge_seconds)
+        pr_merged += 1
+    return name, workflow_samples, {name: pr_samples}, pr_merged, pr_closed
+
+
 def _history_snapshot() -> dict[str, object]:
     """Rolling historical aggregates from completed Actions runs and merged PRs."""
     token = _github_token()
@@ -538,77 +638,26 @@ def _history_snapshot() -> dict[str, object]:
         if len(batch) < 100:
             break
         page += 1
-    workflow_samples: dict[tuple[str, str], list[tuple[float, float]]] = {}
+
+    workflow_samples: dict[tuple[str, str], list[tuple[float | None, float]]] = {}
     pr_samples: dict[str, list[float]] = {}
     pr_merged: dict[str, int] = {}
     pr_closed: dict[str, int] = {}
-    for repo in repositories:
-        full_name = repo.get("full_name")
-        if not isinstance(full_name, str):
-            continue
-        name = full_name.split("/", 1)[-1]
-        pr_merged.setdefault(name, 0)
-        pr_closed.setdefault(name, 0)
-        try:
-            runs = _github_pages(
-                f"/repos/{urllib.parse.quote(full_name, safe='/')}/actions/runs?status=completed&created={cutoff}..*",
-                token,
-                "workflow_runs",
-                max_pages=HISTORY_MAX_PAGES,
-            )
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                # Actions may be disabled for a repository while its PR
-                # history remains available. Keep collecting PR metrics.
-                runs = []
-            else:
-                raise
-        pulls: list[dict] = []
-        for page in range(1, HISTORY_MAX_PAGES + 1):
-            data, _ = _json_request(
-                f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}",
-                token=token,
-            )
-            if not isinstance(data, list):
-                raise PollError("GitHub returned an invalid pull-request response")
-            batch = data
-            pulls.extend(row for row in batch if isinstance(row, dict))
-            if len(batch) < 100:
-                break
-            # The closed-PR list is sorted by most recently updated. Once its
-            # oldest record is outside the requested window, older pages add
-            # no useful samples and waste API budget.
-            oldest_update = batch[-1].get("updated_at") if isinstance(batch[-1], dict) else None
-            oldest_age = _age_seconds(oldest_update)
-            if oldest_age is not None and oldest_age > HISTORY_DAYS * 86400:
-                break
-        for run in runs:
-            created = run.get("created_at")
-            started = run.get("run_started_at")
-            finished = run.get("updated_at")
-            created_age = _age_seconds(created)
-            if created_age is None or created_age > HISTORY_DAYS * 86400 or not started or not finished:
+    with ThreadPoolExecutor(max_workers=HISTORY_API_WORKERS) as executor:
+        results = executor.map(
+            lambda repo: _history_repo_snapshot(repo, token, cutoff_epoch, cutoff),
+            repositories,
+        )
+        for result in results:
+            if result is None:
                 continue
-            queue = max(0.0, (datetime.fromisoformat(started.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
-            duration = max(0.0, (datetime.fromisoformat(finished.replace("Z", "+00:00")) - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds())
-            key = (name, str(run.get("name") or "unknown")[:100])
-            workflow_samples.setdefault(key, []).append((queue, duration))
-        for pull in pulls:
-            created = pull.get("created_at")
-            merged = pull.get("merged_at")
-            closed = pull.get("closed_at")
-            if created and closed:
-                closed_age = _age_seconds(closed)
-                if closed_age is not None and closed_age <= HISTORY_DAYS * 86400:
-                    pr_closed[name] = pr_closed.get(name, 0) + 1
-            if not merged:
-                continue
-            age = _age_seconds(merged)
-            if age is None or age > HISTORY_DAYS * 86400:
-                continue
-            merge_seconds = max(0.0, (datetime.fromisoformat(merged.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
-            pr_samples.setdefault(name, []).append(merge_seconds)
-            pr_merged[name] = pr_merged.get(name, 0) + 1
+            name, repo_workflow_samples, repo_pr_samples, merged_count, closed_count = result
+            pr_samples.update(repo_pr_samples)
+            pr_merged[name] = merged_count
+            pr_closed[name] = closed_count
+            for key, samples in repo_workflow_samples.items():
+                workflow_samples.setdefault(key, []).extend(samples)
+
     return {
         "workflow_samples": workflow_samples,
         "pr_samples": pr_samples,
@@ -889,11 +938,21 @@ class Collector:
         for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
             lines.append(f'fuze_runner_workflow_average_duration_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[1] for x in samples)/len(samples):.3f}')
         lines.extend([
-            "# HELP fuze_runner_workflow_average_queue_seconds Average created-to-started time for completed workflow runs in the rolling history window.",
+            "# HELP fuze_runner_workflow_average_queue_seconds Average job creation-to-start time for a recent sample of completed workflow runs.",
             "# TYPE fuze_runner_workflow_average_queue_seconds gauge",
         ])
         for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
-            lines.append(f'fuze_runner_workflow_average_queue_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[0] for x in samples)/len(samples):.3f}')
+            queue_samples = [sample[0] for sample in samples if sample[0] is not None]
+            if queue_samples:
+                lines.append(f'fuze_runner_workflow_average_queue_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(queue_samples)/len(queue_samples):.3f}')
+        lines.extend([
+            "# HELP fuze_runner_workflow_queue_samples Recent workflow runs with job queue timestamps contributing to queue averages.",
+            "# TYPE fuze_runner_workflow_queue_samples gauge",
+        ])
+        for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
+            queue_samples = sum(1 for sample in samples if sample[0] is not None)
+            if queue_samples:
+                lines.append(f'fuze_runner_workflow_queue_samples{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {queue_samples}')
         lines.extend([
             "# HELP fuze_runner_workflow_completed_samples Completed workflow runs contributing to rolling averages.",
             "# TYPE fuze_runner_workflow_completed_samples gauge",
@@ -932,6 +991,12 @@ class Collector:
             "# HELP fuze_runner_history_poll_interval_seconds Configured interval between rolling history refreshes.",
             "# TYPE fuze_runner_history_poll_interval_seconds gauge",
             f"fuze_runner_history_poll_interval_seconds {HISTORY_POLL_SECONDS}",
+            "# HELP fuze_runner_history_api_workers Maximum concurrent repository history scans.",
+            "# TYPE fuze_runner_history_api_workers gauge",
+            f"fuze_runner_history_api_workers {HISTORY_API_WORKERS}",
+            "# HELP fuze_runner_history_queue_runs_per_repository Recent completed runs per repository sampled for job queue time.",
+            "# TYPE fuze_runner_history_queue_runs_per_repository gauge",
+            f"fuze_runner_history_queue_runs_per_repository {HISTORY_QUEUE_RUNS_PER_REPO}",
             "# HELP fuze_runner_history_window_days Configured rolling history window in days.",
             "# TYPE fuze_runner_history_window_days gauge",
             f"fuze_runner_history_window_days {HISTORY_DAYS}",

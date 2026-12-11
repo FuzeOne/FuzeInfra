@@ -54,8 +54,19 @@ scrapeable and `poll_in_progress` reports that an update is underway.
 Historical metrics refresh every 15 minutes by default over a rolling 30-day
 window. Per-repository history is bounded to 1,000 closed PRs and 1,000
 completed workflow runs per refresh; PR paging stops once it reaches records
-outside the window. Prometheus retains samples collected since deployment, so
-Grafana can graph these rolling values over time from that point onward.
+outside the window. Repository scans run concurrently with a bounded worker
+pool (8 workers by default, configurable with `HISTORY_API_WORKERS`, capped at
+12) so a fresh exporter can populate averages without waiting for a sequential
+organization-wide scan. The active worker limit is exposed as
+`fuze_runner_history_api_workers`. Workflow duration uses workflow-run
+timestamps. Queue time uses job creation-to-start timestamps from the five most
+recent completed runs per repository by default (configurable with
+`HISTORY_QUEUE_RUNS_PER_REPO`, capped at 20), because GitHub often gives a
+workflow run identical creation and start timestamps even while its jobs wait
+for a runner. The sampled-run count is exposed as
+`fuze_runner_workflow_queue_samples`. Prometheus retains samples collected since
+deployment, so Grafana can graph these rolling values over time from that point
+onward.
 Queued jobs and queued workflow runs are separate metrics because one run can
 contain several jobs. Runs queued longer than the configurable 24-hour stale
 threshold are counted separately and omitted from active job-detail scans, so

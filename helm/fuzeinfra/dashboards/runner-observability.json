@@ -3469,7 +3469,7 @@
     {
       "id": 35,
       "type": "stat",
-      "title": "Approx. Average Workflow Queue Time",
+      "title": "Average Workflow Queue Time",
       "description": "Approximation: workflow start time minus workflow creation time; exact job queue timestamps are not available from this Actions endpoint.",
       "gridPos": {
         "x": 12,
@@ -3484,7 +3484,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum(fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
           "instant": true,
           "legendFormat": "mean",
           "datasource": {

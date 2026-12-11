@@ -120,6 +120,10 @@ spec:
               value: {{ .Values.runnerObservability.historyDays | quote }}
             - name: HISTORY_MAX_PAGES
               value: {{ .Values.runnerObservability.historyMaxPages | quote }}
+            - name: HISTORY_API_WORKERS
+              value: {{ .Values.runnerObservability.historyApiWorkers | quote }}
+            - name: HISTORY_QUEUE_RUNS_PER_REPO
+              value: {{ .Values.runnerObservability.historyQueueRunsPerRepo | quote }}
             - name: STALE_RUN_AGE_HOURS
               value: {{ .Values.runnerObservability.staleRunAgeHours | quote }}
             - name: LISTEN_PORT
