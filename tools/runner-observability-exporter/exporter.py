@@ -26,6 +26,7 @@ ORG = os.environ.get("GITHUB_ORG", "FuzeOne")
 ARC_NAMESPACE = os.environ.get("ARC_NAMESPACE", "arc-runners")
 POLL_SECONDS = max(15, int(os.environ.get("POLL_INTERVAL_SECONDS", "60")))
 HISTORY_POLL_SECONDS = max(300, int(os.environ.get("HISTORY_POLL_INTERVAL_SECONDS", "900")))
+HISTORY_RETRY_SECONDS = max(30, int(os.environ.get("HISTORY_RETRY_INTERVAL_SECONDS", "60")))
 HISTORY_DAYS = max(1, int(os.environ.get("HISTORY_DAYS", "30")))
 HISTORY_MAX_PAGES = max(1, int(os.environ.get("HISTORY_MAX_PAGES", "10")))
 HISTORY_API_WORKERS = min(12, max(1, int(os.environ.get("HISTORY_API_WORKERS", "8"))))
@@ -80,6 +81,11 @@ def _https_opener(context: ssl.SSLContext | None = None) -> urllib.request.Opene
 GITHUB_OPENER = _https_opener()
 THREAD_OPENERS = threading.local()
 JOB_DETAILS_CACHE: dict[int, tuple[str, str, float, list[dict] | None]] = {}
+API_CACHE_MAX_AGE_SECONDS = max(60, int(os.environ.get("API_CACHE_MAX_AGE_SECONDS", "86400")))
+API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS = max(60, int(os.environ.get("API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS", "600")))
+HTTP_RESPONSE_CACHE: dict[str, tuple[object, dict[str, str], float]] = {}
+HTTP_RESPONSE_CACHE_LOCK = threading.Lock()
+API_RATE_LIMIT_FALLBACKS = 0
 
 
 def _thread_opener() -> urllib.request.OpenerDirector:
@@ -99,6 +105,15 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": USER_AGENT,
     }
+    cached: tuple[object, dict[str, str], float] | None = None
+    cacheable = method == "GET" and url.startswith(API + "/")
+    if cacheable:
+        with HTTP_RESPONSE_CACHE_LOCK:
+            cached = HTTP_RESPONSE_CACHE.get(url)
+        if cached and time.monotonic() - cached[2] <= API_CACHE_MAX_AGE_SECONDS:
+            etag = cached[1].get("ETag") or cached[1].get("Etag")
+            if etag:
+                headers["If-None-Match"] = etag
     if token:
         headers["Authorization"] = f"Bearer {token}"
     payload = json.dumps(body).encode() if body is not None else None
@@ -107,8 +122,35 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
     request = urllib.request.Request(url, data=payload, headers=headers, method=method)
     try:
         with opener.open(request, timeout=20) as response:
-            return json.loads(response.read().decode("utf-8")), dict(response.headers.items())
+            data = json.loads(response.read().decode("utf-8"))
+            response_headers = dict(response.headers.items())
+            if cacheable:
+                with HTTP_RESPONSE_CACHE_LOCK:
+                    HTTP_RESPONSE_CACHE[url] = (data, response_headers, time.monotonic())
+            return data, response_headers
     except urllib.error.HTTPError as exc:
+        # GitHub conditional requests do not consume the installation's primary
+        # rate limit when the response is unchanged. Reuse only this exact URL's
+        # previously successful response; never turn an authorization failure
+        # into success.
+        if cacheable and exc.code == 304 and cached and time.monotonic() - cached[2] <= API_CACHE_MAX_AGE_SECONDS:
+            with HTTP_RESPONSE_CACHE_LOCK:
+                HTTP_RESPONSE_CACHE[url] = (cached[0], cached[1], time.monotonic())
+            return cached[0], cached[1]
+        # On a primary rate-limit response, keep the last good sample briefly so
+        # dashboards remain available until GitHub resets the quota. This is
+        # deliberately narrower than generic 403 handling and is bounded to ten
+        # minutes by default; permissions failures still fail closed.
+        if cacheable and exc.code == 403 and cached and time.monotonic() - cached[2] <= API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS:
+            try:
+                error = json.loads(exc.read().decode("utf-8"))
+            except Exception:
+                error = {}
+            if "rate limit exceeded" in str(error.get("message", "")).lower():
+                global API_RATE_LIMIT_FALLBACKS
+                with HTTP_RESPONSE_CACHE_LOCK:
+                    API_RATE_LIMIT_FALLBACKS += 1
+                return cached[0], {**cached[1], "X-Fuze-Rate-Limit-Cache": "1"}
         # Never include response bodies or credentials in logs/metrics.
         if exc.code == 404:
             raise
@@ -707,7 +749,7 @@ class Collector:
             self.poll_duration = time.monotonic() - started
             self.poll_in_progress = False
 
-    def poll_history(self) -> None:
+    def poll_history(self) -> bool:
         started = time.monotonic()
         try:
             fresh = _history_snapshot()
@@ -716,11 +758,12 @@ class Collector:
                 self.history_errors += 1
                 self.history_poll_duration = time.monotonic() - started
             LOG.warning("runner history poll failed (%s): %s", type(exc).__name__, str(exc)[:160])
-            return
+            return False
         with self.lock:
             self.history = fresh
             self.history_last_success = time.time()
             self.history_poll_duration = time.monotonic() - started
+        return True
 
     def render(self) -> str:
         with self.lock:
@@ -924,6 +967,9 @@ class Collector:
             "# HELP fuze_runner_observability_poll_duration_seconds Duration of the latest complete current-state poll.",
             "# TYPE fuze_runner_observability_poll_duration_seconds gauge",
             f"fuze_runner_observability_poll_duration_seconds {poll_duration:.3f}",
+            "# HELP fuze_runner_github_api_rate_limit_fallbacks_total GitHub primary-rate-limit responses served from a recently revalidated cached response.",
+            "# TYPE fuze_runner_github_api_rate_limit_fallbacks_total counter",
+            f"fuze_runner_github_api_rate_limit_fallbacks_total {API_RATE_LIMIT_FALLBACKS}",
             "",
         ])
         with self.lock:
@@ -936,7 +982,8 @@ class Collector:
             "# TYPE fuze_runner_workflow_average_duration_seconds gauge",
         ])
         for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
-            lines.append(f'fuze_runner_workflow_average_duration_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[1] for x in samples)/len(samples):.3f}')
+            if samples:
+                lines.append(f'fuze_runner_workflow_average_duration_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {sum(x[1] for x in samples)/len(samples):.3f}')
         lines.extend([
             "# HELP fuze_runner_workflow_average_queue_seconds Average job creation-to-start time for a recent sample of completed workflow runs.",
             "# TYPE fuze_runner_workflow_average_queue_seconds gauge",
@@ -972,7 +1019,8 @@ class Collector:
             "# TYPE fuze_runner_pr_merge_rate gauge",
         ])
         for repo, samples in sorted((history.get("pr_samples") or {}).items()):
-            lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
+            if samples:
+                lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
             lines.append(f'fuze_runner_pr_merge_samples{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {len(samples)}')
         for repo in sorted(set(history.get("pr_merged", {})) | set(history.get("pr_closed", {}))):
             lines.append(f'fuze_runner_pr_merged_count{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {history["pr_merged"].get(repo, 0)}')
@@ -991,6 +1039,9 @@ class Collector:
             "# HELP fuze_runner_history_poll_interval_seconds Configured interval between rolling history refreshes.",
             "# TYPE fuze_runner_history_poll_interval_seconds gauge",
             f"fuze_runner_history_poll_interval_seconds {HISTORY_POLL_SECONDS}",
+            "# HELP fuze_runner_history_retry_interval_seconds Retry interval after a failed history refresh.",
+            "# TYPE fuze_runner_history_retry_interval_seconds gauge",
+            f"fuze_runner_history_retry_interval_seconds {HISTORY_RETRY_SECONDS}",
             "# HELP fuze_runner_history_api_workers Maximum concurrent repository history scans.",
             "# TYPE fuze_runner_history_api_workers gauge",
             f"fuze_runner_history_api_workers {HISTORY_API_WORKERS}",
@@ -1057,8 +1108,9 @@ def _poll_loop() -> None:
 def _history_loop() -> None:
     while True:
         started = time.monotonic()
-        COLLECTOR.poll_history()
-        time.sleep(max(0.0, HISTORY_POLL_SECONDS - (time.monotonic() - started)))
+        succeeded = COLLECTOR.poll_history()
+        interval = HISTORY_POLL_SECONDS if succeeded else HISTORY_RETRY_SECONDS
+        time.sleep(max(0.0, interval - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":

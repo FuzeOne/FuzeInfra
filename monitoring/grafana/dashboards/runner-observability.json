@@ -61,7 +61,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"online\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"online\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -124,7 +124,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"idle\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"idle\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -187,7 +187,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"busy\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_group_runners{org=~\"$org\",pool=~\"$pool\",group=~\"$runner_group\",state=\"busy\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -252,7 +252,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_group_runners{org=~\"$org\",group=~\"$runner_group\",pool=~\"$pool\",state=\"offline\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_group_runners{org=~\"$org\",group=~\"$runner_group\",pool=~\"$pool\",state=\"offline\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -315,7 +315,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_running_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_running_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -384,7 +384,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -453,7 +453,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -516,7 +516,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -585,7 +585,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "max(fuze_runner_oldest_queued_workflow_age_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)",
+          "expr": "(max(fuze_runner_oldest_queued_workflow_age_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\",runner_group=~\"$runner_group\",pool=~\"$pool\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -2314,7 +2314,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(fuze_arc_runner_pending_pod_unschedulable{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\"}) or vector(0)",
+          "expr": "(sum(fuze_arc_runner_pending_pod_unschedulable{org=~\"$org\",pool=~\"$pool\",runner_group=~\"$runner_group\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -2679,7 +2679,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "time() - fuze_runner_observability_last_success_timestamp_seconds",
+          "expr": "time() - last_over_time(fuze_runner_observability_last_success_timestamp_seconds[30d])",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -2744,7 +2744,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "fuze_runner_observability_poll_ok",
+          "expr": "fuze_runner_observability_poll_ok or (vector(0) and on() (max(up{job=\"runner-observability\"}) == 0))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -3400,7 +3400,7 @@
       "id": 34,
       "type": "stat",
       "title": "Average Workflow Duration",
-      "description": "Rolling 30-day mean from completed GitHub Actions runs. Queue time is run creation to start; GitHub does not expose an exact per-job queue timestamp.",
+      "description": "Rolling 30-day mean of completed GitHub Actions workflow durations.",
       "gridPos": {
         "x": 0,
         "y": 74,
@@ -3414,7 +3414,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum(last_over_time(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d]) * on(org,repository,workflow) last_over_time(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])) / clamp_min(sum(last_over_time(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])),1)",
           "instant": true,
           "legendFormat": "mean",
           "datasource": {
@@ -3470,7 +3470,7 @@
       "id": 35,
       "type": "stat",
       "title": "Average Workflow Queue Time",
-      "description": "Approximation: workflow start time minus workflow creation time; exact job queue timestamps are not available from this Actions endpoint.",
+      "description": "Average of job creation-to-start times sampled from the latest completed workflow runs. Prometheus retains the rolling average samples over time.",
       "gridPos": {
         "x": 12,
         "y": 74,
@@ -3484,7 +3484,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum(last_over_time(fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d]) * on(org,repository,workflow) last_over_time(fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])) / clamp_min(sum(last_over_time(fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])),1)",
           "instant": true,
           "legendFormat": "mean",
           "datasource": {
@@ -3674,7 +3674,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - fuze_runner_history_last_success_timestamp_seconds",
+          "expr": "time() - last_over_time(fuze_runner_history_last_success_timestamp_seconds[30d])",
           "instant": true,
           "datasource": {
             "type": "prometheus",
@@ -3794,7 +3794,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_stale_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)",
+          "expr": "(sum(fuze_runner_stale_queued_workflow_runs{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) or vector(0)) and on() (max(fuze_runner_observability_poll_ok) == 1)",
           "instant": true,
           "datasource": {
             "type": "prometheus",

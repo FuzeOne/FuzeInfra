@@ -41,7 +41,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"})",
+          "expr": "sum(last_over_time(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}[30d]))",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -102,7 +102,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}) / clamp_min(sum(fuze_runner_pr_closed_count{org=~\"$org\",repository=~\"$repository\"}),1)",
+          "expr": "100 * sum(last_over_time(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}[30d])) / clamp_min(sum(last_over_time(fuze_runner_pr_closed_count{org=~\"$org\",repository=~\"$repository\"}[30d])),1)",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -163,7 +163,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"} * on(org,repository) fuze_runner_pr_merge_samples{org=~\"$org\",repository=~\"$repository\"}) / clamp_min(sum(fuze_runner_pr_merge_samples{org=~\"$org\",repository=~\"$repository\"}),1)",
+          "expr": "sum(last_over_time(fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"}[30d]) * on(org,repository) last_over_time(fuze_runner_pr_merge_samples{org=~\"$org\",repository=~\"$repository\"}[30d])) / clamp_min(sum(last_over_time(fuze_runner_pr_merge_samples{org=~\"$org\",repository=~\"$repository\"}[30d])),1)",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -225,7 +225,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum(last_over_time(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d]) * on(org,repository,workflow) last_over_time(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])) / clamp_min(sum(last_over_time(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])),1)",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -287,7 +287,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"})",
+          "expr": "sum(last_over_time(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}[30d]))",
           "instant": false,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -344,7 +344,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"}",
+          "expr": "last_over_time(fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"}[30d])",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -397,7 +397,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (repository,workflow) (fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum by (repository,workflow) (fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum by (repository,workflow) (last_over_time(fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d]) * on(org,repository,workflow) last_over_time(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])) / clamp_min(sum by (repository,workflow) (last_over_time(fuze_runner_workflow_completed_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])),1)",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -436,7 +436,7 @@
       "id": 9,
       "type": "table",
       "title": "Average Workflow Queue Time by Repo & Workflow",
-      "description": "Approximation: workflow start time minus workflow creation time. The GitHub Actions API does not expose an exact per-job queued_at value here.",
+      "description": "Average job creation-to-start time sampled from recent completed runs. The displayed rolling average is retained by Prometheus over time.",
       "gridPos": {
         "x": 12,
         "y": 13,
@@ -450,7 +450,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (repository,workflow) (fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"} * on(org,repository,workflow) fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}) / clamp_min(sum by (repository,workflow) (fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}),1)",
+          "expr": "sum by (repository,workflow) (last_over_time(fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d]) * on(org,repository,workflow) last_over_time(fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])) / clamp_min(sum by (repository,workflow) (last_over_time(fuze_runner_workflow_queue_samples{org=~\"$org\",repository=~\"$repository\",workflow=~\"$workflow\"}[30d])),1)",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -503,7 +503,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * fuze_runner_pr_merge_rate{org=~\"$org\",repository=~\"$repository\"}",
+          "expr": "100 * last_over_time(fuze_runner_pr_merge_rate{org=~\"$org\",repository=~\"$repository\"}[30d])",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -556,7 +556,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}",
+          "expr": "last_over_time(fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}[30d])",
           "instant": true,
           "legendFormat": "{{repository}}",
           "datasource": {
@@ -609,7 +609,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - fuze_runner_history_last_success_timestamp_seconds",
+          "expr": "time() - last_over_time(fuze_runner_history_last_success_timestamp_seconds[30d])",
           "instant": true,
           "datasource": {
             "type": "prometheus",
@@ -669,7 +669,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "fuze_runner_history_poll_ok",
+          "expr": "fuze_runner_history_poll_ok or (vector(0) and on() (max(up{job=\"runner-observability\"}) == 0))",
           "instant": true,
           "datasource": {
             "type": "prometheus",

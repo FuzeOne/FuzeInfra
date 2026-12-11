@@ -52,7 +52,9 @@ partial counts as current. During a scan, the last complete snapshot remains
 scrapeable and `poll_in_progress` reports that an update is underway.
 
 Historical metrics refresh every 15 minutes by default over a rolling 30-day
-window. Per-repository history is bounded to 1,000 closed PRs and 1,000
+window. Failed history refreshes retry after 60 seconds by default
+(`HISTORY_RETRY_INTERVAL_SECONDS`) instead of waiting another full history
+interval. Per-repository history is bounded to 1,000 closed PRs and 1,000
 completed workflow runs per refresh; PR paging stops once it reaches records
 outside the window. Repository scans run concurrently with a bounded worker
 pool (8 workers by default, configurable with `HISTORY_API_WORKERS`, capped at
@@ -66,14 +68,19 @@ workflow run identical creation and start timestamps even while its jobs wait
 for a runner. The sampled-run count is exposed as
 `fuze_runner_workflow_queue_samples`. Prometheus retains samples collected since
 deployment, so Grafana can graph these rolling values over time from that point
-onward.
+onward. GitHub GET requests are conditionally revalidated with ETags so unchanged
+runner, repository, run, job, and PR responses do not repeatedly consume the
+installation's primary API quota. If GitHub explicitly reports primary rate
+limiting, a recently cached response is used for at most ten minutes; other
+authorization failures remain errors and are surfaced through poll health.
 Queued jobs and queued workflow runs are separate metrics because one run can
 contain several jobs. Runs queued longer than the configurable 24-hour stale
 threshold are counted separately and omitted from active job-detail scans, so
 a historical orphan does not make actionable queue age look current. They are
-not cancelled automatically. Average workflow queue time is an approximation
-based on the difference between workflow creation and start timestamps; the
-Actions API does not provide an exact per-job queue timestamp in this endpoint.
+not cancelled automatically. Average workflow queue time uses job creation-to-
+start timestamps from recent completed workflow runs, not workflow-level
+creation/start timestamps. `fuze_runner_github_api_rate_limit_fallbacks_total`
+counts brief stale-cache responses used during a confirmed GitHub rate limit.
 PR time-to-merge uses creation-to-merge timestamps.
 
 The exporter’s polling interval controls dashboard freshness only. GitHub
