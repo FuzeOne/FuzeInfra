@@ -1555,6 +1555,9 @@ selfHealMetrics:
 runnerObservability:
   enabled: true
   pollIntervalSeconds: 60
+  # The exporter build workflow publishes the default-branch image as `main`.
+  # Keep production on that tag so a merge of exporter fixes rolls this workload.
+  tag: main
   historyPollIntervalSeconds: 900
   historyDays: 30
   historyMaxPages: 10
