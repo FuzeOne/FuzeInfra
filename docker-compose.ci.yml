@@ -23,3 +23,10 @@ services:
   # *.dev.local hostnames, so skip it in CI.
   dnsmasq:
     profiles: ["local-dns"]
+
+  # nginx binds ports 80 and 443. GitHub Actions Ubuntu runners already have
+  # a system service (typically apache2) listening on 0.0.0.0:443, so the
+  # container fails to start with "address already in use". No CI test uses
+  # nginx directly, so skip it in CI.
+  nginx:
+    profiles: ["reverse-proxy"]
