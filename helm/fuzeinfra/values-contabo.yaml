@@ -1559,6 +1559,7 @@ runnerObservability:
   # Keep production on that tag so a merge of exporter fixes rolls this workload.
   tag: main
   historyPollIntervalSeconds: 900
+  historyRetryIntervalSeconds: 60
   historyDays: 30
   historyMaxPages: 10
   historyApiWorkers: 8

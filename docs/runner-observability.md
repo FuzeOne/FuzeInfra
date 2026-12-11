@@ -52,7 +52,9 @@ partial counts as current. During a scan, the last complete snapshot remains
 scrapeable and `poll_in_progress` reports that an update is underway.
 
 Historical metrics refresh every 15 minutes by default over a rolling 30-day
-window. Per-repository history is bounded to 1,000 closed PRs and 1,000
+window. Failed history refreshes retry after 60 seconds by default
+(`HISTORY_RETRY_INTERVAL_SECONDS`) instead of waiting another full history
+interval. Per-repository history is bounded to 1,000 closed PRs and 1,000
 completed workflow runs per refresh; PR paging stops once it reaches records
 outside the window. Repository scans run concurrently with a bounded worker
 pool (8 workers by default, configurable with `HISTORY_API_WORKERS`, capped at

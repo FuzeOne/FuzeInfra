@@ -26,6 +26,7 @@ ORG = os.environ.get("GITHUB_ORG", "FuzeOne")
 ARC_NAMESPACE = os.environ.get("ARC_NAMESPACE", "arc-runners")
 POLL_SECONDS = max(15, int(os.environ.get("POLL_INTERVAL_SECONDS", "60")))
 HISTORY_POLL_SECONDS = max(300, int(os.environ.get("HISTORY_POLL_INTERVAL_SECONDS", "900")))
+HISTORY_RETRY_SECONDS = max(30, int(os.environ.get("HISTORY_RETRY_INTERVAL_SECONDS", "60")))
 HISTORY_DAYS = max(1, int(os.environ.get("HISTORY_DAYS", "30")))
 HISTORY_MAX_PAGES = max(1, int(os.environ.get("HISTORY_MAX_PAGES", "10")))
 HISTORY_API_WORKERS = min(12, max(1, int(os.environ.get("HISTORY_API_WORKERS", "8"))))
@@ -748,7 +749,7 @@ class Collector:
             self.poll_duration = time.monotonic() - started
             self.poll_in_progress = False
 
-    def poll_history(self) -> None:
+    def poll_history(self) -> bool:
         started = time.monotonic()
         try:
             fresh = _history_snapshot()
@@ -757,11 +758,12 @@ class Collector:
                 self.history_errors += 1
                 self.history_poll_duration = time.monotonic() - started
             LOG.warning("runner history poll failed (%s): %s", type(exc).__name__, str(exc)[:160])
-            return
+            return False
         with self.lock:
             self.history = fresh
             self.history_last_success = time.time()
             self.history_poll_duration = time.monotonic() - started
+        return True
 
     def render(self) -> str:
         with self.lock:
@@ -1035,6 +1037,9 @@ class Collector:
             "# HELP fuze_runner_history_poll_interval_seconds Configured interval between rolling history refreshes.",
             "# TYPE fuze_runner_history_poll_interval_seconds gauge",
             f"fuze_runner_history_poll_interval_seconds {HISTORY_POLL_SECONDS}",
+            "# HELP fuze_runner_history_retry_interval_seconds Retry interval after a failed history refresh.",
+            "# TYPE fuze_runner_history_retry_interval_seconds gauge",
+            f"fuze_runner_history_retry_interval_seconds {HISTORY_RETRY_SECONDS}",
             "# HELP fuze_runner_history_api_workers Maximum concurrent repository history scans.",
             "# TYPE fuze_runner_history_api_workers gauge",
             f"fuze_runner_history_api_workers {HISTORY_API_WORKERS}",
@@ -1101,8 +1106,9 @@ def _poll_loop() -> None:
 def _history_loop() -> None:
     while True:
         started = time.monotonic()
-        COLLECTOR.poll_history()
-        time.sleep(max(0.0, HISTORY_POLL_SECONDS - (time.monotonic() - started)))
+        succeeded = COLLECTOR.poll_history()
+        interval = HISTORY_POLL_SECONDS if succeeded else HISTORY_RETRY_SECONDS
+        time.sleep(max(0.0, interval - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":

@@ -116,6 +116,8 @@ spec:
               value: {{ .Values.runnerObservability.pollIntervalSeconds | quote }}
             - name: HISTORY_POLL_INTERVAL_SECONDS
               value: {{ .Values.runnerObservability.historyPollIntervalSeconds | quote }}
+            - name: HISTORY_RETRY_INTERVAL_SECONDS
+              value: {{ .Values.runnerObservability.historyRetryIntervalSeconds | quote }}
             - name: HISTORY_DAYS
               value: {{ .Values.runnerObservability.historyDays | quote }}
             - name: HISTORY_MAX_PAGES
