@@ -226,6 +226,18 @@ data:
         endpoint: fuzeinfra-tempo:{{ .Values.tempo.otlpGrpcPort }}
         tls:
           insecure: true
+        # Tempo (single binary, local Longhorn disk) stalls ingest for ~20s
+        # while it completes a block (observed 2026-12-08: "block completed
+        # ... duration=20.7s"). The exporter's 5s default turned every flush
+        # into DeadlineExceeded storms; 30s rides through a flush, and the
+        # explicit retry/queue keep spans buffered instead of dropped.
+        timeout: {{ .Values.otelCollector.tempoExport.timeout }}
+        retry_on_failure:
+          enabled: true
+          max_elapsed_time: {{ .Values.otelCollector.tempoExport.retryMaxElapsed }}
+        sending_queue:
+          enabled: true
+          queue_size: {{ .Values.otelCollector.tempoExport.queueSize }}
       {{- end }}
       {{- if .Values.loki.enabled }}
       loki:

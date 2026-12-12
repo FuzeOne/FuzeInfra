@@ -1109,6 +1109,12 @@ otelCollector:
   # code. Fans out: traces -> Tempo, logs -> Loki, metrics -> its own
   # Prometheus exporter (scraped like any other target). Stateless — safe to
   # scale replicas horizontally.
+  # otlp/tempo exporter tuning (templates/tracing.yaml). timeout must exceed
+  # Tempo's block-completion stall (~20s on Longhorn).
+  tempoExport:
+    timeout: 30s
+    retryMaxElapsed: 300s
+    queueSize: 1000
   enabled: true
   image: otel/opentelemetry-collector-contrib:0.112.0
   otlpGrpcPort: 4317
