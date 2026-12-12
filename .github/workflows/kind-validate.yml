@@ -107,6 +107,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r tests/requirements.txt
 
+      # kind nodes share the runner's inotify limits. Promtail (a DaemonSet,
+      # one pod per kind node) tails every container log via fsnotify; with
+      # Ubuntu's default max_user_instances=128 the first pod starts and the
+      # others crash-loop with "too many open files", failing the gate on
+      # every PR. Raised per kind's known-issues guidance.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+          sudo sysctl -w fs.inotify.max_user_instances=512
+
       # THE GATE. Identical to what a developer runs locally (`make dev-fresh`).
       # --fresh proves a from-scratch build, which is the actual promise: a new
       # machine, one command, a working environment.
@@ -128,6 +138,14 @@ jobs:
           kubectl get nodes -o wide || true
           kubectl get pods -A -o wide || true
           kubectl describe nodes | grep -A15 -iE "conditions|allocated resources" || true
+          # Crash-looping pods' own last words; the namespace view above only
+          # shows their status.
+          kubectl get pods -A --no-headers 2>/dev/null \
+            | awk '$4 ~ /CrashLoopBackOff|Error/ {print $1" "$2}' \
+            | while read -r ns pod; do
+                echo "--- $ns/$pod (previous)"
+                kubectl -n "$ns" logs "$pod" --previous --tail=30 2>&1 || true
+              done
           docker system df || true
           df -h /
 
