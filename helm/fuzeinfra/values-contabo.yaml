@@ -1562,7 +1562,7 @@ runnerObservability:
   historyRetryIntervalSeconds: 60
   historyDays: 30
   historyMaxPages: 10
-  historyApiWorkers: 8
+  historyApiWorkers: 2
   historyQueueRunsPerRepo: 5
   staleRunAgeHours: 24
   imagePullPolicy: Always

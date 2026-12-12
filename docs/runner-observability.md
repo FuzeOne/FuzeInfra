@@ -59,7 +59,11 @@ completed workflow runs per refresh; PR paging stops once it reaches records
 outside the window. Repository scans run concurrently with a bounded worker
 pool (8 workers by default, configurable with `HISTORY_API_WORKERS`, capped at
 12) so a fresh exporter can populate averages without waiting for a sequential
-organization-wide scan. The active worker limit is exposed as
+organization-wide scan. Contabo uses 2 workers to stay within the exporter's
+memory limit. The conditional response cache is bounded to 64 entries and 8 MiB
+of serialized response data; individual responses above 256 KiB are not cached.
+This prevents a history refresh from retaining every paginated API response in
+memory. The active worker limit is exposed as
 `fuze_runner_history_api_workers`. Workflow duration uses workflow-run
 timestamps. Queue time uses job creation-to-start timestamps from the five most
 recent completed runs per repository by default (configurable with
