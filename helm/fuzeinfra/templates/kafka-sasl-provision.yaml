@@ -26,6 +26,12 @@ kafka-configs `SCRAM-SHA-512=[password=...]` syntax); step 0 refuses anything el
 {{- end }}
 {{- $named := list $acl.selectionLists.owner $acl.identity.producer $acl.topicJob.principal }}
 {{- $named = concat $named $acl.selectionLists.readers $acl.selectionLists.seedRequestedWriters $acl.identity.readers }}
+{{- range $w := (default (list) $acl.identity.dlqWriters) }}
+{{- $named = append $named $w.principal }}
+{{- range $t := $w.topics }}
+{{- if not (regexMatch "^identity\\.[a-z0-9.-]+\\.dlq$" $t) }}{{- fail (printf "kafka.sasl.acls.identity.dlqWriters: %q must be a literal identity.*.dlq topic" $t) }}{{- end }}
+{{- end }}
+{{- end }}
 {{- range $p := $named }}
 {{- if not (has $p $sasl.users) }}{{- fail (printf "kafka.sasl.acls references principal %q which is not in kafka.sasl.users" $p) }}{{- end }}
 {{- end }}
@@ -152,6 +158,12 @@ spec:
               acl --add --allow-principal "User:{{ .producer }}" --operation Write --operation Describe --topic identity. --resource-pattern-type prefixed
               {{- range .readers }}
               acl --add --allow-principal "User:{{ . }}" --operation Read --operation Describe --topic identity. --resource-pattern-type prefixed
+              {{- end }}
+              # DLQ parking by identity.* consumers: literal topics, Write+Describe only.
+              {{- range $w := (default (list) .dlqWriters) }}
+              {{- range $t := $w.topics }}
+              acl --add --allow-principal "User:{{ $w.principal }}" --operation Write --operation Describe --topic {{ $t }}
+              {{- end }}
               {{- end }}
               {{- if .anonymousRead }}
               # migration window: existing PLAINTEXT consumers keep READ; WRITE is what closes.
