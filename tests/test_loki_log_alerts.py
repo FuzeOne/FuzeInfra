@@ -163,7 +163,9 @@ def test_own_namespace_selectors_name_real_workloads(prod):
     pods = []
     for d in prod:
         tpl = (d.get("spec") or {}).get("template")
-        if d["kind"] in {"Deployment", "StatefulSet", "DaemonSet"} and tpl:
+        if d["kind"] == "CronJob":  # e.g. the volume-fsck watchdog's pods
+            tpl = d["spec"]["jobTemplate"]["spec"]["template"]
+        if d["kind"] in {"Deployment", "StatefulSet", "DaemonSet", "CronJob"} and tpl:
             pods.append((tpl["metadata"].get("labels", {}).get("app.kubernetes.io/name"),
                          {c["name"] for c in tpl["spec"]["containers"]}))
     for alert, m in _selectors():
