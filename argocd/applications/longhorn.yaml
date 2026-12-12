@@ -44,7 +44,7 @@ spec:
     chart: longhorn
     # Pin the chart; bump deliberately. Confirm the Longhorn<->k8s compat matrix
     # against the live k3s version before enabling (design O-1).
-    targetRevision: 1.7.2
+    targetRevision: 1.7.3
     helm:
       releaseName: longhorn
       values: |
@@ -54,6 +54,10 @@ spec:
           # 3 replicas across DISTINCT nodes. Soft anti-affinity OFF = hard spread.
           defaultReplicaCount: 3
           replicaSoftAntiAffinity: false
+          # Keep disk-level soft anti-affinity enabled. Longhorn's replica
+          # scheduling bug after node outages (issue #10210) was backported
+          # in v1.7.3 as fix #10223; this setting is its documented workaround.
+          replicaDiskSoftAntiAffinity: true
           # Thin over-provisioning. Longhorn refuses a disk once the SUM OF
           # REQUESTED replica sizes on it exceeds
           #     (storageMaximum - storageReserved) * thisPercentage / 100
