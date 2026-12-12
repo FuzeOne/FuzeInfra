@@ -1,0 +1,51 @@
+# =============================================================================
+# PLACEHOLDER / TEMPLATE — ARC registration credentials for the Mendys-Robotics org.
+#
+# NOT a real SealedSecret and NOT synced by Argo (the fuzeinfra-sealed-secrets
+# Application only picks up *.yaml; the `.template` suffix is excluded). Seal the
+# real file next to it as deploy/sealed-secrets/arc-mendys-org-runners.yaml.
+#
+# Consumed by the three Mendys scale sets in argocd/applications/arc-runners.yaml
+# (githubConfigSecret: arc-mendys-org-runners), which register at the ORG level:
+# githubConfigUrl https://github.com/Mendys-Robotics.
+#
+# Mirrors FuzeOne's arc-fuzeone-org-runners (FuzeInfra PR #11417):
+#   GitHub App owned by the Mendys-Robotics org, e.g. "Mendys-Robotics ARC Runner
+#   Registration", with ONLY Organization permissions → Self-hosted runners:
+#   Read and write. No webhook. Installed on Mendys-Robotics ("No repositories"
+#   or the three Mendys repos; org-level registration only needs the org
+#   permission).
+#
+# ── Keys this Secret must carry (exactly these three) ───────────────────────
+#   github_app_id               the App ID (App settings → General)
+#   github_app_installation_id  from https://github.com/organizations/Mendys-Robotics/settings/installations
+#                               → Configure → the number at the end of the URL
+#   github_app_private_key      the full PEM generated on the App's settings page
+#
+# ── How to seal (encrypt-only, uses the committed PUBLIC cert; no cluster access) ──
+#   kubectl create secret generic arc-mendys-org-runners -n arc-runners \
+#     --from-literal=github_app_id=<APP_ID> \
+#     --from-literal=github_app_installation_id=<INSTALLATION_ID> \
+#     --from-file=github_app_private_key=<path/to/private-key.pem> \
+#     --dry-run=client -o yaml \
+#   | kubeseal --cert deploy/sealed-secrets/sealing-cert.pem --format yaml \
+#     > deploy/sealed-secrets/arc-mendys-org-runners.yaml
+#
+#   Then delete the local .pem (or keep it only in a password manager) and commit
+#   ONLY the sealed file.
+# =============================================================================
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: arc-mendys-org-runners
+  namespace: arc-runners
+spec:
+  encryptedData:
+    github_app_id: REPLACE_WITH_SEALED_VALUE
+    github_app_installation_id: REPLACE_WITH_SEALED_VALUE
+    github_app_private_key: REPLACE_WITH_SEALED_VALUE
+  template:
+    metadata:
+      name: arc-mendys-org-runners
+      namespace: arc-runners
+    type: Opaque
