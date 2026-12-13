@@ -54,7 +54,7 @@ spec:
     chart: longhorn
     # Pin the chart; bump deliberately. Confirm the Longhorn<->k8s compat matrix
     # against the live k3s version before enabling (design O-1).
-    targetRevision: 1.12.2
+    targetRevision: 1.13.0
     helm:
       releaseName: longhorn
       values: |
