@@ -569,7 +569,7 @@ def _snapshot() -> dict[str, object]:
     }
 
 
-def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: str) -> tuple[str, dict[tuple[str, str], list[tuple[float | None, float]]], dict[str, list[float]], int, int] | None:
+def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: str) -> tuple[str, dict[tuple[str, str], list[tuple[float | None, float]]], dict[str, list[float]], int, int, int] | None:
     full_name = repo.get("full_name")
     if not isinstance(full_name, str):
         return None
@@ -610,6 +610,21 @@ def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: 
         oldest_age = _age_seconds(oldest_update)
         if oldest_age is not None and oldest_age > HISTORY_DAYS * 86400:
             break
+
+    open_pr_count = 0
+    for page in range(1, 1001):
+        data, _ = _json_request(
+            f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/pulls?state=open&per_page=100&page={page}",
+            token=token,
+            opener=opener,
+        )
+        if not isinstance(data, list):
+            raise PollError("GitHub returned an invalid open pull-request response")
+        open_pr_count += len(data)
+        if len(data) < 100:
+            break
+    else:
+        raise PollError("GitHub open pull-request pagination exceeded the safety limit")
 
     workflow_samples: dict[tuple[str, str], list[tuple[float | None, float]]] = {}
     for run_index, run in enumerate(runs):
@@ -663,7 +678,7 @@ def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: 
         merge_seconds = max(0.0, (datetime.fromisoformat(merged.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
         pr_samples.append(merge_seconds)
         pr_merged += 1
-    return name, workflow_samples, {name: pr_samples}, pr_merged, pr_closed
+    return name, workflow_samples, {name: pr_samples}, pr_merged, pr_closed, open_pr_count
 
 
 def _history_snapshot() -> dict[str, object]:
@@ -685,6 +700,7 @@ def _history_snapshot() -> dict[str, object]:
     pr_samples: dict[str, list[float]] = {}
     pr_merged: dict[str, int] = {}
     pr_closed: dict[str, int] = {}
+    pr_open: dict[str, int] = {}
     with ThreadPoolExecutor(max_workers=HISTORY_API_WORKERS) as executor:
         results = executor.map(
             lambda repo: _history_repo_snapshot(repo, token, cutoff_epoch, cutoff),
@@ -693,10 +709,11 @@ def _history_snapshot() -> dict[str, object]:
         for result in results:
             if result is None:
                 continue
-            name, repo_workflow_samples, repo_pr_samples, merged_count, closed_count = result
+            name, repo_workflow_samples, repo_pr_samples, merged_count, closed_count, open_count = result
             pr_samples.update(repo_pr_samples)
             pr_merged[name] = merged_count
             pr_closed[name] = closed_count
+            pr_open[name] = open_count
             for key, samples in repo_workflow_samples.items():
                 workflow_samples.setdefault(key, []).extend(samples)
 
@@ -705,6 +722,7 @@ def _history_snapshot() -> dict[str, object]:
         "pr_samples": pr_samples,
         "pr_merged": pr_merged,
         "pr_closed": pr_closed,
+        "pr_open": pr_open,
         "window_days": HISTORY_DAYS,
     }
 
@@ -1007,6 +1025,8 @@ class Collector:
         for (repo, workflow), samples in sorted((history.get("workflow_samples") or {}).items()):
             lines.append(f'fuze_runner_workflow_completed_samples{{org="{_escape(ORG)}",repository="{_escape(repo)}",workflow="{_escape(workflow)}"}} {len(samples)}')
         lines.extend([
+            "# HELP fuze_runner_pr_open_count Currently open pull requests by repository.",
+            "# TYPE fuze_runner_pr_open_count gauge",
             "# HELP fuze_runner_pr_average_time_to_merge_seconds Average time from PR creation to merge in rolling history window.",
             "# TYPE fuze_runner_pr_average_time_to_merge_seconds gauge",
             "# HELP fuze_runner_pr_merged_count Rolling-window merged PR count.",
@@ -1018,6 +1038,8 @@ class Collector:
             "# HELP fuze_runner_pr_merge_rate Rolling-window merged PRs divided by all closed PRs.",
             "# TYPE fuze_runner_pr_merge_rate gauge",
         ])
+        for repo, count in sorted((history.get("pr_open") or {}).items()):
+            lines.append(f"fuze_runner_pr_open_count{{org=\"{_escape(ORG)}\",repository=\"{_escape(repo)}\"}} {count}")
         for repo, samples in sorted((history.get("pr_samples") or {}).items()):
             if samples:
                 lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
