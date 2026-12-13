@@ -1,6 +1,16 @@
 # Runner-pod placement override for the organization-scoped high-priority scale set.
 # Verified node name and kubernetes.io/hostname label for ci-2:
 # fuzeinfra-ci-runner-2.
+#
+# Legacy names are aliases within the high-priority runner group, preserving
+# correct routing for older workflows in the high-tier repositories.
+scaleSetLabels:
+  - fuze-runner
+  - fuzesdlc
+  - fuzefront
+  - fuzeinfra
+  - fuzeagent
+
 template:
   spec:
     nodeSelector:
