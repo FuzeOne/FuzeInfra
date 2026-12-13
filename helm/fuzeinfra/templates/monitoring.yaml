@@ -189,7 +189,17 @@ metadata:
   labels:
     {{- include "fuzeinfra.labels" . | nindent 4 }}
 spec:
+  {{- /* `replicas` is OMITTED (API default 1) when the fsck watchdog manages this
+         Deployment: the watchdog scales it to 0 during a repair and back, and an Argo
+         selfHeal that pinned `replicas: 1` would revert that mid-fsck
+         (templates/volume-fsck.yaml). Same pattern as a Deployment under an HPA. */}}
+  {{- $fsckManaged := false }}
+  {{- if and .Values.volumeFsck.enabled .Values.volumeFsck.watchdog.enabled }}
+  {{- range .Values.volumeFsck.targets }}{{ if and .watch (eq .watch.deployment "fuzeinfra-prometheus") }}{{ $fsckManaged = true }}{{ end }}{{ end }}
+  {{- end }}
+  {{- if not $fsckManaged }}
   replicas: 1
+  {{- end }}
   # Recreate, NOT RollingUpdate. LOAD-BEARING: the TSDB volume is ReadWriteOnce, so a
   # rolling update deadlocks — the new pod cannot mount the claim while the old pod
   # still holds it, the old pod is never terminated because the new one never becomes

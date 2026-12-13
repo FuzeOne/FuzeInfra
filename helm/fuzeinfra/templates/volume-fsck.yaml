@@ -1,0 +1,343 @@
+{{- /*
+================ Longhorn volume fsck repair + self-healing watchdog ================
+WHY THIS EXISTS. After the unclean reboot of fuze-core-2/3 (2026-10-13) the ext4 on
+Prometheus' Longhorn volume was damaged on ALL THREE replicas ("extent block passes
+checks, but checksum does not match extent", "RUN fsck MANUALLY"). Kubelet's
+mount-time fsck uses `-a` (preen) and refuses; a replica rebuild copies the damage;
+and there is no Longhorn backup target. The only cures were (a) a fresh PVC, which
+abandons the data (templates/monitoring.yaml, MIGRATIONS 1 and 2) or (b) running a
+real e2fsck. This file is (b), as GitOps, with no kubectl write by a human.
+
+HOW A PLAIN MANIFEST CAN RUN fsck ON A VOLUME KUBELET WON'T MOUNT.
+A Pod that mounts the claim as a FILESYSTEM goes through kubelet's fsck-then-mount and
+wedges exactly like the original pod. So the repair never mounts it. For each target
+this file declares a second, STATIC PersistentVolume that points at the SAME Longhorn
+volume (csi.volumeHandle == the Longhorn volume name, which for a dynamically
+provisioned claim equals its PV name) with `volumeMode: Block`, bound to a dedicated
+Block PVC. A Job maps that as a RAW DEVICE (`volumeDevices`) and runs e2fsck on it.
+Longhorn attaches the volume and exposes /dev/longhorn/<vol>; no mkfs/fsck/mount occurs.
+
+SAFETY MODEL
+  * `mode: diagnose` (default) is `e2fsck -fn`: read-only, cannot change a byte.
+  * `mode: preen` fixes only what e2fsck considers safe; `repair` escalates to `-y`.
+    `-y` is NOT reversible and Longhorn has no backup target: that is why `repair`
+    is a separate, explicit value and the watchdog ships `dryRun: true`.
+  * Longhorn is RWO and attaches a volume to ONE node: while the workload's pod holds
+    the volume the Job pod waits in ContainerCreating (attach refused) instead of
+    racing it. The watchdog scales the workload to 0 first.
+  * A target is addressed by explicit Longhorn volume name. Nothing here discovers or
+    sweeps volumes, and the watchdog refuses (result=mapping_mismatch) if the claim is
+    no longer bound to the volume Git names.
+
+TWO WAYS TO RUN A REPAIR
+  1. MANUAL, via Git: set `target.run: "<token>"`. Argo creates Job
+     fuzeinfra-fsck-<name>-<token>; changing the token re-runs; removing it prunes the
+     Job. (No ttlSecondsAfterFinished on these: a Job that TTL-deleted itself would be
+     recreated by Argo and RE-RUN the fsck.) Intended for retired/detached claims and
+     for the first `diagnose` proof of the mechanism on a cluster.
+  2. AUTOMATIC: `watchdog.enabled`. A CronJob watches the targets that carry a
+     `watch:` block, and on a confirmed fsck-wedged mount runs the same repair via the
+     suspended template CronJob. See files/volume-fsck/watchdog.sh for the state machine.
+     It scales the workload with a marker annotation written FIRST, so a crashed run is
+     recovered by the next one. The Deployment must therefore NOT pin `replicas` in Git
+     (monitoring.yaml omits it when the watchdog is on) or Argo selfHeal would fight it.
+
+STILL NOT EXPRESSIBLE IN GIT (and not done here): none of this deletes the corrupt
+claim, resizes anything, or touches Longhorn CRs. Enabling `repair` mode against live
+data is a data decision for the owner.
+*/ -}}
+{{- define "fuzeinfra.fsck.podSpec" -}}
+{{- $root := .root -}}
+{{- $t := .target -}}
+restartPolicy: Never
+{{- with $root.Values.volumeFsck.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- include "fuzeinfra.durableToleration" $root | nindent 0 }}
+containers:
+  - name: fsck
+    image: {{ $root.Values.volumeFsck.image }}
+    command: ["/bin/bash", "/scripts/repair.sh"]
+    env:
+      - name: MODE
+        value: {{ $t.mode | default "diagnose" | quote }}
+      - name: DEVICE
+        value: /dev/fsck-target
+    # Root, but NOT privileged: kubelet grants the mapped block device rw to the
+    # container. If a cluster's runtime does not, the `diagnose` run fails loudly
+    # (not_a_block_device / permission denied) before anything is ever written.
+    securityContext:
+      runAsUser: 0
+      allowPrivilegeEscalation: false
+      privileged: false
+    volumeDevices:
+      - name: target
+        devicePath: /dev/fsck-target
+    volumeMounts:
+      - name: scripts
+        mountPath: /scripts
+        readOnly: true
+    {{- with $root.Values.volumeFsck.resources }}
+    resources:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+volumes:
+  - name: target
+    persistentVolumeClaim:
+      claimName: fuzeinfra-fsck-{{ $t.name }}
+  - name: scripts
+    configMap:
+      name: fuzeinfra-volume-fsck-scripts
+      defaultMode: 0555
+{{- end -}}
+
+{{- if .Values.volumeFsck.enabled }}
+{{- $targets := .Values.volumeFsck.targets | default list }}
+{{- if $targets }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuzeinfra-volume-fsck-scripts
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck" "root" $) | nindent 4 }}
+data:
+  repair.sh: |
+{{ .Files.Get "files/volume-fsck/repair.sh" | indent 4 }}
+  watchdog.sh: |
+{{ .Files.Get "files/volume-fsck/watchdog.sh" | indent 4 }}
+{{- end }}
+
+{{- range $t := $targets }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $t.name) }}{{ fail (printf "volumeFsck.targets[].name %q must be a DNS label" $t.name) }}{{ end }}
+{{- if not (regexMatch "^pvc-[0-9a-f-]{36}$" $t.longhornVolume) }}{{ fail (printf "volumeFsck target %s: longhornVolume must be an explicit Longhorn volume name (pvc-<uuid>), got %q" $t.name $t.longhornVolume) }}{{ end }}
+{{- if not (has ($t.mode | default "diagnose") (list "diagnose" "preen" "repair")) }}{{ fail (printf "volumeFsck target %s: mode must be diagnose|preen|repair" $t.name) }}{{ end }}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: fuzeinfra-fsck-{{ $t.name }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck" "root" $) | nindent 4 }}
+    fuzeinfra.io/fsck-target: {{ $t.name | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  capacity:
+    storage: {{ $t.size }}
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Block
+  # Retain, always: removing this declaration must never delete the Longhorn volume.
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: {{ $.Release.Namespace }}
+    name: fuzeinfra-fsck-{{ $t.name }}
+  csi:
+    driver: driver.longhorn.io
+    volumeHandle: {{ $t.longhornVolume }}
+    volumeAttributes:
+      numberOfReplicas: "3"
+      staleReplicaTimeout: "30"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fuzeinfra-fsck-{{ $t.name }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck" "root" $) | nindent 4 }}
+    fuzeinfra.io/fsck-target: {{ $t.name | quote }}
+  annotations:
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Block
+  storageClassName: ""
+  volumeName: fuzeinfra-fsck-{{ $t.name }}
+  resources:
+    requests:
+      storage: {{ $t.size }}
+---
+# Template for watchdog-initiated repairs: SUSPENDED and scheduled for a date that never
+# comes, so nothing ever runs it on a clock. The watchdog (or a human, via GitOps token
+# below) instantiates it with `kubectl create job --from=cronjob/...`.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fuzeinfra-fsck-{{ $t.name }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck" "root" $) | nindent 4 }}
+spec:
+  suspend: true
+  schedule: "0 0 29 2 *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        fuzeinfra.io/fsck-target: {{ $t.name | quote }}
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ $.Values.volumeFsck.activeDeadlineSeconds | default 3600 }}
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck-job" "root" $) | nindent 12 }}
+            fuzeinfra.io/fsck-target: {{ $t.name | quote }}
+        spec:
+          {{- include "fuzeinfra.fsck.podSpec" (dict "root" $ "target" $t) | nindent 10 }}
+{{- if $t.run }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fuzeinfra-fsck-{{ $t.name }}-{{ $t.run }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck" "root" $) | nindent 4 }}
+    fuzeinfra.io/fsck-target: {{ $t.name | quote }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ $.Values.volumeFsck.activeDeadlineSeconds | default 3600 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck-job" "root" $) | nindent 8 }}
+        fuzeinfra.io/fsck-target: {{ $t.name | quote }}
+    spec:
+      {{- include "fuzeinfra.fsck.podSpec" (dict "root" $ "target" $t) | nindent 6 }}
+{{- end }}
+{{- end }}
+
+{{- /* ------------------------------ watchdog ------------------------------ */}}
+{{- $watched := list }}
+{{- range $t := $targets }}{{ if $t.watch }}{{ $watched = append $watched $t }}{{ end }}{{ end }}
+{{- if and .Values.volumeFsck.watchdog.enabled $watched }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fuzeinfra-volume-fsck-watchdog
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+---
+# Least privilege: namespace-scoped, and every verb that CAN be pinned to a name IS.
+# Known residual: Kubernetes RBAC cannot name-scope `create`, so this account can create
+# Jobs in this namespace (by design -- `create job --from=cronjob/X`). It holds no
+# Secret access, no exec, no cluster-scoped rights, and no Longhorn CR rights.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: fuzeinfra-volume-fsck-watchdog
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "patch"]
+    resourceNames: [{{ range $i, $t := $watched }}{{ if $i }}, {{ end }}{{ $t.watch.deployment | quote }}{{ end }}]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "patch", "update"]
+    resourceNames: [{{ range $i, $t := $watched }}{{ if $i }}, {{ end }}{{ $t.watch.deployment | quote }}{{ end }}]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get"]
+    resourceNames: [{{ range $i, $t := $watched }}{{ if $i }}, {{ end }}{{ $t.watch.claim | quote }}{{ end }}]
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get"]
+    resourceNames: [{{ range $i, $t := $watched }}{{ if $i }}, {{ end }}{{ printf "fuzeinfra-fsck-%s" $t.name | quote }}{{ end }}]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs/finalizers"]
+    verbs: ["update"]
+    resourceNames: [{{ range $i, $t := $watched }}{{ if $i }}, {{ end }}{{ printf "fuzeinfra-fsck-%s" $t.name | quote }}{{ end }}]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: fuzeinfra-volume-fsck-watchdog
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: fuzeinfra-volume-fsck-watchdog
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: fuzeinfra-volume-fsck-watchdog
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fuzeinfra-volume-fsck-watchdog
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck-watchdog" "root" $) | nindent 4 }}
+spec:
+  schedule: {{ .Values.volumeFsck.watchdog.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ add (.Values.volumeFsck.watchdog.jobTimeoutSeconds | default 1800) 900 }}
+      template:
+        metadata:
+          labels:
+            {{- include "fuzeinfra.selectorLabels" (dict "component" "volume-fsck-watchdog" "root" $) | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: fuzeinfra-volume-fsck-watchdog
+          {{- include "fuzeinfra.durableToleration" $ | nindent 10 }}
+          containers:
+            - name: watchdog
+              image: {{ .Values.volumeFsck.kubectlImage }}
+              command: ["/bin/bash", "/scripts/watchdog.sh"]
+              env:
+                - name: DRY_RUN
+                  value: {{ .Values.volumeFsck.watchdog.dryRun | quote }}
+                - name: MIN_PENDING_SECONDS
+                  value: {{ .Values.volumeFsck.watchdog.minPendingSeconds | default 300 | quote }}
+                - name: EVENT_MAX_AGE_SECONDS
+                  value: {{ .Values.volumeFsck.watchdog.eventMaxAgeSeconds | default 1800 | quote }}
+                - name: MIN_INTERVAL_SECONDS
+                  value: {{ .Values.volumeFsck.watchdog.minIntervalSeconds | default 86400 | quote }}
+                - name: JOB_TIMEOUT_SECONDS
+                  value: {{ .Values.volumeFsck.watchdog.jobTimeoutSeconds | default 1800 | quote }}
+                - name: TARGETS
+                  value: |
+                    {{- range $t := $watched }}
+                    {{ $t.name }}|{{ $.Release.Namespace }}|{{ $t.watch.deployment }}|{{ $t.watch.claim }}|{{ $t.longhornVolume }}|{{ $t.watch.podLabel }}
+                    {{- end }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits:   { cpu: 200m, memory: 128Mi }
+          volumes:
+            - name: scripts
+              configMap:
+                name: fuzeinfra-volume-fsck-scripts
+                defaultMode: 0555
+{{- end }}
+{{- end }}
