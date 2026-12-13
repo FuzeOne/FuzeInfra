@@ -116,9 +116,10 @@ groups:
       # FuzeAgent shipped this as a Prometheus rule in
       # fuzeagent/fuzeagent-incident-alerts. It is a log query, so Prometheus
       # could not parse it and crash-looped for 15 days (see PrometheusRulesRejected).
-      # Name, labels and annotations are kept so FuzeAgent's incident tooling
-      # (`action: auto-remediate`) sees the same alert. Two fixes over the
-      # original:
+      # The PostgreSQL alert keeps the name and action used by FuzeAgent's
+      # incident tooling, but only for the PostgreSQL container. Other pods
+      # retain I/O-error coverage without being attributed to PostgreSQL or
+      # triggering its remediation. Two fixes over the original:
       #   - one alternation instead of `count + count`. Vector `+` drops every
       #     series present on only one side, so a pod logging only one of the
       #     two messages never fired;
@@ -129,7 +130,7 @@ groups:
         expr: |
           sum by (namespace, pod) (
             count_over_time(
-              {namespace=~"fuzeinfra|fuzeagent"}
+              {namespace="fuzeinfra", app="postgres", container="postgres"}
                 |~ `Input/output error|Bad message`
               [5m]
             )
@@ -140,8 +141,36 @@ groups:
           component: fuzeinfra-postgres
           action: auto-remediate
         annotations:
-          summary: "Filesystem I/O corruption detected on {{ $labels.pod }}"
-          description: "ext4 metadata or inode read error reported in logs on {{ $labels.pod }}. Automated remediation triggered."
+          summary: "PostgreSQL I/O error reported on {{ $labels.pod }}"
+          description: "PostgreSQL logged an Input/output error or Bad message on {{ $labels.pod }}. Investigate the log and volume; filesystem corruption is not confirmed."
+
+      - alert: ApplicationFilesystemIOError
+        expr: |
+          sum by (namespace, pod) (
+            count_over_time(
+              {namespace="fuzeinfra", app!="postgres"}
+                |~ `Input/output error|Bad message`
+              [5m]
+            )
+            or
+            count_over_time(
+              {namespace="fuzeinfra", app="postgres", container!="postgres"}
+                |~ `Input/output error|Bad message`
+              [5m]
+            )
+            or
+            count_over_time(
+              {namespace="fuzeagent"}
+                |~ `Input/output error|Bad message`
+              [5m]
+            )
+          ) > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Application I/O error reported on {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "An application logged an Input/output error or Bad message. Investigate the log and affected storage; filesystem corruption is not confirmed."
 
       # -----------------------------------------------------------------------
       # A volume that keeps failing to mount. kubelet retries with backoff (at
