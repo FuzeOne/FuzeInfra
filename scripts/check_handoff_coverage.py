@@ -34,7 +34,7 @@ NOT a substitute for deriving the registry from the manifests, which would make
 the gap structurally impossible rather than merely detected. It is the cheap half
 that needs no change to how credentials flow.
 
-Usage:  check_handoff_coverage.py [--org izzywdev] [--json]
+Usage:  check_handoff_coverage.py [--org FuzeOne] [--json]
 Requires: gh (authenticated). Exits 1 on any uncovered product.
 """
 import argparse
@@ -82,7 +82,7 @@ def is_portal_product(mf):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--org", default="izzywdev")
+    ap.add_argument("--org", default="FuzeOne")
     ap.add_argument("--registry", default="governance/credential-handoff.json")
     ap.add_argument("--json", action="store_true", help="emit the report as JSON")
     args = ap.parse_args()
