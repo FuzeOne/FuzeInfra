@@ -16,6 +16,7 @@ data:
   proxy_config.yaml: |
     model_list:
     {{- range .Values.models }}
+    {{- if ne (.enabled | toString) "false" }}
       - model_name: {{ .name }}
         litellm_params:
           model: {{ .provider }}
@@ -23,6 +24,7 @@ data:
           {{- with .extraParams }}
           {{- toYaml . | nindent 10 }}
           {{- end }}
+    {{- end }}
     {{- end }}
 
     general_settings:

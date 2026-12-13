@@ -49,3 +49,60 @@ def test_runtime_smoke_checks_direct_anthropic_and_litellm_without_printing_keys
     assert "emptyDir: {}" in template
     assert "echo ${ANTHROPIC_API_KEY}" not in template
     assert "echo ${LITELLM_MASTER_KEY}" not in template
+
+
+def _rendered_models(extra_values: Path | None = None) -> list[str]:
+    """Render the configmap's model_list with helm template (skips if helm absent)."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    helm = shutil.which("helm")
+    if not helm:
+        pytest.skip("helm not installed")
+    cmd = [helm, "template", "litellm", str(ROOT / "helm/litellm"), "-f", str(PROD_VALUES), "--set", "enabled=true"]
+    if extra_values:
+        cmd += ["-f", str(extra_values)]
+    out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    for doc in yaml.safe_load_all(out):
+        if doc and doc.get("kind") == "ConfigMap" and doc["metadata"]["name"] == "litellm-config":
+            cfg = yaml.safe_load(doc["data"]["proxy_config.yaml"])
+            return [m["model_name"] for m in cfg["model_list"]]
+    raise AssertionError("litellm-config ConfigMap not rendered")
+
+
+def test_kimi_models_are_declared_but_gated_off_and_keyed_on_moonshot():
+    values = _values()
+    kimi = {m["name"]: m for m in values["models"] if m["name"].startswith("kimi-")}
+    assert kimi, "kimi-* entries must be declared"
+    for name, model in kimi.items():
+        assert model["enabled"] is False, f"{name} must ship disabled"
+        assert model["provider"].startswith("moonshot/")
+        assert model["keyEnv"] == "MOONSHOT_API_KEY"
+    key = next(k for k in values["providerKeys"] if k["name"] == "MOONSHOT_API_KEY")
+    assert key["required"] is False, "a missing Moonshot key must never block pod start"
+    for chain in ("fallbacks", "context_window_fallbacks"):
+        for route in values["routerSettings"][chain]:
+            for primary, alternatives in route.items():
+                assert not primary.startswith("kimi-")
+                assert not any(a.startswith("kimi-") for a in alternatives)
+
+
+def test_disabled_models_are_not_rendered_and_enabled_ones_are(tmp_path):
+    assert not [m for m in _rendered_models() if m.startswith("kimi-")]
+    assert "claude-opus-5" in _rendered_models()
+    # Helm replaces lists wholesale, so the override must carry the full models list.
+    models = _values()["models"]
+    for model in models:
+        if model["name"] == "kimi-k2.6":
+            model["enabled"] = True
+    override = tmp_path / "enable-kimi.yaml"
+    override.write_text(yaml.safe_dump({"models": models}))
+    rendered = _rendered_models(override)
+    assert "kimi-k2.6" in rendered and "kimi-k3" not in rendered
+
+
+def test_no_self_hosted_kimi_workload_is_added():
+    templates = "\n".join(p.read_text() for p in (ROOT / "helm/litellm/templates").glob("*.yaml")).lower()
+    assert "vllm" not in templates and "nvidia.com/gpu" not in templates

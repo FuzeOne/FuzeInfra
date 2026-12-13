@@ -125,6 +125,11 @@ providerKeys:
   # leaves the var unset and only the gemini-* models fail.
   - name: GEMINI_API_KEY
     required: false
+  # Moonshot (Kimi) API. Optional and unset by default: only the kimi-* models
+  # (all `enabled: false` below) need it. Add the key to litellm-secret per
+  # deploy/sealed-secrets/litellm-secret.yaml.template, THEN flip the models on.
+  - name: MOONSHOT_API_KEY
+    required: false
 
 # -----------------------------------------------------------------------------
 # Model routing. `name` is what consumers ask for over the wire; `provider` is
@@ -278,6 +283,33 @@ models:
   - name: gemini-pro-latest
     provider: gemini/gemini-pro-latest
     keyEnv: GEMINI_API_KEY
+    extraParams:
+      additional_drop_params: ["thinking", "context_management", "output_config", "reasoning_effort"]
+  # --- Kimi (Moonshot) --------------------------------------------------------
+  # GATED OFF (`enabled: false`): the entries are declared so turning Kimi on is a
+  # one-line values change once MOONSHOT_API_KEY is sealed into litellm-secret --
+  # but until then they are not rendered into model_list, so the gateway does not
+  # advertise models that would 401 on every call.
+  #
+  # This is the Moonshot HOSTED API (OpenAI-compatible, https://api.moonshot.ai/v1),
+  # via LiteLLM's native `moonshot/` provider. It is NOT self-hosted Kimi. Running
+  # Kimi on this cluster is blocked on hardware -- see "Self-hosted Kimi" in
+  # docs/consuming-repos/LITELLM_GATEWAY.md. Model ids come from LiteLLM's own
+  # model price map (moonshot/kimi-k2.6, moonshot/kimi-k3), not guessed.
+  #
+  # Deliberately in NO fallback chain: it is a third-party data processor
+  # (prompts leave the cluster for Moonshot's endpoint), so it must be asked for by
+  # name, never reached silently from a Claude/OpenAI failure.
+  - name: kimi-k2.6
+    enabled: false
+    provider: moonshot/kimi-k2.6
+    keyEnv: MOONSHOT_API_KEY
+    extraParams:
+      additional_drop_params: ["thinking", "context_management", "output_config", "reasoning_effort"]
+  - name: kimi-k3
+    enabled: false
+    provider: moonshot/kimi-k3
+    keyEnv: MOONSHOT_API_KEY
     extraParams:
       additional_drop_params: ["thinking", "context_management", "output_config", "reasoning_effort"]
   # --- embeddings -------------------------------------------------------------

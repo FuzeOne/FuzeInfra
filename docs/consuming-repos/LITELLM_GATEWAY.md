@@ -47,6 +47,7 @@ Ask for these **by name**; the gateway maps each to a real upstream model.
 | `gpt-4.1` / `gpt-4.1-mini` | `openai/…` | Chat. Directly requestable, but their real job is being fallback targets. |
 | `gemini-2.5-pro` / `-flash` / `-flash-lite`, `gemini-2.0-flash` / `-lite` | `gemini/…` | Chat. Last fallback hop. |
 | `text-embedding-3-small` | `openai/text-embedding-3-small` | Embeddings. |
+| `kimi-k2.6` / `kimi-k3` | `moonshot/…` (Moonshot hosted API) | **Not live — gated off** (`enabled: false`) until `MOONSHOT_API_KEY` is sealed. Never a fallback target. See [Self-hosted Kimi](#self-hosted-kimi). |
 
 Adding a model is a PR against `models:` in `helm/litellm/values.yaml`. That
 indirection is the point of running a gateway — do not work around it by calling
@@ -289,6 +290,36 @@ No credential is printed: only 8-character *hashed*-token prefixes, and
 `test-model`'s temporary key is held in memory and deleted in a `finally` block.
 FuzeInfra job logs are public — keep it that way if you extend the script
 (`scripts/litellm_admin.py`, pinned by `tests/test_litellm_admin.py`).
+
+### Self-hosted Kimi
+
+**Status: blocked on a hardware/cost decision (owner).** What ships is the *hosted*
+Moonshot API behind the gateway, off by default; nothing self-hosted runs.
+
+Why it cannot run on this cluster: `cluster-query.yml` `describe nodes` (2026-12-08) shows
+9 nodes (3 control-plane, 2 CI runners, 4 elastic workers), every one `cpu: 4` /
+`memory: 8131776Ki` (about 7.75 GiB) and **no `nvidia.com/gpu` resource on any of them**:
+about 36 vCPU and 70 GiB of RAM in total, spread over nine machines that already run the
+platform. Kimi K2-class models are ~1T-parameter
+MoE (about 32B active); even aggressive 1.8-2-bit GGUF quantisations are hundreds of GB
+of weights, and full-quality serving (vLLM/SGLang) wants multi-GPU nodes. Small CPU nodes
+would never schedule the pod or would run far below 1 token/s. A smaller open model is a
+different product decision, not "Kimi". No such workload is added to this chart.
+
+Options for the owner (each is a spend decision; none is made here):
+1. **Hosted Moonshot API** (shipped, gated): needs only `MOONSHOT_API_KEY`. Prompts
+   leave the cluster, so review data handling before enabling for sensitive traffic.
+2. **Rented GPU endpoint** (vLLM/SGLang elsewhere): add an `openai/<model>` entry whose
+   `extraParams.api_base` points at it; key via the same SealedSecret pattern. No
+   in-cluster workload.
+3. **GPU node in the cluster** via a `deploy/terraform` node request (needs a GPU product
+   whitelisted by the infra platform) plus a vLLM Deployment behind an `enabled` gate,
+   with `nvidia.com/gpu` limits and node affinity.
+
+To enable option 1: seal `MOONSHOT_API_KEY` into `litellm-secret` (template:
+`deploy/sealed-secrets/litellm-secret.yaml.template`), then set `enabled: true` on the
+`kimi-*` entries. Virtual keys with `models: []` pick them up via the sync hook;
+restricted keys need the model added to their allow-list.
 
 ### Adding a model is two steps, not one
 
