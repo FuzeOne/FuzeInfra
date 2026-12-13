@@ -1,6 +1,24 @@
-# Four elastic runners assigned to the low-priority group, on elastic nodes.
+# Elastic capacity stays in the low-priority runner group. Keep its legacy
+# low-tier labels aligned with that pool; do not route high-tier repos here.
 scaleSetLabels:
   - low-priority-runner
+  - fuze-runner
+  - fuzeplan
+  - fuzekeys
+  - fuzedeploy
+  - fuzepicker
+  - fuzecall
+  - fuzex
+  - fuzehub
+  - fuzesocial
+  - fuzemarket
+  - fuzemerchandize
+  - fuzecontact
+  - fuzebi
+  - fuzesales
+  - fuzeservice
+  - fuzeexecutive
+  - fuzefinance
 
 template:
   spec:
