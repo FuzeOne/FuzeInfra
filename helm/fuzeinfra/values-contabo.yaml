@@ -1557,7 +1557,7 @@ runnerObservability:
   pollIntervalSeconds: 60
   # Pin the exporter build from FuzeInfra #11518 so Argo changes the pod
   # template and pulls the fixed image instead of retaining the old mutable tag.
-  tag: sha-eb10374
+  tag: sha-3c75a4a
   historyPollIntervalSeconds: 900
   historyRetryIntervalSeconds: 60
   historyDays: 30
