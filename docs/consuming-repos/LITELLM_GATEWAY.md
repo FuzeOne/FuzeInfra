@@ -47,6 +47,7 @@ Ask for these **by name**; the gateway maps each to a real upstream model.
 | `gpt-4.1` / `gpt-4.1-mini` | `openai/…` | Chat. Directly requestable, but their real job is being fallback targets. |
 | `gemini-2.5-pro` / `-flash` / `-flash-lite`, `gemini-2.0-flash` / `-lite` | `gemini/…` | Chat. Last fallback hop. |
 | `text-embedding-3-small` | `openai/text-embedding-3-small` | Embeddings. |
+| `kimi-k2.6` / `kimi-k3` | `moonshot/…` (Moonshot hosted API) | **Not live — gated off** (`enabled: false`) until `MOONSHOT_API_KEY` is sealed. Never a fallback target. See [Self-hosted Kimi](#self-hosted-kimi). |
 
 Adding a model is a PR against `models:` in `helm/litellm/values.yaml`. That
 indirection is the point of running a gateway — do not work around it by calling
@@ -301,6 +302,36 @@ No credential is printed: only 8-character *hashed*-token prefixes, and
 FuzeInfra job logs are public — keep it that way if you extend the script
 (`scripts/litellm_admin.py`, pinned by `tests/test_litellm_admin.py`).
 
+### Self-hosted Kimi
+
+**Status: blocked on a hardware/cost decision (owner).** What ships is the *hosted*
+Moonshot API behind the gateway, off by default; nothing self-hosted runs.
+
+Why it cannot run on this cluster: `cluster-query.yml` `describe nodes` (2026-12-08) shows
+9 nodes (3 control-plane, 2 CI runners, 4 elastic workers), every one `cpu: 4` /
+`memory: 8131776Ki` (about 7.75 GiB) and **no `nvidia.com/gpu` resource on any of them**:
+about 36 vCPU and 70 GiB of RAM in total, spread over nine machines that already run the
+platform. Kimi K2-class models are ~1T-parameter
+MoE (about 32B active); even aggressive 1.8-2-bit GGUF quantisations are hundreds of GB
+of weights, and full-quality serving (vLLM/SGLang) wants multi-GPU nodes. Small CPU nodes
+would never schedule the pod or would run far below 1 token/s. A smaller open model is a
+different product decision, not "Kimi". No such workload is added to this chart.
+
+Options for the owner (each is a spend decision; none is made here):
+1. **Hosted Moonshot API** (shipped, gated): needs only `MOONSHOT_API_KEY`. Prompts
+   leave the cluster, so review data handling before enabling for sensitive traffic.
+2. **Rented GPU endpoint** (vLLM/SGLang elsewhere): add an `openai/<model>` entry whose
+   `extraParams.api_base` points at it; key via the same SealedSecret pattern. No
+   in-cluster workload.
+3. **GPU node in the cluster** via a `deploy/terraform` node request (needs a GPU product
+   whitelisted by the infra platform) plus a vLLM Deployment behind an `enabled` gate,
+   with `nvidia.com/gpu` limits and node affinity.
+
+To enable option 1: seal `MOONSHOT_API_KEY` into `litellm-secret` (template:
+`deploy/sealed-secrets/litellm-secret.yaml.template`), then set `enabled: true` on the
+`kimi-*` entries. Virtual keys with `models: []` pick them up via the sync hook;
+restricted keys need the model added to their allow-list.
+
 ### Adding a model is two steps, not one
 
 A model must be in **`model_list`** (`helm/litellm/values.yaml`) *and* reachable
@@ -310,6 +341,62 @@ by the calling **key**. They are independent: a virtual key carries its own
 restricted key produces a hard failure, not a fallover. `models: []` means "all
 models"; the `litellm-sync-key-models` PostSync hook enforces that on every
 sync, and `clear-key-models` does it on demand.
+
+## Tiered access for CI (FuzeOne/FuzeInfra#724)
+
+LLM-driven CI (`fuze-code-review`, every `.github/actions/fuze-code-action` caller)
+resolves its endpoint through `.github/actions/llm-endpoint`. Which credential a repo
+holds decides which tier it can reach:
+
+| Tier | Who | Path | Credential | Models |
+|---|---|---|---|---|
+| **1a. Gateway, in-cluster** | private repos on self-hosted `fuze-runner` | `litellm.fuzeinfra.svc` (service DNS) | `LITELLM_FUZE_KEY` (full) | all, incl. `claude-*` + fallback hops |
+| **1b. Gateway, public host** | public / GitHub-hosted-runner repos | `https://litellm.prod.fuzefront.com` behind Cloudflare Access | CF Access service token + **hosted-tier** `LITELLM_CI_KEY` | **fallback tier only**: `gpt-4.1`, `gpt-4.1-mini`, `gemini-flash-latest`, `gemini-flash-lite-latest` |
+| **2. Runner-local LiteLLM** | any repo, gateway unreachable | `docker run` LiteLLM | repo's own vendor keys | whatever the repo holds |
+| **3. `fuze-code-action` rung chain** | last resort | claude, codex, gemini rungs | repo's own vendor keys | whatever the repo holds |
+
+The action already implements the routing (in-cluster probe, then the public gateway
+when CF Access creds and `litellm-ci-key` are all present, then runner-local); this
+repo supplies the **key tiers** and the gateway-side guarantees:
+
+- **`scripts/mint-litellm-ci-key.sh --tier hosted`** (or the `mint-litellm-ci-key`
+  workflow with `tier: hosted`) mints alias `ci-hosted-fallback`, `$5/7d`, with a model
+  allowlist of the fallback targets only and `metadata.tier=hosted`. The default
+  `--tier full` is unchanged (`a2a-maintain-ci`, `$25/30d`). The hosted key is written
+  **only** to FuzeSDLC `SRC_LITELLM_CI_KEY_HOSTED`; it never overwrites this repo's own
+  full-privilege `LITELLM_CI_KEY`.
+- **The `litellm-sync-key-models` PostSync hook and `litellm-admin clear-key-models`
+  skip hosted-tier keys.** Without that carve-out the next Argo sync would reset the
+  restricted key to `models: []` (all models) and silently void the tier.
+- **Callers on the hosted tier pin their model** to a fallback-tier name (for example
+  `ANTHROPIC_MODEL=gpt-4.1`); asking for `claude-*` is refused by the key's ACL by design.
+  Anthropic-shape `/v1/messages` against a non-Claude model is best-effort, as for any
+  fallback hop above.
+
+Security properties (the review points raised on #724):
+
+- No provider key and no master key ever reaches a public repo; a leaked hosted key is
+  bounded to `$5/7d` of cheap-model inference, is not an admin key (it carries no master-key
+  privileges), and is rotated independently (delete alias in the UI, re-mint).
+- Fork PRs get no secrets (`pull_request`, never `pull_request_target`; pinned by
+  `tests/test_litellm_ci_routing.py`), so a fork cannot present either credential.
+- Keys travel only as existing secrets or masked outputs, never as workflow inputs; the
+  mint workflow's inputs are alias/budget/window/tier only.
+- Hosted-runner egress IPs are shared and cannot be allow-listed, so identity is the CF
+  Access service token (`litellm_service_ci_token`, action `non_identity`, scoped to the
+  `litellm.<prod>` Access app) **plus** the capped virtual key. A GitHub-OIDC Access
+  policy would remove the static service token from public repos' secrets entirely; it
+  needs an upstream FuzeSDLC change (below) and a Cloudflare IdP decision, and is not
+  part of this change.
+
+**Upstream FuzeSDLC work (managed files; this repo's copies are reverted by
+governance-sync, so they are not edited here):**
+`.github/actions/llm-endpoint/action.yml` (+ `fuze-code-action`) need no change for the
+key tiering above. They would need: (1) a GitHub-OIDC token exchange in place of the
+static `cf-access-client-*` inputs, and (2) `provision_secrets.py` sourcing
+`SRC_LITELLM_CI_KEY_HOSTED` into public/hosted-runner repos' `LITELLM_CI_KEY`, and
+`OPENAI_API_KEY`/`GEMINI_API_KEY` into `FLEET_SOURCED` (issue work item 1), with the
+parity test.
 
 ## The admin UI
 

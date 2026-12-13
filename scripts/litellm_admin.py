@@ -125,10 +125,17 @@ def cmd_list_models():
 def cmd_clear_key_models():
     keys = fetch_keys()
     show_keys(keys)
+    def preserved(k):
+        # Least-privilege tiers stay restricted (FuzeOne/FuzeInfra#724); mirrors the
+        # litellm-sync-key-models PostSync hook.
+        meta = k.get("metadata")
+        tier = meta.get("tier") if isinstance(meta, dict) else None
+        return tier == "hosted" or (k.get("key_alias") or k.get("key_name")) == "ci-hosted-fallback"
+
     restricted = [
         (k.get("token") or k.get("key") or "", k.get("key_alias") or k.get("key_name") or "(no alias)")
         for k in keys
-        if isinstance(k.get("models"), list) and k.get("models")
+        if isinstance(k.get("models"), list) and k.get("models") and not preserved(k)
     ]
     if not restricted:
         print("\nNothing to do: every key already has models=[] (all models).")

@@ -540,6 +540,19 @@ kafka:
         readers: [selection-list-service]
         # Existing PLAINTEXT consumers of identity.* keep READ until they migrate.
         anonymousRead: true
+        # Dead-letter topics a CONSUMER of identity.* writes to. They sit under the
+        # identity. prefix (only `producer` may WRITE it), so without these entries
+        # a consumer's poison-message parking fails once the group is enforced.
+        # Literal topics, never a prefix: the writer gets exactly these and no more.
+        # selection-list-service consumers (FuzeFront services/selection-list-service/
+        # src/events/consumer.ts) park to <topic>.dlq.
+        dlqWriters:
+          - principal: selection-list-service
+            topics:
+              - identity.org.created.dlq
+              - identity.org.updated.dlq
+              - identity.org.deleted.dlq
+              - identity.user.deleted.dlq
       topicJob:
         enforce: false
         principal: kafka-topics-job
@@ -694,6 +707,44 @@ prometheus:
     resources:
       requests: { cpu: 10m, memory: 32Mi }
       limits:   { cpu: 100m, memory: 128Mi }
+
+# -----------------------------------------------------------------------------
+# Longhorn volume fsck repair + self-healing watchdog (templates/volume-fsck.yaml)
+# Off by default; only meaningful where Longhorn is the storage class (contabo).
+# -----------------------------------------------------------------------------
+volumeFsck:
+  enabled: false
+  # Needs e2fsprogs (e2fsck). Ubuntu's base image ships it; the `diagnose` run is
+  # what proves that on a given cluster, before anything is ever written.
+  image: ubuntu:24.04
+  # Same image the other kubectl-using templates use (bitnami/kubectl was removed).
+  kubectlImage: bitnamilegacy/kubectl:1.31.4
+  nodeSelector: {}
+  activeDeadlineSeconds: 3600
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: "1", memory: 512Mi }
+  # One entry per volume that may be repaired. NOTHING is discovered; a volume not
+  # named here is never touched.
+  #   - name: prom-retired            # DNS label
+  #     longhornVolume: pvc-<uuid>    # explicit Longhorn volume (== PV) name
+  #     size: 20Gi                    # must equal the live volume size
+  #     mode: diagnose                # diagnose (read-only) | preen | repair (-y)
+  #     run: ""                       # non-empty => Argo creates a one-shot Job
+  #     watch:                        # optional: opt in to the watchdog
+  #       deployment: fuzeinfra-prometheus
+  #       claim: fuzeinfra-prometheus-data-v2
+  #       podLabel: app.kubernetes.io/name=prometheus
+  targets: []
+  watchdog:
+    enabled: false
+    # Detect and log (FSCK_WATCHDOG ... result=would_repair), mutate nothing.
+    dryRun: true
+    schedule: "*/10 * * * *"
+    minPendingSeconds: 300
+    eventMaxAgeSeconds: 1800
+    minIntervalSeconds: 86400
+    jobTimeoutSeconds: 1800
 
 grafana:
   enabled: true
@@ -1109,6 +1160,12 @@ otelCollector:
   # code. Fans out: traces -> Tempo, logs -> Loki, metrics -> its own
   # Prometheus exporter (scraped like any other target). Stateless — safe to
   # scale replicas horizontally.
+  # otlp/tempo exporter tuning (templates/tracing.yaml). timeout must exceed
+  # Tempo's block-completion stall (~20s on Longhorn).
+  tempoExport:
+    timeout: 30s
+    retryMaxElapsed: 300s
+    queueSize: 1000
   enabled: true
   image: otel/opentelemetry-collector-contrib:0.112.0
   otlpGrpcPort: 4317

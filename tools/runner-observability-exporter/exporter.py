@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,7 +84,11 @@ THREAD_OPENERS = threading.local()
 JOB_DETAILS_CACHE: dict[int, tuple[str, str, float, list[dict] | None]] = {}
 API_CACHE_MAX_AGE_SECONDS = max(60, int(os.environ.get("API_CACHE_MAX_AGE_SECONDS", "86400")))
 API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS = max(60, int(os.environ.get("API_CACHE_RATE_LIMIT_MAX_AGE_SECONDS", "600")))
-HTTP_RESPONSE_CACHE: dict[str, tuple[object, dict[str, str], float]] = {}
+API_CACHE_MAX_ENTRIES = max(1, int(os.environ.get("API_CACHE_MAX_ENTRIES", "64")))
+API_CACHE_MAX_ENTRY_BYTES = max(1024, int(os.environ.get("API_CACHE_MAX_ENTRY_BYTES", str(256 * 1024))))
+API_CACHE_MAX_BYTES = max(API_CACHE_MAX_ENTRY_BYTES, int(os.environ.get("API_CACHE_MAX_BYTES", str(8 * 1024 * 1024))))
+HTTP_RESPONSE_CACHE: OrderedDict[str, tuple[object, dict[str, str], float, int]] = OrderedDict()
+HTTP_RESPONSE_CACHE_BYTES = 0
 HTTP_RESPONSE_CACHE_LOCK = threading.Lock()
 API_RATE_LIMIT_FALLBACKS = 0
 
@@ -96,6 +101,23 @@ def _thread_opener() -> urllib.request.OpenerDirector:
     return opener
 
 
+def _cache_response(url: str, data: object, headers: dict[str, str], now: float, size: int) -> None:
+    """Cache bounded GitHub responses for conditional/rate-limit reuse."""
+    global HTTP_RESPONSE_CACHE_BYTES
+    if size > API_CACHE_MAX_ENTRY_BYTES:
+        return
+    with HTTP_RESPONSE_CACHE_LOCK:
+        old = HTTP_RESPONSE_CACHE.pop(url, None)
+        if old:
+            HTTP_RESPONSE_CACHE_BYTES -= old[3]
+        HTTP_RESPONSE_CACHE[url] = (data, headers, now, size)
+        HTTP_RESPONSE_CACHE_BYTES += size
+        while (len(HTTP_RESPONSE_CACHE) > API_CACHE_MAX_ENTRIES or
+               HTTP_RESPONSE_CACHE_BYTES > API_CACHE_MAX_BYTES):
+            _, evicted = HTTP_RESPONSE_CACHE.popitem(last=False)
+            HTTP_RESPONSE_CACHE_BYTES -= evicted[3]
+
+
 def _json_request(url: str, *, token: str | None = None, method: str = "GET", body: dict | None = None,
                   opener: urllib.request.OpenerDirector = GITHUB_OPENER) -> tuple[object, dict[str, str]]:
     if not (url.startswith(API + "/") or url.startswith("https://kubernetes.default.svc/")):
@@ -105,11 +127,13 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": USER_AGENT,
     }
-    cached: tuple[object, dict[str, str], float] | None = None
+    cached: tuple[object, dict[str, str], float, int] | None = None
     cacheable = method == "GET" and url.startswith(API + "/")
     if cacheable:
         with HTTP_RESPONSE_CACHE_LOCK:
             cached = HTTP_RESPONSE_CACHE.get(url)
+            if cached:
+                HTTP_RESPONSE_CACHE.move_to_end(url)
         if cached and time.monotonic() - cached[2] <= API_CACHE_MAX_AGE_SECONDS:
             etag = cached[1].get("ETag") or cached[1].get("Etag")
             if etag:
@@ -122,11 +146,11 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
     request = urllib.request.Request(url, data=payload, headers=headers, method=method)
     try:
         with opener.open(request, timeout=20) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            raw_data = response.read()
+            data = json.loads(raw_data.decode("utf-8"))
             response_headers = dict(response.headers.items())
             if cacheable:
-                with HTTP_RESPONSE_CACHE_LOCK:
-                    HTTP_RESPONSE_CACHE[url] = (data, response_headers, time.monotonic())
+                _cache_response(url, data, response_headers, time.monotonic(), len(raw_data))
             return data, response_headers
     except urllib.error.HTTPError as exc:
         # GitHub conditional requests do not consume the installation's primary
@@ -134,8 +158,7 @@ def _json_request(url: str, *, token: str | None = None, method: str = "GET", bo
         # previously successful response; never turn an authorization failure
         # into success.
         if cacheable and exc.code == 304 and cached and time.monotonic() - cached[2] <= API_CACHE_MAX_AGE_SECONDS:
-            with HTTP_RESPONSE_CACHE_LOCK:
-                HTTP_RESPONSE_CACHE[url] = (cached[0], cached[1], time.monotonic())
+            _cache_response(url, cached[0], cached[1], time.monotonic(), cached[3])
             return cached[0], cached[1]
         # On a primary rate-limit response, keep the last good sample briefly so
         # dashboards remain available until GitHub resets the quota. This is

@@ -131,6 +131,11 @@ customHostnameApi:
 selfHealMetrics:
   enabled: false
 
+# Longhorn fsck repair/watchdog — OFF on kind (no Longhorn; static PVs would not bind).
+# Base default is already false; stated so the overlay stays self-documenting.
+volumeFsck:
+  enabled: false
+
 # Alert -> agent-session dispatcher: OFF (see values.yaml and the design doc).
 alertSessionDispatcher:
   enabled: false
