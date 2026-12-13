@@ -35,13 +35,16 @@ metadata:
       longhorn-environment-check.sh passes on every node. See
       docs/design/longhorn-storage.md.
 spec:
-  # The API server omits this deprecated default-false field from persisted CRDs.
-  # Ignore only this semantic no-op so Argo can report the application Synced.
+  # Longhorn manager writes CRD conversion webhook config from its CA Secret;
+  # the chart CRD templates omit it. Ignore this manager-owned field so Argo
+  # doesn't try to remove the webhook or submit an invalid partial conversion.
+  # The API server also omits this deprecated default-false field on persisted CRDs.
   ignoreDifferences:
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
       jsonPointers:
         - /spec/preserveUnknownFields
+        - /spec/conversion
   # project: default so it can install cluster-scoped CRDs + a privileged
   # DaemonSet into its own namespace, like the sealed-secrets add-on. It must NOT
   # live under the restrictive `fuzeinfra` AppProject.
