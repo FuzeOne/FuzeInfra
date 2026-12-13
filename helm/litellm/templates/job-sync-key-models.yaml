@@ -13,6 +13,11 @@ Setting `models: []` (empty) on a key means "all models". This hook runs after
 every sync to enforce that, so a model-list addition never silently breaks a
 consumer.
 
+EXCEPTION: least-privilege tier keys (metadata.tier == "hosted", alias
+ci-hosted-fallback; FuzeOne/FuzeInfra#724) are skipped. Widening them would
+hand a public repo's secret every frontier model. tests/test_litellm_tiered_ci.py
+pins this.
+
 IMAGE CHOICE IS LOAD-BEARING — do not "simplify" this to alpine.
 Two earlier revisions of this hook failed for image reasons alone, each costing
 a full deploy cycle to discover:
@@ -137,6 +142,21 @@ spec:
               if not norm:
                   bail("no keys parsed from /key/list response")
 
+              # Least-privilege tiers are DELIBERATELY restricted and must never be
+              # widened to "all models" (FuzeOne/FuzeInfra#724): the hosted CI key
+              # (scripts/mint-litellm-ci-key.sh --tier hosted) lives in public
+              # repos' secrets and is allowed the fallback-tier models only.
+              # Matched on the key's own metadata.tier, with the alias as a
+              # belt-and-braces second signal if metadata is not returned.
+              PRESERVE_TIERS = {"hosted"}
+              PRESERVE_ALIASES = {"ci-hosted-fallback"}
+
+              def preserved(k):
+                  meta = k.get("metadata")
+                  tier = meta.get("tier") if isinstance(meta, dict) else None
+                  alias = k.get("key_alias") or k.get("key_name")
+                  return tier in PRESERVE_TIERS or alias in PRESERVE_ALIASES
+
               restricted = []
               for k in norm:
                   tok = k.get("token") or k.get("key") or ""
@@ -147,6 +167,10 @@ spec:
                   print("  alias=" + str(alias) + " models=" + str(count) +
                         " token_prefix=" + tok[:8], flush=True)
                   if isinstance(models, list) and len(models) > 0:
+                      if preserved(k):
+                          print("  KEEP alias=" + str(alias) + " token_prefix=" + tok[:8] +
+                                " (least-privilege tier; restriction preserved)", flush=True)
+                          continue
                       restricted.append((tok, alias))
 
               if not restricted:
