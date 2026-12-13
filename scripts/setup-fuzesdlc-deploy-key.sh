@@ -33,7 +33,7 @@
 #   scripts/setup-fuzesdlc-deploy-key.sh FuzeOne/FuzeX  # restrict to explicit repos
 set -uo pipefail
 
-OWNER=izzywdev
+OWNER=FuzeOne
 SDLC_REPO="$OWNER/FuzeSDLC"
 KEY_TITLE="governance-sync-ro"
 DRY=0

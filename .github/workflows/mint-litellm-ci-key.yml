@@ -35,18 +35,28 @@ name: Mint LITELLM_CI_KEY
 on:
   workflow_dispatch:
     inputs:
+      tier:
+        description: >-
+          full = in-cluster key (claude-* + fallback hops; written to this repo's
+          LITELLM_CI_KEY and FuzeSDLC SRC_LITELLM_CI_KEY). hosted = the least-privileged
+          key for public / GitHub-hosted-runner repos (fallback-tier models only, $5/7d;
+          written ONLY to FuzeSDLC SRC_LITELLM_CI_KEY_HOSTED, never to this repo's own
+          LITELLM_CI_KEY). FuzeOne/FuzeInfra#724.
+        type: choice
+        options: [full, hosted]
+        default: full
       alias:
-        description: 'Key alias (default: a2a-maintain-ci). Change only to rotate without deleting the old key first.'
+        description: 'Key alias (default: a2a-maintain-ci for full, ci-hosted-fallback for hosted; leave blank for the tier default). Change only to rotate without deleting the old key first.'
         required: false
-        default: 'a2a-maintain-ci'
+        default: ''
       budget:
-        description: 'Max spend in USD before the key is refused (default: 25)'
+        description: 'Max spend in USD before the key is refused (blank = tier default: 25 full, 5 hosted)'
         required: false
-        default: '25'
+        default: ''
       window:
-        description: 'Budget reset window, LiteLLM duration string (default: 30d)'
+        description: 'Budget reset window, LiteLLM duration string (blank = tier default: 30d full, 7d hosted)'
         required: false
-        default: '30d'
+        default: ''
 
 permissions:
   contents: read
@@ -66,6 +76,7 @@ jobs:
           LITELLM_MASTER_KEY: ${{ secrets.LITELLM_MASTER_KEY }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           LITELLM_BASE_URL: http://litellm.fuzeinfra.svc.cluster.local:4000
+          TIER: ${{ inputs.tier }}
           ALIAS: ${{ inputs.alias }}
           BUDGET: ${{ inputs.budget }}
           WINDOW: ${{ inputs.window }}
@@ -74,12 +85,23 @@ jobs:
 
           # Mint the virtual key (key printed to stdout; diagnostics to stderr).
           # Mask immediately — the plaintext must never appear in logs or argv.
-          KEY=$(bash scripts/mint-litellm-ci-key.sh \
-            --alias  "$ALIAS"  \
-            --budget "$BUDGET" \
-            --window "$WINDOW" \
-            --base-url "$LITELLM_BASE_URL")
+          ARGS=(--tier "$TIER" --base-url "$LITELLM_BASE_URL")
+          [ -n "$ALIAS" ]  && ARGS+=(--alias "$ALIAS")
+          [ -n "$BUDGET" ] && ARGS+=(--budget "$BUDGET")
+          [ -n "$WINDOW" ] && ARGS+=(--window "$WINDOW")
+          KEY=$(bash scripts/mint-litellm-ci-key.sh "${ARGS[@]}")
           echo "::add-mask::$KEY"
+
+          if [ "$TIER" = "hosted" ]; then
+            # Hosted tier: the key is for OTHER (public / hosted-runner) repos. It must
+            # never replace this repo's own full-privilege LITELLM_CI_KEY, and it is
+            # handed to FuzeSDLC's secret handoff under its own name so fleet
+            # provisioning can map it onto public repos' LITELLM_CI_KEY only.
+            printf '%s' "$KEY" | gh secret set SRC_LITELLM_CI_KEY_HOSTED \
+              --repo FuzeOne/FuzeSDLC
+            echo "::notice::SRC_LITELLM_CI_KEY_HOSTED written to FuzeOne/FuzeSDLC (hosted tier; fallback-model allowlist only)"
+            exit 0
+          fi
 
           # 1. Register on this repo so a2a-maintain.yml can use it directly.
           printf '%s' "$KEY" | gh secret set LITELLM_CI_KEY \

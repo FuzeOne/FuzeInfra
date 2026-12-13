@@ -35,6 +35,13 @@ metadata:
       longhorn-environment-check.sh passes on every node. See
       docs/design/longhorn-storage.md.
 spec:
+  # The API server omits this deprecated default-false field from persisted CRDs.
+  # Ignore only this semantic no-op so Argo can report the application Synced.
+  ignoreDifferences:
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      jsonPointers:
+        - /spec/preserveUnknownFields
   # project: default so it can install cluster-scoped CRDs + a privileged
   # DaemonSet into its own namespace, like the sealed-secrets add-on. It must NOT
   # live under the restrictive `fuzeinfra` AppProject.
@@ -44,7 +51,7 @@ spec:
     chart: longhorn
     # Pin the chart; bump deliberately. Confirm the Longhorn<->k8s compat matrix
     # against the live k3s version before enabling (design O-1).
-    targetRevision: 1.8.2
+    targetRevision: 1.9.2
     helm:
       releaseName: longhorn
       values: |
@@ -260,6 +267,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff:

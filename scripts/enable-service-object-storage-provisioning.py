@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
-REPO = re.compile(r"^izzywdev/[A-Za-z0-9_.-]+$")
+REPO = re.compile(r"^(?:izzywdev|FuzeOne)/[A-Za-z0-9_.-]+$")
 
 
 def assert_sealed_source(path: Path, source: dict):

@@ -42,7 +42,7 @@ COMPLIANT = {
     "kind": "AppProject",
     "metadata": {"name": "fuzefront", "namespace": "argocd"},
     "spec": {
-        "sourceRepos": ["https://github.com/izzywdev/FuzeFront.git"],
+        "sourceRepos": ["https://github.com/FuzeOne/FuzeFront.git"],
         "destinations": [
             {"namespace": "fuzefront", "server": IN_CLUSTER},
             {"namespace": "fuzequality", "server": IN_CLUSTER},
