@@ -1,6 +1,10 @@
 # ARC runner scale sets managed by FuzeInfra GitOps.
 # FuzeOne repositories use only the organization-scoped low- and high-priority
-# scale sets. The MendysRobotics scale sets remain outside this migration.
+# scale sets. The three Mendys scale sets are organization-scoped to the
+# Mendys-Robotics org (repos moved off izzywdev) and authenticate with the
+# Mendys-Robotics-owned ARC app via Secret arc-mendys-org-runners
+# (deploy/sealed-secrets/arc-mendys-org-runners.yaml). Their scale-set names are
+# unchanged, so `runs-on: mendysrobotics` / `mendysroboticswp` keep matching.
 # The shared values file is runners/arc/runner-scale-set-values.yaml.
 # ARC owns EphemeralRunnerSet replica counts; Argo ignores that runtime field.
 ---
@@ -27,9 +31,11 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/MendysRobotics"
+            value: "https://github.com/Mendys-Robotics"
           - name: runnerScaleSetName
             value: "mendysrobotics"
+          - name: githubConfigSecret
+            value: arc-mendys-org-runners
           - name: maxRunners
             value: "5"
           - name: minRunners
@@ -89,9 +95,11 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/MendysRoboticsWP"
+            value: "https://github.com/Mendys-Robotics"
           - name: runnerScaleSetName
             value: "mendysroboticswp"
+          - name: githubConfigSecret
+            value: arc-mendys-org-runners
           - name: maxRunners
             value: "5"
           - name: minRunners
@@ -143,9 +151,11 @@ spec:
           - $values/runners/arc/runner-scale-set-values.yaml
         parameters:
           - name: githubConfigUrl
-            value: "https://github.com/izzywdev/MendysRoboticsScrapers"
+            value: "https://github.com/Mendys-Robotics"
           - name: runnerScaleSetName
             value: "mendysroboticsscrapers"
+          - name: githubConfigSecret
+            value: arc-mendys-org-runners
           - name: maxRunners
             value: "5"
           - name: minRunners
