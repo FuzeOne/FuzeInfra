@@ -19,9 +19,24 @@
 enabled: false
 
 # ghcr.io/berriai/litellm — the image FuzeFront's orphaned values block already
-# assumed. `main-stable` is BerriAI's tested release stream (never `latest`).
+# assumed. PINNED to an exact release (never `latest`, never the moving
+# `main-stable`): with imagePullPolicy IfNotPresent a moving tag is resolved ONCE
+# per node and then cached, so the running gateway version silently depends on
+# when that node last pulled — a fix merged upstream never arrives, and a
+# reschedule onto a fresh node can change behaviour with no commit here.
+#
+# v1.112.3 is the minimum line carrying the Gemini/Vertex thought_signature fix
+# (BerriAI/litellm #52207, merge 9a61ebd, in v1.112.0): LiteLLM embeds Gemini's
+# `thoughtSignature` in the OpenAI tool_call id (`call_x__thought__<base64>`);
+# clients that strip `+ / =` from ids corrupted it, Vertex answered 400
+# "Invalid thought signature", and the mangled id then poisoned every later turn
+# of the session. 1.112.x only replays a signature that is still valid base64
+# and otherwise sends Google's placeholder, so the conversation continues.
+# Verified: v1.112.3 manifest exists on ghcr.io (2026-12-08), and the 1.108.27
+# LTS wheel lacks the base64 validation that 1.112.0+ has.
+# Bump deliberately: change this tag in a PR, read upstream release notes.
 image: ghcr.io/berriai/litellm
-tag: main-stable
+tag: v1.112.3
 imagePullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -458,7 +473,7 @@ ingress:
 # ── READ THIS BEFORE ENABLING: THERE IS A USER CAP ──────────────────────────
 # LiteLLM SSO is an Enterprise feature that upstream made free for up to FIVE
 # users as of v1.76.0 (docs.litellm.ai/docs/proxy/admin_ui_sso). The image tag
-# here is the moving `main-stable`, which is well past that, so the capability
+# here is `v1.112.3` (pinned), which is well past that, so the capability
 # is present — but the cap is a LICENCE cap, not a technical one. A sixth admin
 # is a commercial decision, not a values change. If the admin plane outgrows
 # five people, either buy the licence or leave this off and keep relying on

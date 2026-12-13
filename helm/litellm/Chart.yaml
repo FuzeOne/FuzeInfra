@@ -8,5 +8,5 @@ description: |
 type: application
 # Chart version — bump on chart changes. appVersion tracks the upstream LiteLLM
 # image stream (the concrete tag is pinned in values.yaml, not here).
-version: 0.1.0
-appVersion: "main-stable"
+version: 0.1.1
+appVersion: "v1.112.3"

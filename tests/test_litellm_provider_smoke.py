@@ -49,3 +49,24 @@ def test_runtime_smoke_checks_direct_anthropic_and_litellm_without_printing_keys
     assert "emptyDir: {}" in template
     assert "echo ${ANTHROPIC_API_KEY}" not in template
     assert "echo ${LITELLM_MASTER_KEY}" not in template
+
+
+def test_gateway_image_is_pinned_to_a_release_with_the_gemini_thought_signature_fix():
+    """Multi-turn Gemini/Vertex tool calling needs LiteLLM >= 1.112.0.
+
+    LiteLLM embeds Gemini's thoughtSignature in the tool_call id; clients that
+    mangle the id made Vertex answer 400 "Invalid thought signature" on every later
+    turn. BerriAI/litellm #52207 (v1.112.0) only replays a still-valid base64
+    signature. A moving tag (`main-stable`, `latest`) under IfNotPresent is cached
+    per node, so the running version is unknowable from git -- require an exact pin.
+    """
+    import re
+
+    tag = _values()["tag"]
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+    assert match, f"image tag must be an exact vMAJOR.MINOR.PATCH release, got {tag!r}"
+    assert tuple(int(p) for p in match.groups()) >= (1, 112, 0)
+    prod = yaml.safe_load(PROD_VALUES.read_text())
+    assert "tag" not in prod, "prod must not override the pinned tag"
+    chart = yaml.safe_load((ROOT / "helm/litellm/Chart.yaml").read_text())
+    assert chart["appVersion"] == tag

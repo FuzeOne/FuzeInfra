@@ -217,6 +217,17 @@ treat a fallback-served agent run as best-effort, not a supported configuration.
 
 ## Gotchas
 
+- **Gemini/Vertex multi-turn tool calling (`thought_signature`).** Gemini 2.5/3
+  models return an encrypted `thoughtSignature` on function-call parts and require it
+  back on the next turn. LiteLLM carries it inside the OpenAI `tool_calls[].id`
+  (`call_…__thought__<base64>`), so **echo the `id` back byte-for-byte** and do not
+  sanitise, truncate, or re-generate it. The gateway image is pinned to `v1.112.3`
+  (>= 1.112.0), which only replays a signature that is still valid base64 and
+  otherwise sends Google's placeholder, so a client that strips `+ / =` no longer
+  poisons every later turn with `400 Invalid thought signature`. A client that
+  caps id length can set `thought_signature_in_tool_call_id: false` on a model's
+  `litellm_params` (signature then moves to `provider_specific_fields`, which an
+  OpenAI-shaped client must echo itself) — off by default here.
 - **Sampling params on Claude.** Claude Opus 5 / 4.8 / 4.7 **reject**
   `temperature`, `top_p`, and `top_k` — which OpenAI-shaped clients send by
   default. The gateway sets `drop_params: true` so they are silently dropped
