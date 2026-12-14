@@ -54,7 +54,7 @@ spec:
     chart: longhorn
     # Pin the chart; bump deliberately. Confirm the Longhorn<->k8s compat matrix
     # against the live k3s version before enabling (design O-1).
-    targetRevision: 1.12.2
+    targetRevision: 1.13.0
     helm:
       releaseName: longhorn
       values: |
@@ -146,10 +146,10 @@ spec:
         # It does NOT protect against volume corruption or an all-replicas-lost
         # event (the 2026-09-07 class, when fuzeinfra-prometheus-data went
         # faulted with zero recoverable replicas). `defaultBackupStore` wires the
-        # `default` BackupTarget to Contabo so RecurringJobs can take off-cluster,
-        # point-in-time backups. SAME Contabo bucket + account key pair the DB
-        # dumps use (docs/backups-and-blobs.md); only the credential Secret's key
-        # NAMES differ (Longhorn hardcodes AWS_*), hence a dedicated SealedSecret.
+        # `default` BackupTarget to the dedicated `fuzeone-longhorn-backup` bucket.
+        # Longhorn system backups always use this default target. The older
+        # `fuzeinfra-backups` target is not used for new backups because its
+        # credential currently fails.
         #
         # Unlike `defaultSettings`, `defaultBackupStore` IS reconciled by the
         # chart on upgrade/sync (it manages the backup-target settings), so this
@@ -158,15 +158,11 @@ spec:
         # backuptarget default`.
         #
         # URL form s3://<bucket>@<region>/<path>: region is a required label only
-        # (`default`, matching the dumps' S3_REGION); the real endpoint comes from
-        # AWS_ENDPOINTS in the longhorn-s3 Secret. The credential + the backup
-        # RecurringJob are synced by argocd/applications/longhorn-backup.yaml
-        # (separate app — longhorn-system is outside the `fuzeinfra` AppProject).
-        # Until the longhorn-s3 SealedSecret is sealed + committed, the target is
-        # simply unavailable; nothing else is affected.
+        # (`default`); the real endpoint and bucket-scoped credential come from
+        # the dedicated Secret in longhorn-system.
         defaultBackupStore:
-          backupTarget: s3://fuzeinfra-backups@default/longhorn
-          backupTargetCredentialSecret: longhorn-s3
+          backupTarget: s3://fuzeone-longhorn-backup@default/longhorn
+          backupTargetCredentialSecret: longhorn-s3-fuzeone-longhorn-backup
           # How often Longhorn re-reads the backupstore (0 = disabled polling).
           pollInterval: 300
         # LONGHORN IS NOW THE CLUSTER DEFAULT. This was `false`, with local-path
