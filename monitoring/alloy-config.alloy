@@ -1,0 +1,165 @@
+loki.source.file "application_logs" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/fuzeinfra/*.log",
+		job         = "application-logs",
+	}]
+	forward_to = [loki.write.default.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+discovery.docker "containers" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+}
+
+discovery.relabel "containers" {
+	targets = []
+
+	rule {
+		target_label = "job"
+		replacement  = "containers"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/?(.*)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_log_stream"]
+		target_label  = "stream"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+}
+
+loki.source.docker "containers" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.docker.containers.targets
+	forward_to    = [loki.write.default.receiver]
+	relabel_rules = discovery.relabel.containers.rules
+}
+
+loki.process "infrastructure_services" {
+	forward_to = [loki.write.default.receiver]
+
+	stage.json {
+		expressions = {
+			output = "log",
+			stream = "stream",
+			time   = "time",
+		}
+	}
+
+	stage.timestamp {
+		source = "time"
+		format = "RFC3339Nano"
+	}
+
+	stage.output {
+		source = "output"
+	}
+}
+
+loki.source.file "infrastructure_services" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/lib/docker/containers/*/*-json.log",
+		job         = "infrastructure-services",
+	}]
+	forward_to = [loki.process.infrastructure_services.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+loki.source.file "system" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/host/*log",
+		job         = "varlogs",
+	}]
+	forward_to = [loki.write.default.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+loki.source.file "database_logs" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/fuzeinfra/postgres*.log",
+		job         = "database",
+	}]
+	forward_to = [loki.write.default.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+loki.source.file "kafka_logs" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/fuzeinfra/kafka*.log",
+		job         = "kafka",
+	}]
+	forward_to = [loki.write.default.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+loki.source.file "monitoring_logs" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/fuzeinfra/prometheus*.log",
+		job         = "monitoring",
+	}]
+	forward_to = [loki.write.default.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+loki.source.file "redis_logs" {
+	targets = [{
+		__address__ = "localhost",
+		__path__    = "/var/log/fuzeinfra/redis*.log",
+		job         = "redis",
+	}]
+	forward_to = [loki.write.default.receiver]
+
+	file_match {
+		enabled = true
+	}
+	legacy_positions_file = "/tmp/positions.yaml"
+}
+
+loki.write "default" {
+	endpoint {
+		url                 = "http://loki:3100/loki/api/v1/push"
+		min_backoff_period  = "500ms"
+		max_backoff_period  = "5m"
+		max_backoff_retries = 10
+	}
+	external_labels = {}
+}

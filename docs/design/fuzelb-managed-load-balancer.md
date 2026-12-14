@@ -96,7 +96,7 @@ single-DC-per-LB, and says so in its SLA (§10).
 | HTTP→HTTPS redirect, fixed responses | ✅ | rule `action.type: redirect \| fixed_response` |
 | WebSocket / HTTP/2 | ✅ | `proxy_http_version 1.1` + `Upgrade`; `http2 on` |
 | gRPC | ✅ | `grpc_pass` |
-| Access logs | ✅ | JSON log → Promtail → Loki |
+| Access logs | ✅ | JSON log → Grafana Alloy → Loki |
 | Metrics | ✅ | nginx exporter → otel-collector → Prometheus; per-LB Grafana dashboard |
 | Request tracing | ✅ | OTel nginx module, `traceparent` injected/propagated → Tempo |
 | Cross-zone LB | ➖ | N/A: Contabo DCs are not AZs. Multi-DC is a v2 topic (§12). |
@@ -272,7 +272,7 @@ Per-LB, shipped by default, no customer configuration:
   `fuzelb_upstream_duration_seconds`, `fuzelb_active_connections`,
   `fuzelb_target_health`, `fuzelb_tls_handshakes_total{version}`,
   `fuzelb_cert_expiry_seconds`.
-- **Logs** — nginx JSON access log → Promtail → Loki, labelled `lb_id`, `tenant_id`.
+- **Logs** — nginx JSON access log → Grafana Alloy → Loki, labelled `lb_id`, `tenant_id`.
   Retention per plan; the log line carries `trace_id` so Loki↔Tempo click-through
   works, per `docs/consuming-repos/OBSERVABILITY_DASHBOARDS.md`.
 - **Traces** — the OTel nginx module injects `traceparent` when absent and propagates

@@ -54,7 +54,7 @@ SERVICE_KEYWORDS = {
     "grafana": "grafana",
     "alertmanager": "alertmanager",
     "loki": "loki",
-    "promtail": "promtail",
+    "alloy": "promtail",
     "nodeExporter": "node-exporter",
     "kubeStateMetrics": "kube-state-metrics",
     "airflow": "airflow",

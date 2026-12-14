@@ -30,7 +30,7 @@ def update_docker_compose():
         'shared-alertmanager': 'fuzeinfra-alertmanager',
         'shared-grafana': 'fuzeinfra-grafana',
         'shared-loki': 'fuzeinfra-loki',
-        'shared-promtail': 'fuzeinfra-promtail',
+        'shared-alloy': 'fuzeinfra-promtail',
         'shared-airflow-init': 'fuzeinfra-airflow-init',
         'shared-airflow-webserver': 'fuzeinfra-airflow-webserver',
         'shared-airflow-scheduler': 'fuzeinfra-airflow-scheduler',

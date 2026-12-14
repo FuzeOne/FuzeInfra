@@ -172,7 +172,7 @@
     },
     {
       "datasource": {"type": "loki", "uid": "${loki_datasource}"},
-      "description": "One line per newly observed resolution, emitted by the exporter and shipped by Promtail. The stream label is the pod's app.kubernetes.io/name.",
+      "description": "One line per newly observed resolution, emitted by the exporter and shipped by Grafana Alloy. The stream label is the pod's app.kubernetes.io/name.",
       "fieldConfig": {"defaults": {}, "overrides": []},
       "gridPos": {"h": 10, "w": 24, "x": 0, "y": 20},
       "id": 9,

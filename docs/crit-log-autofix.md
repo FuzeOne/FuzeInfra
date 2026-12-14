@@ -248,8 +248,9 @@ Prometheus rules cannot fire when Prometheus is the casualty, so two rules live 
   `fsck.*(found errors|could not correct)|MountVolume.*failed|FailedAttachVolume`.
   The exact prod log text is unverified; check with `cluster-query.yml`, e.g.
   `-n longhorn-system logs -l app=longhorn-csi-plugin --tail=200 -c longhorn-csi-plugin`.
-  Promtail only tails `/var/log/pods` (the journal job has no host mount), so kubelet-only
-  messages and Events never reach Loki; only pod logs do.
+  Before the Alloy migration, Promtail only tailed `/var/log/pods` because its journal
+  job had no host mount. Alloy now mounts both journal locations and the host machine-id;
+  Kubernetes Events remain a separate exporter path.
 
 Dedup: `grafana-crit-fix.yml` treats `CRIT Log Detected` as the catch-all (one open
 `crit-autofix` issue per repo). Any other alertname is deduplicated per `(namespace, alertname)`

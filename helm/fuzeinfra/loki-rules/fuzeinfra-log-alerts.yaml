@@ -4,7 +4,7 @@
 # Loaded by Loki's ruler (configmaps-monitoring.yaml `ruler:` block) from the
 # `fuzeinfra-loki-rules` ConfigMap, mounted at /etc/loki-rules/fake/. The tenant
 # directory is `fake` because auth_enabled is false: Loki then files every stream
-# under the single tenant "fake" and ignores the X-Scope-OrgID Promtail sends.
+# under the single tenant "fake" and ignores the X-Scope-OrgID the collector sends.
 #
 # WHY THESE EXIST (2026-10-05 .. 10-14 incident). The Prometheus TSDB volume got
 # a corrupt ext4 filesystem after an unclean node reboot. kubelet's mount-time
@@ -27,9 +27,9 @@
 #
 # STREAM LABELS these rules select on are produced by this chart, and
 # tests/test_loki_log_alerts.py fails if one stops being produced:
-#   job="systemd-journal", unit, node  <- Promtail `journal` scrape job
+#   job="systemd-journal", unit, node  <- Alloy `journal` source
 #   job="kube-events"                  <- kube-event-exporter's Loki receiver
-#   namespace, container, app          <- Promtail `kubernetes-pods` relabels
+#   namespace, container, app          <- Alloy `kubernetes_pods` relabel rules
 #
 # This file is shipped verbatim (.Files.Get, never `tpl`), so the Go-template
 # `{{ $labels.x }}` in annotations reaches Loki untouched.

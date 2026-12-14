@@ -11,7 +11,7 @@ A Loki rule fails SILENTLY in three ways this file guards against:
     tenant is "fake". Mount the ConfigMap anywhere else and Loki starts clean and
     evaluates nothing (the state before this change: an alertmanager_url and no rules).
   * Selects a stream nobody produces. `{job="systemd-journal"}` matched nothing for as
-    long as the journal job existed without a journal mounted into Promtail. An
+    long as the journal job existed without a journal mounted into the host log collector. An
     absent stream is not an error to LogQL; the rule just never fires.
   * Not routable. alertmanager-fuze.yml keys dedup + owner routing on (alertname,
     namespace); a critical alert with no namespace lands on the wrong repo.
@@ -157,19 +157,19 @@ def test_critical_rules_are_routable():
 
 
 def _stream_sources(docs):
-    """Map each stream source to the label NAMES it emits (and fixed values)."""
-    promtail = yaml.safe_load(_by(docs, "ConfigMap", "fuzeinfra-promtail-config")["data"]["config.yml"])
-    jobs = {j["job_name"]: j for j in promtail["scrape_configs"]}
-
-    def targets(job):
-        return {r["target_label"] for r in job.get("relabel_configs", [])
-                if not r.get("target_label", "_").startswith("__")}
-
-    sources = {"pods": {"labels": targets(jobs["kubernetes-pods"]), "job": None}}
-    if "journal" in jobs:
-        static = jobs["journal"]["journal"]["labels"]
-        sources["systemd-journal"] = {"labels": targets(jobs["journal"]) | set(static),
-                                      "job": static["job"]}
+    """Map each Alloy stream source to the label NAMES it emits (and fixed values)."""
+    config = _by(docs, "ConfigMap", "fuzeinfra-alloy-config")["data"]["config.alloy"]
+    pod_relabels = config.split('discovery.relabel "kubernetes_pods"', 1)[1].split(
+        "loki.process", 1)[0]
+    pod_labels = set(re.findall(r'target_label\s*=\s*"([^"]+)"', pod_relabels))
+    sources = {"pods": {"labels": {label for label in pod_labels if not label.startswith("__")},
+                        "job": "kubernetes-pods"}}
+    if 'loki.source.journal "journal"' in config:
+        journal_relabels = config.split('loki.relabel "journal"', 1)[1].split(
+            'loki.process "journal"', 1)[0]
+        journal_labels = set(re.findall(r'target_label\s*=\s*"([^"]+)"', journal_relabels))
+        sources["systemd-journal"] = {
+            "labels": journal_labels | {"job"}, "job": "systemd-journal"}
     exporter = _maybe(docs, "ConfigMap", "fuzeinfra-kube-event-exporter-config")
     if exporter:
         cfg = yaml.safe_load(exporter["data"]["config.yaml"])
@@ -219,13 +219,15 @@ def test_own_namespace_selectors_name_real_workloads(prod):
 
 
 def test_journal_job_and_mounts_move_together(prod):
-    promtail = _by(prod, "DaemonSet", "fuzeinfra-promtail")["spec"]["template"]["spec"]
-    mounts = {m["mountPath"] for c in promtail["containers"] for m in c["volumeMounts"]}
+    alloy = _by(prod, "DaemonSet", "fuzeinfra-promtail")["spec"]["template"]["spec"]
+    mounts = {m["mountPath"] for c in alloy["containers"] for m in c["volumeMounts"]}
     assert {"/var/log/journal", "/run/log/journal", "/etc/machine-id"} <= mounts
+    assert "/var/lib/alloy" in mounts
+    assert alloy["containers"][0]["image"] == "grafana/alloy:v1.22.1"
 
-    off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "promtail.journal.enabled=false")
-    cfg = yaml.safe_load(_by(off, "ConfigMap", "fuzeinfra-promtail-config")["data"]["config.yml"])
-    assert "journal" not in {j["job_name"] for j in cfg["scrape_configs"]}
+    off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "alloy.journal.enabled=false")
+    cfg = _by(off, "ConfigMap", "fuzeinfra-alloy-config")["data"]["config.alloy"]
+    assert 'loki.source.journal "journal"' not in cfg
     ds = _by(off, "DaemonSet", "fuzeinfra-promtail")["spec"]["template"]["spec"]
     assert "/var/log/journal" not in {m["mountPath"] for c in ds["containers"] for m in c["volumeMounts"]}
 

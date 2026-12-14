@@ -30,7 +30,7 @@
 # the key explicitly (`key: fuzeinfra.io/ci`). It does NOT reject a blanket
 # `tolerations: [{operator: Exists}]` with no key. Verified live 2026-09-23:
 # every DaemonSet that legitimately needs to run on EVERY node including the
-# CI pool -- fuzeinfra-node-exporter, fuzeinfra-promtail,
+# CI pool -- fuzeinfra-node-exporter, the host log collector,
 # fuzeinfra-node-configurator (see templates/monitoring.yaml,
 # templates/node-configurator.yaml) -- uses exactly that keyless blanket form
 # for host-level observability/config, never an explicit key match. Narrowing
