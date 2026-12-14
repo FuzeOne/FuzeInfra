@@ -1,4 +1,4 @@
-# fuze:managed template=label-sync.yml baseline=v1 digest=sha256:370a8c60822447f046f2166d5b028f56dc439007663d8bd4e7d05a084e1f6d6c
+# fuze:managed template=label-sync.yml baseline=3d1a76d8190e1c78f2fe4009729e8d98fc1160d6 digest=sha256:370a8c60822447f046f2166d5b028f56dc439007663d8bd4e7d05a084e1f6d6c
 name: Label Sync
 
 # Upsert the FuzeSDLC governance label set from the in-repo manifest (.github/labels.json).

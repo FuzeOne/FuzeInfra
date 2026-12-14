@@ -41,7 +41,7 @@ def run_gate(script: str, repo: str, policy: dict | None, *args: str, raw_policy
     elif policy is not None:
         write(repo, "governance/policy.json", json.dumps(policy))
     cmd = [sys.executable, os.path.join(SCRIPTS, script), "--repo", repo, "--policy", pol, *args]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, check=False, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
 

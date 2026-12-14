@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The llm-endpoint runner-local fallback must not be able to hang on a docker CLI call.
 
 WHY THIS EXISTS

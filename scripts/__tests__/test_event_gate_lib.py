@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import event_gate_lib as lib  # noqa: E402
+import event_gate_lib as lib
 
 
 class Glob(unittest.TestCase):
@@ -73,7 +73,7 @@ class GatesDoNotFlagThemselves(unittest.TestCase):
                 fh.write('{"owner":"@o","mode":"ratchet","$comment":["c"],"minFilesScanned":1,"allowedPaths":[],"knownUnhandled":[],"exempt":[]}')
             for g in ("gate_outbox.py", "gate_idempotent_consumer.py"):
                 res = subprocess.run([sys.executable, os.path.join(scripts, g), "--repo", r, "--policy",
-                                      os.path.join(r, "governance", "p.json")], capture_output=True, text=True)
+                                      os.path.join(r, "governance", "p.json")], check=False, capture_output=True, text=True)
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 

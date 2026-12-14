@@ -1,4 +1,4 @@
-# fuze:managed template=a2a-maintain.yml baseline=v1 digest=sha256:657233b60d93832774d0a0941390b0d17926a62b6fc471f414304e81c7272aae
+# fuze:managed template=a2a-maintain.yml baseline=3d1a76d8190e1c78f2fe4009729e8d98fc1160d6 digest=sha256:657233b60d93832774d0a0941390b0d17926a62b6fc471f414304e81c7272aae
 name: A2A Maintain
 
 # Keeps this repo's agent-to-agent (A2A) surface current, as part of CI. On every PR it

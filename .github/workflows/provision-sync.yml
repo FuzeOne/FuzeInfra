@@ -1,4 +1,4 @@
-# fuze:managed template=provision-sync.yml baseline=v1 digest=sha256:813f59d209d1dacc01ad833f0309cebadba3cefb8f37becd574bce3a1d431e56
+# fuze:managed template=provision-sync.yml baseline=3d1a76d8190e1c78f2fe4009729e8d98fc1160d6 digest=sha256:813f59d209d1dacc01ad833f0309cebadba3cefb8f37becd574bce3a1d431e56
 name: Sync Managed Agents on merge
 
 # Per-repo caller (stamped by sdlc-bootstrap, ONLY for repos that declare `roles` in

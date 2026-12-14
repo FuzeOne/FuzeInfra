@@ -74,6 +74,7 @@ MODES
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import sys
@@ -151,12 +152,12 @@ def _schema_files(repo: str, schemas_dir: str) -> list[tuple[str, str]]:
 
 def declaration(files: list[tuple[str, str]], ident: str) -> tuple[str, str] | None:
     """(file, source of `export const ident ...` up to the next top-level export)."""
-    head = re.compile(r"^export\s+const\s+" + re.escape(ident) + r"\b", re.M)
+    head = re.compile(r"^export\s+const\s+" + re.escape(ident) + r"\b", re.MULTILINE)
     for rel, text in files:
         m = head.search(text)
         if not m:
             continue
-        nxt = re.compile(r"^export\s", re.M).search(text, m.end())
+        nxt = re.compile(r"^export\s", re.MULTILINE).search(text, m.end())
         return rel, text[m.start(): nxt.start() if nxt else len(text)]
     return None
 
@@ -176,7 +177,7 @@ def on_v2(files: list[tuple[str, str]], ident: str, markers: list[re.Pattern[str
         if required and all(re.search(r"\b" + re.escape(f) + r"\b", src) for f in required):
             return True, rel
         alias = re.match(r"^export\s+const\s+\w+\s*(?::[^=]+)?=\s*([A-Za-z_$][\w$]*)\s*;?\s*$",
-                         src.strip(), re.S)
+                         src.strip(), re.DOTALL)
         if not alias:
             return False, f"{rel}: `{ident}` declares no v2 marker/required fields"
         seen.append(ident)
@@ -184,8 +185,8 @@ def on_v2(files: list[tuple[str, str]], ident: str, markers: list[re.Pattern[str
     return False, f"alias chain from `{seen[0]}` too deep (> 3 hops)"
 
 
-def python_topics(repo: str, path: str, domains: set[str]) -> set[str] | None:
-    """Topics found in the Python mirror, or None when the mirror does not exist."""
+def _python_sources(repo: str, path: str) -> list[tuple[str, str]] | None:
+    """Return Python source files in a mirror file/package, excluding tests and generated dirs."""
     full = os.path.join(repo, path)
     if os.path.isfile(full):
         paths = [full]
@@ -197,13 +198,108 @@ def python_topics(repo: str, path: str, domains: set[str]) -> set[str] | None:
                       if f.endswith(".py") and not f.startswith("test_")]
     else:
         return None
-    found: set[str] = set()
-    for p in paths:
-        text = lib.strip_comments(_read(p, "Python mirror file"), ".py")
-        for t in TOPIC_LITERAL.findall(text):
-            if t.split(".")[0] in domains and not t.endswith(".dlq"):
-                found.add(t)
+    return [(p, _read(p, "Python mirror file")) for p in paths]
+
+
+def _dict_expr(node):
+    """Unwrap a literal dict or MappingProxyType(literal_dict) without executing Python."""
+    if isinstance(node, ast.Dict):
+        return node
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "MappingProxyType" and len(node.args) == 1):
+        return _dict_expr(node.args[0])
+    return None
+
+
+def _assignment_value(tree, name):
+    """Find module-level assignments to name, including annotated assignments."""
+    found = []
+    for node in tree.body:
+        is_assignment = isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == name for target in node.targets)
+        is_annotated_assignment = (isinstance(node, ast.AnnAssign)
+                                   and isinstance(node.target, ast.Name)
+                                   and node.target.id == name)
+        if is_assignment or is_annotated_assignment:
+            found.append(node.value)
     return found
+
+
+def _literal_string_mapping(node, label):
+    """Read a literal string-to-string mapping; dynamic expressions fail closed."""
+    mapping = _dict_expr(node)
+    if mapping is None:
+        raise lib.GateInputError(f"Python {label} is not a literal mapping.")
+    out = {}
+    for key, value in zip(mapping.keys, mapping.values):
+        if (not isinstance(key, ast.Constant) or not isinstance(key.value, str)
+                or not isinstance(value, ast.Constant) or not isinstance(value.value, str)):
+            raise lib.GateInputError(f"Python {label} contains a non-literal key or value.")
+        if key.value in out:
+            raise lib.GateInputError(f"Python {label} contains duplicate key {key.value!r}.")
+        out[key.value] = value.value
+    return out
+
+
+def python_topics(repo: str, path: str, domains: set[str] | None = None) -> set[str] | None:
+    """Exact registered Python topics from SCHEMA_BY_TOPIC, not arbitrary topic-like strings.
+
+    The registry may be a file or a package directory. Keys can be literal topic strings or
+    ``TOPICS["CONSTANT"]`` references resolved from a literal TOPICS mapping in the same mirror.
+    Parsing is static and never imports/executes consumer code. Unsupported dynamic registry
+    shapes fail closed so a parser limitation cannot make parity appear green.
+    """
+    sources = _python_sources(repo, path)
+    if sources is None:
+        return None
+
+    registries = []
+    topic_maps = []
+    for filename, text in sources:
+        try:
+            tree = ast.parse(text, filename=filename)
+        except SyntaxError as exc:
+            raise lib.GateInputError(f"cannot parse Python mirror {filename}: {exc}") from None
+        registries.extend((filename, value) for value in _assignment_value(tree, "SCHEMA_BY_TOPIC"))
+        topic_maps.extend((filename, value) for value in _assignment_value(tree, "TOPICS"))
+
+    if len(registries) != 1:
+        raise lib.GateInputError(
+            f"Python mirror must define exactly one SCHEMA_BY_TOPIC registry; found {len(registries)}.")
+
+    registry_node = _dict_expr(registries[0][1])
+    if registry_node is None:
+        raise lib.GateInputError("Python SCHEMA_BY_TOPIC is not a literal dict or MappingProxyType dict.")
+
+    keys = []
+    topic_refs = set()
+    for key in registry_node.keys:
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            keys.append(("literal", key.value))
+        elif (isinstance(key, ast.Subscript) and isinstance(key.value, ast.Name)
+              and key.value.id == "TOPICS" and isinstance(key.slice, ast.Constant)
+              and isinstance(key.slice.value, str)):
+            topic_refs.add(key.slice.value)
+            keys.append(("ref", key.slice.value))
+        else:
+            raise lib.GateInputError(
+                "Python SCHEMA_BY_TOPIC contains a dynamic key; parity cannot be checked safely.")
+
+    topic_map = {}
+    if topic_refs:
+        if len(topic_maps) != 1:
+            raise lib.GateInputError(
+                f"Python mirror must define exactly one literal TOPICS mapping; found {len(topic_maps)}.")
+        topic_map = _literal_string_mapping(topic_maps[0][1], "TOPICS")
+    missing = sorted(topic_refs - set(topic_map))
+    if missing:
+        raise lib.GateInputError("Python SCHEMA_BY_TOPIC references unknown TOPICS keys: "
+                                 + ", ".join(missing))
+    topics = {topic_map[key] if kind == "ref" else key for kind, key in keys}
+    if domains is not None:
+        topics = {topic for topic in topics
+                  if topic.split(".", 1)[0] in domains and not topic.endswith(".dlq")}
+    return topics
 
 
 def _validate(policy: dict) -> list[str]:

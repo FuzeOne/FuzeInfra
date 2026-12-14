@@ -112,6 +112,13 @@ def _policy(docs):
     return found[0] if found else None
 
 
+def _policy_named(docs, name):
+    found = [d for d in docs
+             if d.get("kind") == "NetworkPolicy"
+             and d["metadata"]["name"] == name]
+    return found[0] if found else None
+
+
 def _opted_in(docs) -> set:
     return {
         _component(d) for d in _workloads(docs)
@@ -219,6 +226,37 @@ def test_extra_namespaces_render_when_set(tmp_path):
         for rule in pol["spec"]["ingress"] for src in rule.get("from", [])
     }
     assert "fuzeplan" in granted
+
+
+def test_opencost_can_query_only_prometheus_on_9090():
+    """OpenCost runs outside fuzeinfra; grant its exporter the query port without
+    adding its namespace to the broad admin-plane allowlist."""
+    docs = _render("values-contabo.yaml")
+    pol = _policy_named(docs, "opencost-prometheus-ingress")
+    assert pol is not None
+    assert pol["spec"]["podSelector"]["matchLabels"] == {
+        "app.kubernetes.io/name": "prometheus"
+    }
+    assert pol["spec"]["policyTypes"] == ["Ingress"]
+    assert pol["spec"]["ingress"] == [{
+        "from": [{
+            "namespaceSelector": {
+                "matchLabels": {"kubernetes.io/metadata.name": "opencost"}
+            },
+            "podSelector": {
+                "matchLabels": {
+                    "app.kubernetes.io/instance": "opencost",
+                    "app.kubernetes.io/name": "opencost",
+                }
+            },
+        }],
+        "ports": [{"port": 9090, "protocol": "TCP"}],
+    }]
+
+
+def test_opencost_policy_stays_off_when_admin_plane_is_off():
+    assert _policy_named(_render("values.yaml"),
+                         "opencost-prometheus-ingress") is None
 
 
 # --- the protected set ------------------------------------------------------

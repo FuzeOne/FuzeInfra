@@ -62,7 +62,7 @@ def _rel(path, start=None):
 
 
 UI_EXT = (".tsx", ".jsx", ".ts", ".js", ".vue", ".svelte", ".css", ".scss", ".less")
-SCAN_DIRS = ["frontend", "apps", "src", "packages"]
+SCAN_DIRS = ["frontend", "apps", "src", "packages", "fuzefront-website/frontend"]
 # Any path containing one of these segments is the DS package itself — exclude from feature checks.
 DS_EXCLUDE_SEGMENTS = ("design-system", "design_system", "ds-tokens", "tokens")
 SKIP_DIRS = {".git", "node_modules", "dist", "build", ".venv", "vendor",
@@ -183,8 +183,8 @@ def iter_ui_files(root: str):
     if tracked is not None:
         for rel in tracked:
             reln = rel.replace("\\", "/")
-            top = reln.split("/", 1)[0]
-            if SCAN_DIRS and top not in SCAN_DIRS:
+            if SCAN_DIRS and not any(reln == base or reln.startswith(base + "/")
+                                      for base in SCAN_DIRS):
                 continue
             segs = reln.lower().split("/")
             if any(seg in DS_EXCLUDE_SEGMENTS for seg in segs):
