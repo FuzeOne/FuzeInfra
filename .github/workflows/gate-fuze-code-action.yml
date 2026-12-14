@@ -1,4 +1,4 @@
-# fuze:managed template=gate-fuze-code-action.yml baseline=main digest=sha256:f8a7ad4cb2fd9adaec68466af743123449b537984d7f9180c485da8e174a9be5
+# fuze:managed template=gate-fuze-code-action.yml baseline=3d1a76d8190e1c78f2fe4009729e8d98fc1160d6 digest=sha256:f8a7ad4cb2fd9adaec68466af743123449b537984d7f9180c485da8e174a9be5
 name: gate-fuze-code-action
 
 # Runs the self-tests that ship beside .github/actions/fuze-code-action.

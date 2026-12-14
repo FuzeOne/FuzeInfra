@@ -1,4 +1,4 @@
-# fuze:managed template=infra-dispatch.yml baseline=main digest=sha256:f7d5591b3552e8d094a46136a51138e6358e2d694a21c0c25aade0e240829fa4
+# fuze:managed template=infra-dispatch.yml baseline=3d1a76d8190e1c78f2fe4009729e8d98fc1160d6 digest=sha256:f7d5591b3552e8d094a46136a51138e6358e2d694a21c0c25aade0e240829fa4
 # infra-dispatch.yml — FuzeSDLC template
 #
 # Fires an infra-request repository_dispatch at FuzeInfra whenever

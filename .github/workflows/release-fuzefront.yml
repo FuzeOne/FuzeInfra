@@ -1,4 +1,4 @@
-# fuze:managed template=release-fuzefront.yml baseline=main digest=sha256:2c2f8a9b8ee7fdeb70b039a2e0dec8022bd2f4345fb3238d0c90b5d848bfdcb0
+# fuze:managed template=release-fuzefront.yml baseline=3d1a76d8190e1c78f2fe4009729e8d98fc1160d6 digest=sha256:2c2f8a9b8ee7fdeb70b039a2e0dec8022bd2f4345fb3238d0c90b5d848bfdcb0
 # FuzeFront production release dispatcher.
 #
 # This is installed only in FuzeInfra, the declared cluster owner.  It is an
