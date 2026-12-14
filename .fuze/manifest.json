@@ -11,7 +11,7 @@
     ".fuze/manifest.json",
     ".github/workflows/"
   ],
-  "baselineRef": "main",
+  "baselineRef": "3d1a76d8190e1c78f2fe4009729e8d98fc1160d6",
   "agents": [
     "contract-designer",
     "backend-engineer",
