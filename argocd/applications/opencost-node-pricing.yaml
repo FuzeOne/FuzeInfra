@@ -1,0 +1,27 @@
+# Small reconciler that translates the requested fixed node rates into
+# OpenCost's native per-vCPU hourly node annotations. Its cluster-scoped Node
+# patch permission is necessary to handle dynamically added nodes; Kubernetes
+# RBAC cannot constrain that permission to only metadata.annotations. The code
+# only patches those two OpenCost annotations, and the ServiceAccount cannot
+# read Secrets or other resources.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opencost-node-pricing
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeInfra.git
+    targetRevision: main
+    path: deploy/opencost-node-pricing
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opencost
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

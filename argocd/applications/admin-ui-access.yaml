@@ -1,0 +1,27 @@
+# Authentik-protected Traefik routes for the OpenCost and Longhorn UIs.
+# Cloudflare Access independently gates both *.prod.fuzefront.com hosts.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: admin-ui-access
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeInfra.git
+    targetRevision: main
+    path: deploy/admin-ui-access
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opencost
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

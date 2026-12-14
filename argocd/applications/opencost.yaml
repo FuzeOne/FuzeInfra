@@ -1,0 +1,58 @@
+# OpenCost on the production cluster. It reads the existing FuzeInfra
+# Prometheus; it does not install or persist another Prometheus instance.
+# Pricing is supplied per node by opencost-node-pricing (CPU cost annotation),
+# with the fixed monthly node charge spread over allocatable CPU cores.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opencost
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://opencost.github.io/opencost-helm-chart
+    chart: opencost
+    # Pin chart releases; update deliberately after reviewing the release notes.
+    targetRevision: 2.5.33
+    helm:
+      releaseName: opencost
+      values: |
+        opencost:
+          exporter:
+            defaultClusterId: fuzeinfra-prod
+          prometheus:
+            internal:
+              enabled: false
+            external:
+              enabled: true
+              url: http://fuzeinfra-prometheus.fuzeinfra.svc.cluster.local:9090
+          # Base resource prices are zero because this is a fixed per-node
+          # hosting model. The node-pricing controller writes the OpenCost CPU
+          # hourly-cost annotation as (monthly price / 730 / allocatable CPUs).
+          # That produces a $10/month node charge, or $12/month on control
+          # planes, before allocation across workloads.
+          customPricing:
+            enabled: true
+            costModel:
+              description: FuzeInfra fixed node rates; $10/month workers, $12/month control planes (730-hour month)
+              CPU: "0"
+              spotCPU: "0"
+              RAM: "0"
+              storage: "0"
+              GPU: "0"
+              spotGPU: "0"
+              zoneNetworkEgress: "0"
+              regionNetworkEgress: "0"
+              internetNetworkEgress: "0"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opencost
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

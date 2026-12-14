@@ -251,8 +251,9 @@ spec:
           tolerations: *durableToleration
         longhornUI:
           tolerations: *durableToleration
-        # UI stays ClusterIP-only by default; expose via a CF Access app +
-        # Traefik Ingress deliberately later (design O-2), never wide open.
+        # Keep the chart's own Ingress disabled. The separately managed
+        # admin-ui-access Argo app publishes only the UI behind Traefik
+        # Authentik forward-auth and the existing Cloudflare Access wall.
         ingress:
           enabled: false
         # First install: skip the pre-upgrade checker job.

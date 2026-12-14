@@ -793,6 +793,8 @@ resource "cloudflare_worker_route" "grafana_build_assets" {
 locals {
   launcher_services = {
     "argocd"        = { name = "ArgoCD", logo = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/argo-cd.png", path = "" }
+    "opencost"      = { name = "OpenCost", logo = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/opencost.png", path = "" }
+    "longhorn"      = { name = "Longhorn", logo = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/longhorn.png", path = "" }
     "grafana"       = { name = "Grafana", logo = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/grafana.png", path = "" }
     "prometheus"    = { name = "Prometheus", logo = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/prometheus.png", path = "" }
     "alertmanager"  = { name = "Alertmanager", logo = "https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/alertmanager.png", path = "" }
