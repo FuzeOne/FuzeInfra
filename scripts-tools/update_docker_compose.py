@@ -6,17 +6,17 @@ Updates container names and volume references to use consistent fuzeinfra naming
 
 def update_docker_compose():
     """Update the docker-compose file with consistent naming"""
-    
+
     # Read the current file
     with open('docker-compose.FuzeInfra.yml', 'r') as f:
         content = f.read()
-    
+
     print("🔄 Updating Docker Compose file...")
-    
+
     # Container name replacements
     container_replacements = {
         'shared-postgres': 'fuzeinfra-postgres',
-        'shared-mongodb': 'fuzeinfra-mongodb', 
+        'shared-mongodb': 'fuzeinfra-mongodb',
         'shared-mongo-express': 'fuzeinfra-mongo-express',
         'shared-redis': 'fuzeinfra-redis',
         'shared-neo4j': 'fuzeinfra-neo4j',
@@ -37,7 +37,7 @@ def update_docker_compose():
         'shared-airflow-worker': 'fuzeinfra-airflow-worker',
         'shared-airflow-flower': 'fuzeinfra-airflow-flower'
     }
-    
+
     # Volume name replacements
     volume_replacements = {
         'shared-postgres-data': 'fuzeinfra_postgres_data',
@@ -55,7 +55,7 @@ def update_docker_compose():
         'shared-alertmanager-data': 'fuzeinfra_alertmanager_data',
         'shared-loki-data': 'fuzeinfra_loki_data'
     }
-    
+
     # Apply container name replacements
     for old_name, new_name in container_replacements.items():
         content = content.replace(f'container_name: {old_name}', f'container_name: {new_name}')
@@ -63,20 +63,20 @@ def update_docker_compose():
         content = content.replace(f'{old_name}:', f'{new_name}:')
         content = content.replace(f'//{old_name}', f'//{new_name}')
         print(f"   ✅ Updated container: {old_name} -> {new_name}")
-    
+
     # Apply volume name replacements
     for old_vol, new_vol in volume_replacements.items():
         content = content.replace(f'name: {old_vol}', f'name: {new_vol}')
         print(f"   ✅ Updated volume: {old_vol} -> {new_vol}")
-    
+
     # Write the updated content back
     with open('docker-compose.FuzeInfra.yml', 'w') as f:
         f.write(content)
-    
+
     print("\n🎉 Docker Compose file updated successfully!")
     print("   All containers will now use 'fuzeinfra-' prefix")
     print("   All volumes will now use 'fuzeinfra_' prefix")
     print("   This will group all containers under 'FuzeInfra' in Docker Desktop")
 
 if __name__ == "__main__":
-    update_docker_compose() 
+    update_docker_compose()
