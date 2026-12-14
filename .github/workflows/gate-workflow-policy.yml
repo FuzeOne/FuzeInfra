@@ -1,4 +1,4 @@
-# fuze:managed template=gate-workflow-policy.yml baseline=v1 digest=sha256:e7880598b537ed1d1efe1686cf1aeb8ade9a653ac3441bb5114382c72d9d7ab3
+# fuze:managed template=gate-workflow-policy.yml baseline=main digest=sha256:e7880598b537ed1d1efe1686cf1aeb8ade9a653ac3441bb5114382c72d9d7ab3
 name: gate-workflow-policy
 
 # Lints every repo's OWN GitHub Actions workflows for the runner-hygiene policy knobs.

@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-cluster.yml baseline=v1 digest=sha256:957c3144e6ae93b545f0640cb147c1371cf9822acc388c453eee3a460feb8626
+# fuze:managed template=fuze-cluster.yml baseline=main digest=sha256:957c3144e6ae93b545f0640cb147c1371cf9822acc388c453eee3a460feb8626
 name: Fuze (cluster-capable)
 
 # THE PRIVILEGED HALF OF THE `@fuze` ENTRYPOINT. Identical trigger surface to

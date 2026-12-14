@@ -1,4 +1,4 @@
-# fuze:managed template=fuze.yml baseline=v1 digest=sha256:99cab008c9f3a83572ea81d5e99f825acc7f28836aea3c6c20aaa0ad93834d60
+# fuze:managed template=fuze.yml baseline=main digest=sha256:99cab008c9f3a83572ea81d5e99f825acc7f28836aea3c6c20aaa0ad93834d60
 name: Fuze
 
 # THE CANONICAL `@fuze` ENTRYPOINT. Every onboarded repo gets this file, and this is the

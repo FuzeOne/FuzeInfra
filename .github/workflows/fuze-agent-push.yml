@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-agent-push.yml baseline=v1 digest=sha256:8d21e532bf8714e56459a8514fedfe4ba949512ac622b5cf6463b3c3ebe1f7f7
+# fuze:managed template=fuze-agent-push.yml baseline=main digest=sha256:8d21e532bf8714e56459a8514fedfe4ba949512ac622b5cf6463b3c3ebe1f7f7
 name: Fuze agent branch push
 
 # THE SECRET-LESS HALF OF `fuze-auto-pr.yml`. It exists only so that a push to an agent

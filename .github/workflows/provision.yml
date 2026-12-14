@@ -1,4 +1,4 @@
-# fuze:managed template=provision.yml baseline=v1 digest=sha256:c094d837a75e17239722083fa63b9767f242712aa4b4d804bacd3623fb049255
+# fuze:managed template=provision.yml baseline=main digest=sha256:c094d837a75e17239722083fa63b9767f242712aa4b4d804bacd3623fb049255
 name: Provision Managed Agents
 
 # LOCAL reusable workflow, stamped into a roles-repo by sdlc-bootstrap (canonical copy lives

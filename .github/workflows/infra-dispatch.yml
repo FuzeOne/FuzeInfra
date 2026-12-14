@@ -1,4 +1,4 @@
-# fuze:managed template=infra-dispatch.yml baseline=v1 digest=sha256:f7d5591b3552e8d094a46136a51138e6358e2d694a21c0c25aade0e240829fa4
+# fuze:managed template=infra-dispatch.yml baseline=main digest=sha256:f7d5591b3552e8d094a46136a51138e6358e2d694a21c0c25aade0e240829fa4
 # infra-dispatch.yml — FuzeSDLC template
 #
 # Fires an infra-request repository_dispatch at FuzeInfra whenever
@@ -59,7 +59,7 @@ jobs:
         with:
           app-id: ${{ secrets.FUZE_AGENT_APP_ID }}
           private-key: ${{ secrets.FUZE_AGENT_APP_PRIVATE_KEY }}
-          owner: FuzeOne
+          owner: izzywdev
           repositories: FuzeInfra
           permission-contents: write
 

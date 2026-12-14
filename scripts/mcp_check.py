@@ -100,32 +100,35 @@ def _load_yaml_or_json(path):
 
 
 def gateway_spec_path(manifest):
-    """The OpenAPI spec the gateway projects, from the mcp block, or None.
-
-    Mirrors mcp_gateway.py: the spec lives per-SERVER, not at the top of the block, and the
-    first server that names one wins (the fleet uses a single gateway server per repo)."""
-    block = manifest.get("mcp") or {}
-    for server in block.get("servers") or []:
+    """Compatibility helper: return the first declared gateway spec, if any."""
+    for server in ((manifest.get("mcp") or {}).get("servers") or []):
         if isinstance(server, dict) and server.get("spec"):
             return server["spec"]
     return None
 
 
-def tools_manifest_path(manifest):
-    """Where the generated tool manifest lives (`servers[].manifest`), default mcp/tools.json."""
-    block = manifest.get("mcp") or {}
-    for server in block.get("servers") or []:
-        if isinstance(server, dict) and server.get("manifest"):
-            return server["manifest"]
-    return DEFAULT_MANIFEST_PATH
+def tools_manifest_path(server):
+    """Where one server's generated tools manifest lives (default mcp/tools.json)."""
+    value = server.get("manifest") if isinstance(server, dict) else None
+    return value if isinstance(value, str) and value.strip() else DEFAULT_MANIFEST_PATH
 
 
 # --------------------------------------------------------------------------- operations
 
 
 class Operation:
-    __slots__ = ("path", "method", "operation_id", "summary", "description",
-                 "deprecated", "tags", "expose", "priority", "raw")
+    __slots__ = (
+        "deprecated",
+        "description",
+        "expose",
+        "method",
+        "operation_id",
+        "path",
+        "priority",
+        "raw",
+        "summary",
+        "tags",
+    )
 
     def __init__(self, path, method, raw):
         self.path = path
@@ -323,7 +326,7 @@ class Result:
         self.needs_agent = False
         self.agent_reasons = []
         self.messages = []
-        self.expected = None         # the tools.json we computed
+        self.expected = {}           # manifest path -> projected tools.json
         self.wrote = False
 
     @property
@@ -335,7 +338,9 @@ def _irreversible_violations(manifest, selected):
     declared = (manifest.get("mcp") or {}).get("irreversibleTools") or []
     if not declared:
         return []
-    by_name = {op.tool_name: op for op in selected}
+    by_name = {}
+    for op in selected:
+        by_name.setdefault(op.tool_name, []).append(op)
     out = []
     for name in declared:
         op = by_name.get(name)
@@ -343,7 +348,7 @@ def _irreversible_violations(manifest, selected):
             out.append(
                 f"irreversibleTools names `{name}`, which is not a selected tool. A confirmation "
                 f"guard on a tool that is not exposed protects nothing while reading as present.")
-        elif not op.mutates:
+        elif not all(candidate.mutates for candidate in op):
             out.append(
                 f"irreversibleTools names `{name}`, but it is a safe-read (mutates:false). An "
                 f"irreversible guard on a read is a contradiction.")
@@ -351,13 +356,24 @@ def _irreversible_violations(manifest, selected):
 
 
 def check(manifest, repo_root, policy, write=False):
-    """The whole deterministic check. Pure except for the optional `--write` to tools.json."""
-    result = Result()
+    """Check every gateway server and every per-server tools manifest.
 
-    spec_rel = gateway_spec_path(manifest)
-    if not spec_rel:
-        # No gateway spec: either the stdio dialect (a hand-written server this checker does not
-        # own) or no surface at all. Deterministic check has nothing to do; the agent decides.
+    Shared irreversibleTools declarations are validated against the combined selected surface.
+    When multiple servers intentionally share one manifest path, their tools are combined into
+    that file; distinct `servers[].manifest` paths are checked and written independently.
+    """
+    result = Result()
+    mcp = manifest.get("mcp") or {}
+    servers = [server for server in (mcp.get("servers") or []) if isinstance(server, dict)]
+    gateway_servers = [server for server in servers if server.get("spec")]
+    non_gateway_servers = [server for server in servers if not server.get("spec")]
+    if non_gateway_servers:
+        result.needs_agent = True
+        result.agent_reasons.append(
+            "server(s) without a gateway `spec` use a dialect this deterministic projection "
+            "does not own: " + ", ".join(str(s.get("name") or "unnamed") for s in non_gateway_servers))
+    if not gateway_servers:
+        # No gateway spec: either stdio servers or no surface; the agent owns the residue.
         result.status = "no-surface"
         result.needs_agent = bool(manifest.get("mcp"))
         if result.needs_agent:
@@ -367,89 +383,109 @@ def check(manifest, repo_root, policy, write=False):
         result.messages.append("no gateway spec declared; deterministic projection skipped")
         return result
 
-    spec_path = os.path.join(repo_root, spec_rel)
-    if not os.path.isfile(spec_path):
-        result.status = "violation"
-        result.violations.append(
-            f"mcp server `spec` points at `{spec_rel}`, which does not exist. The gateway would "
-            f"project zero tools from a missing spec.")
-        return result
+    tools_by_manifest = {}
+    selected_all = []
+    any_eligible = False
+    for server in gateway_servers:
+        server_name = str(server.get("name") or "unnamed")
+        spec_rel = server.get("spec")
+        if not isinstance(spec_rel, str) or not spec_rel.strip():
+            result.violations.append(f"mcp server `{server_name}` has an invalid gateway `spec` path.")
+            continue
+        spec_path = os.path.join(repo_root, spec_rel)
+        if not os.path.isfile(spec_path):
+            result.violations.append(
+                f"mcp server `{server_name}` spec `{spec_rel}` does not exist; the gateway would "
+                "project zero tools from a missing spec.")
+            continue
+        try:
+            spec = _load_yaml_or_json(spec_path)
+        except Exception as exc:  # noqa: BLE001 - surface parse errors as violations, not crashes
+            result.violations.append(f"could not parse mcp server `{server_name}` spec "
+                                     f"`{spec_rel}`: {exc}")
+            continue
 
-    try:
-        spec = _load_yaml_or_json(spec_path)
-    except Exception as exc:  # noqa: BLE001 - surface any parse error as a violation, not a crash
-        result.status = "violation"
-        result.violations.append(f"could not parse spec `{spec_rel}`: {exc}")
-        return result
+        ops = iter_operations(spec)
+        eligible = eligible_operations(ops, policy)
+        selected, mode = select_tools(eligible, policy)
+        result.messages.append(
+            f"server={server_name} spec={spec_rel} operations={len(ops)} eligible={len(eligible)} "
+            f"selected={len(selected)} mode={mode}")
+        if not eligible:
+            result.needs_agent = True
+            result.agent_reasons.append(
+                f"mcp server `{server_name}` spec declares no eligible operations; verify the "
+                "spec is the real contract, not a stub.")
+        else:
+            any_eligible = True
+        if len(selected) > policy.max_tools and policy.mode == "ranked":
+            selected = apply_ranked_trim(selected, policy)
+            result.messages.append(f"server={server_name} ranked-trim applied -> {len(selected)} tools")
+        result.violations.extend(
+            f"server `{server_name}`: {v}" for v in enforce_bounds(selected, len(eligible), policy))
+        selected_all.extend(selected)
+        manifest_rel = tools_manifest_path(server)
+        tools_by_manifest.setdefault(manifest_rel, []).extend(selected)
 
-    ops = iter_operations(spec)
-    eligible = eligible_operations(ops, policy)
-    selected, mode = select_tools(eligible, policy)
-    result.messages.append(
-        f"spec={spec_rel} operations={len(ops)} eligible={len(eligible)} "
-        f"selected={len(selected)} mode={mode}")
-
-    if not eligible:
-        # A declared surface whose spec has no eligible operation is suspect but not this gate's
-        # call to fail — flag for the agent (the spec may be a stub, or everything got excluded).
+    if not any_eligible and not result.violations:
         result.status = "no-surface"
         result.needs_agent = True
-        result.agent_reasons.append(
-            "spec declares no eligible operations (all excluded or none present) — verify the "
-            "spec is the real contract, not a stub.")
         return result
 
-    if len(selected) > policy.max_tools and policy.mode == "ranked":
-        selected = apply_ranked_trim(selected, policy)
-        result.messages.append(f"ranked-trim applied -> {len(selected)} tools")
-
-    result.violations.extend(enforce_bounds(selected, len(eligible), policy))
-    result.violations.extend(_irreversible_violations(manifest, selected))
-
-    # The one legitimate LLM fallback: a selected tool with no human-written text. The gateway
-    # can project it, but a tool with an empty description is close to useless to a session, and
-    # inventing product copy is not this checker's job. Non-gating — a suggestion, not a red.
-    undocumented = [op.tool_name for op in selected
-                    if not (op.summary or op.description)]
-    if undocumented:
-        result.needs_agent = True
-        result.agent_reasons.append(
-            "selected tools have no summary/description: " + ", ".join(sorted(undocumented)[:10])
-            + (" …" if len(undocumented) > 10 else ""))
-
-    result.expected = build_tools_json(selected)
+    result.violations.extend(_irreversible_violations(manifest, selected_all))
+    for manifest_rel, selected in tools_by_manifest.items():
+        names = [op.tool_name for op in selected]
+        duplicates = sorted({name for name in names if names.count(name) > 1})
+        if duplicates:
+            result.violations.append(
+                f"tools manifest `{manifest_rel}` contains duplicate projected tool names: "
+                + ", ".join(duplicates))
+        undocumented = [op.tool_name for op in selected
+                        if not (op.summary or op.description)]
+        if undocumented:
+            result.needs_agent = True
+            result.agent_reasons.append(
+                f"manifest `{manifest_rel}` selected tools have no summary/description: "
+                + ", ".join(sorted(set(undocumented))[:10])
+                + (" …" if len(undocumented) > 10 else ""))
+        result.expected[manifest_rel] = build_tools_json(selected)
 
     if result.violations:
         result.status = "violation"
         return result
 
-    # Compare against the committed manifest; reconcile or report drift.
-    manifest_rel = tools_manifest_path(manifest)
-    manifest_path = os.path.join(repo_root, manifest_rel)
-    committed = None
-    if os.path.isfile(manifest_path):
-        try:
-            with open(manifest_path, encoding="utf-8") as f:
-                committed = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            committed = None
+    drift = []
+    for manifest_rel, expected in result.expected.items():
+        manifest_path = os.path.join(repo_root, manifest_rel)
+        committed = None
+        if os.path.isfile(manifest_path):
+            try:
+                with open(manifest_path, encoding="utf-8") as f:
+                    committed = json.load(f)
+            except (OSError, json.JSONDecodeError):
+                committed = None
+        if committed == expected:
+            continue
+        drift.append((manifest_rel, expected))
 
-    if committed == result.expected:
+    if not drift:
         result.status = "in-sync"
         return result
-
     if write:
-        os.makedirs(os.path.dirname(manifest_path) or ".", exist_ok=True)
-        with open(manifest_path, "w", encoding="utf-8") as f:
-            json.dump(result.expected, f, indent=2, sort_keys=False)
-            f.write("\n")
+        for manifest_rel, expected in drift:
+            manifest_path = os.path.join(repo_root, manifest_rel)
+            os.makedirs(os.path.dirname(manifest_path) or ".", exist_ok=True)
+            with open(manifest_path, "w", encoding="utf-8") as f:
+                json.dump(expected, f, indent=2, sort_keys=False)
+                f.write("\n")
+            result.messages.append(f"wrote {manifest_rel} ({len(expected['tools'])} tools)")
         result.wrote = True
         result.status = "reconciled"
-        result.messages.append(f"wrote {manifest_rel} ({len(result.expected['tools'])} tools)")
     else:
         result.status = "drift"
-        result.messages.append(
-            f"{manifest_rel} is out of date vs the spec; re-run with --write to regenerate it")
+        for manifest_rel, _expected in drift:
+            result.messages.append(
+                f"{manifest_rel} is out of date vs its server spec; re-run with --write to regenerate it")
     return result
 
 

@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-auto-pr.yml baseline=v1 digest=sha256:0cd656709fa05c4d34a4e138c87da252f04e356f7be3520ab5d4df273d271a50
+# fuze:managed template=fuze-auto-pr.yml baseline=main digest=sha256:0cd656709fa05c4d34a4e138c87da252f04e356f7be3520ab5d4df273d271a50
 name: Auto-PR from agent branches
 
 # RENAMED from `claude-auto-pr.yml` (and `name:` from "Auto-PR from claude branches") for

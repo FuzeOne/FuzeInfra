@@ -1,4 +1,4 @@
-# fuze:managed template=publish-expert.yml baseline=v1 digest=sha256:acf832848804acfe56ae63609c6b8b2344e654662a58785fe5826028a0544dc6
+# fuze:managed template=publish-expert.yml baseline=main digest=sha256:acf832848804acfe56ae63609c6b8b2344e654662a58785fe5826028a0544dc6
 name: Publish Expert Agent
 
 # Owner-published experts: this repo AUTHORS its own `<repo>-expert` agent (co-located with

@@ -1,4 +1,4 @@
-# fuze:managed template=fuze-lockfile-regen.yml baseline=v1 digest=sha256:2c4145f9c432b06291571a0f51be0ede66092dc85635a50d959ca024de936bdf
+# fuze:managed template=fuze-lockfile-regen.yml baseline=main digest=sha256:2c4145f9c432b06291571a0f51be0ede66092dc85635a50d959ca024de936bdf
 name: Fuze Lockfile Regen
 
 # REGENERATES npm LOCKFILES IN CI SO AGENT SESSIONS NEVER HOLD A PRIVATE-REGISTRY TOKEN.

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import mcp_check  # noqa: E402
+import mcp_check
 
 
 def _spec(paths):
@@ -59,7 +59,7 @@ class SelectionTests(unittest.TestCase):
             "/health": {"get": _op("health", **{"x-mcp-expose": False})},
         })
         _, eligible = self._ops(spec)
-        selected, mode = mcp_check.select_tools(eligible, self.policy)
+        selected, _mode = mcp_check.select_tools(eligible, self.policy)
         self.assertEqual([op.tool_name for op in selected], ["listOrders"])
 
     def test_mutates_from_method(self):
@@ -210,6 +210,50 @@ class CheckTests(unittest.TestCase):
             r = mcp_check.check(fx.manifest, t, mcp_check.Policy(), write=True)
             self.assertTrue(r.needs_agent)
             self.assertTrue(any("no summary/description" in x for x in r.agent_reasons))
+
+    def test_projects_each_server_to_its_declared_manifest(self):
+        with tempfile.TemporaryDirectory() as t:
+            spec_a = "specs/a.json"
+            spec_b = "specs/b.json"
+            os.makedirs(os.path.join(t, "specs"), exist_ok=True)
+            for path, operation in ((spec_a, "listA"), (spec_b, "listB")):
+                with open(os.path.join(t, path), "w", encoding="utf-8") as f:
+                    json.dump(_spec({"/items": {"get": _op(operation)}}), f)
+            manifest = {"mcp": {"servers": [
+                {"name": "server-a", "spec": spec_a, "manifest": "mcp/a.json"},
+                {"name": "server-b", "spec": spec_b, "manifest": "mcp/b.json"},
+            ]}}
+
+            result = mcp_check.check(manifest, t, mcp_check.Policy(), write=True)
+
+            self.assertEqual(result.status, "reconciled")
+            self.assertEqual(set(result.expected), {"mcp/a.json", "mcp/b.json"})
+            with open(os.path.join(t, "mcp/a.json"), encoding="utf-8") as f:
+                self.assertEqual([tool["name"] for tool in json.load(f)["tools"]], ["listA"])
+            with open(os.path.join(t, "mcp/b.json"), encoding="utf-8") as f:
+                self.assertEqual([tool["name"] for tool in json.load(f)["tools"]], ["listB"])
+
+    def test_irreversible_tool_can_be_validated_from_second_server_spec(self):
+        with tempfile.TemporaryDirectory() as t:
+            os.makedirs(os.path.join(t, "specs"), exist_ok=True)
+            for path, paths in (("specs/a.json", {"/items": {"get": _op("listA")}}),
+                                ("specs/b.json", {"/items": {"post": _op(
+                                    "deleteB", **{"x-mcp-expose": True})}})):
+                with open(os.path.join(t, path), "w", encoding="utf-8") as f:
+                    json.dump(_spec(paths), f)
+            manifest = {"mcp": {
+                "irreversibleTools": ["deleteB"],
+                "servers": [
+                    {"name": "server-a", "spec": "specs/a.json", "manifest": "mcp/a.json"},
+                    {"name": "server-b", "spec": "specs/b.json", "manifest": "mcp/b.json"},
+                ],
+            }}
+
+            result = mcp_check.check(manifest, t, mcp_check.Policy(), write=True)
+
+            self.assertEqual(result.status, "reconciled", result.violations)
+            self.assertEqual(result.violations, [])
+            self.assertEqual(result.expected["mcp/b.json"]["tools"][0]["name"], "deleteB")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,13 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _event_gate_testutil import REASON, TmpRepo, run_gate, scan_policy, write  # noqa: E402
+from _event_gate_testutil import (
+    REASON,
+    TmpRepo,
+    run_gate,
+    scan_policy,
+    write,
+)
 
 G = "gate_idempotent_consumer.py"
 RAW_RUN = "const consumer = kafka.consumer({ groupId: 'g' })\nawait consumer.run({ eachMessage: h })\n"

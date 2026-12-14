@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _event_gate_testutil import REASON, TmpRepo, run_gate, write  # noqa: E402
+from _event_gate_testutil import REASON, TmpRepo, run_gate, write
 
 G = "gate_event_envelope.py"
 
@@ -23,7 +23,17 @@ SCHEMAS = {
     "a.deleted.ts": "export const aDeletedV1 = z.object({ id: z.string() });\n",
     "b.seen.ts": "export const bSeenV2 = parseEnvelope(z.object({}));\n",
 }
-PY_FULL = "TOPICS = ['a.thing.created', 'a.thing.deleted', 'b.thing.seen']\n"
+PY_FULL = ("from types import MappingProxyType\n"
+           "TOPICS = MappingProxyType({\n"
+           "  'A_CREATED': 'a.thing.created',\n"
+           "  'A_DELETED': 'a.thing.deleted',\n"
+           "  'B_SEEN': 'b.thing.seen',\n"
+           "})\n"
+           "SCHEMA_BY_TOPIC = MappingProxyType({\n"
+           "  TOPICS['A_CREATED']: object(),\n"
+           "  TOPICS['A_DELETED']: object(),\n"
+           "  TOPICS['B_SEEN']: object(),\n"
+           "})\n")
 
 
 def policy(**over):
@@ -125,7 +135,11 @@ class EnvelopeGate(unittest.TestCase):
         with TmpRepo() as r:
             s = dict(SCHEMAS)
             s["a.deleted.ts"] = "export const aDeletedV1 = EnvelopeV2Schema.extend({});\n"
-            build(r, schemas=s, py="T = ['a.thing.created', 'b.thing.seen', 'a.thing.extra']\n")
+            py = ("TOPICS = {'A_CREATED': 'a.thing.created', 'B_SEEN': 'b.thing.seen', "
+                  "'A_EXTRA': 'a.thing.extra'}\n"
+                  "SCHEMA_BY_TOPIC = {TOPICS['A_CREATED']: object(), TOPICS['B_SEEN']: object(), "
+                  "TOPICS['A_EXTRA']: object()}\n")
+            build(r, schemas=s, py=py)
             code, out = run_gate(G, r, policy())
             self.assertEqual(code, 1, out)
             self.assertIn("parity:a.thing.deleted", out)
@@ -146,6 +160,44 @@ class EnvelopeGate(unittest.TestCase):
             py = PY_FULL + "X = 'a.thing.created.dlq'\nY = 'os.path'\n"
             build(r, schemas=s, py=py)
             self.assertEqual(run_gate(G, r, policy())[0], 0)
+
+    def test_python_topics_must_come_from_registry_not_comments_or_diagnostics(self):
+        with TmpRepo() as r:
+            s = dict(SCHEMAS)
+            s["a.deleted.ts"] = "export const aDeletedV1 = EnvelopeV2Schema.extend({});\n"
+            py = PY_FULL + "# 'a.thing.extra'\nDIAGNOSTIC = 'a.thing.extra'\n"
+            build(r, schemas=s, py=py)
+            self.assertEqual(run_gate(G, r, policy())[0], 0)
+
+    def test_python_registry_allows_mixed_literal_and_constant_keys(self):
+        with TmpRepo() as r:
+            s = dict(SCHEMAS)
+            s["a.deleted.ts"] = "export const aDeletedV1 = EnvelopeV2Schema.extend({});\n"
+            py = """from types import MappingProxyType
+TOPICS = MappingProxyType({
+    'A_DELETED': 'a.thing.deleted',
+    'B_SEEN': 'b.thing.seen',
+})
+SCHEMA_BY_TOPIC = MappingProxyType({
+    'a.thing.created': object(),
+    TOPICS['A_DELETED']: object(),
+    TOPICS['B_SEEN']: object(),
+})
+"""
+            build(r, schemas=s, py=py)
+            code, out = run_gate(G, r, policy())
+            self.assertEqual(code, 0, out)
+
+    def test_registry_removal_detected_even_when_topic_string_remains(self):
+        with TmpRepo() as r:
+            s = dict(SCHEMAS)
+            s["a.deleted.ts"] = "export const aDeletedV1 = EnvelopeV2Schema.extend({});\n"
+            py = PY_FULL.replace("  TOPICS['A_DELETED']: object(),\n", "")
+            py += "DIAGNOSTIC = 'a.thing.deleted'\n"
+            build(r, schemas=s, py=py)
+            code, out = run_gate(G, r, policy())
+            self.assertEqual(code, 1, out)
+            self.assertIn("parity:a.thing.deleted", out)
 
     def test_floor_catches_registry_parsing_to_nothing(self):
         with TmpRepo() as r:

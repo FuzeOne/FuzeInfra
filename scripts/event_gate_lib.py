@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared plumbing for the three data-consistency event gates.
 
 Used by `gate_event_envelope.py`, `gate_outbox.py` and `gate_idempotent_consumer.py`
@@ -325,7 +324,7 @@ def run_scan_gate(
     policy_path: str,
     report: bool,
     subject: str,
-    find: "callable",
+    find: callable,
     doc: str,
 ) -> int:
     """The whole of a file-scanning gate (outbox, idempotent-consumer) around `find`.
