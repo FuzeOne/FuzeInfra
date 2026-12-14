@@ -149,22 +149,16 @@ def test_writes_github_output_file(allowlist_path, tmp_path):
     assert "scale_set_name=fuzehub" in content
 
 
-# --- the real prod allowlist: sanity + parity with the task's repo list ----
+# --- the real prod allowlist: only the remaining legacy consumer is authorized ----
 
-def test_real_allowlist_is_valid_json_with_expected_repos():
+def test_real_allowlist_is_valid_json_and_excludes_retired_fuzenone_sets():
     assert REAL_ALLOWLIST.exists(), "config/arc-register-allowlist.json must exist"
     data = json.loads(REAL_ALLOWLIST.read_text(encoding="utf-8"))
     allowed = data["allowed_repos"]
-    expected = {
-        "FuzeOne/FuzeContact",
-        "FuzeOne/FuzeHub",
-        "FuzeOne/FuzeSales",
-        "FuzeOne/FuzeService",
-        "FuzeOne/FuzeSocial",
-        "izzywdev/MendysRobotics",
-    }
-    assert expected.issubset(allowed.keys()), (
-        f"expected repos missing from the real allowlist: {expected - allowed.keys()}"
+    expected = {"izzywdev/MendysRobotics"}
+    assert set(allowed) == expected, (
+        "the allowlist must contain only the remaining legacy ARC consumer; "
+        f"unexpected={set(allowed) - expected}, missing={expected - set(allowed)}"
     )
     for repo, entry in allowed.items():
         assert entry.get("scale_set_name"), f"{repo} has no scale_set_name"
