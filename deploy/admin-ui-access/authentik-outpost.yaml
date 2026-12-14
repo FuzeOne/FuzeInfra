@@ -1,0 +1,35 @@
+# Authentik single-application forward-auth providers redirect the browser to
+# /outpost.goauthentik.io on the protected app host. Give that callback path a
+# higher-priority direct route to Authentik so it bypasses the forward-auth
+# middleware and cannot loop back into itself. The wildcard Cloudflare Access
+# policy still protects these hostnames at the edge.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: authentik-forward-auth-outpost
+  namespace: fuzefront
+  annotations:
+    traefik.ingress.kubernetes.io/router.priority: "100"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: opencost.prod.fuzefront.com
+      http:
+        paths:
+          - path: /outpost.goauthentik.io/
+            pathType: Prefix
+            backend:
+              service:
+                name: authentik-server
+                port:
+                  number: 9000
+    - host: longhorn.prod.fuzefront.com
+      http:
+        paths:
+          - path: /outpost.goauthentik.io/
+            pathType: Prefix
+            backend:
+              service:
+                name: authentik-server
+                port:
+                  number: 9000
