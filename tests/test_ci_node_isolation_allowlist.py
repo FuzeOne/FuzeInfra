@@ -80,7 +80,7 @@ def _explicit_ci_toleration(pod_spec):
     """Mirrors the CEL predicate in ci-node-isolation.yaml: an entry with a
     'key' field literally equal to 'fuzeinfra.io/ci'. A keyless blanket
     `{operator: Exists}` toleration (used by fuzeinfra-node-exporter,
-    fuzeinfra-promtail, fuzeinfra-node-configurator to run on every node) is
+    the host log collector, fuzeinfra-node-configurator to run on every node) is
     deliberately NOT flagged -- see ci-node-isolation.yaml's SCOPE comment."""
     if not pod_spec:
         return False
@@ -197,7 +197,7 @@ def test_the_predicate_flags_the_exact_pr_1193_toleration_shape():
 
 
 def test_the_predicate_does_not_flag_legitimate_host_daemonsets():
-    """fuzeinfra-node-exporter / promtail / node-configurator's shape: a
+    """fuzeinfra-node-exporter / Alloy / node-configurator's shape: a
     keyless blanket toleration that must stay exempt or fleet-wide
     observability breaks the day this policy is enabled."""
     blanket = [{"operator": "Exists"}]

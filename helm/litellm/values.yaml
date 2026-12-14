@@ -359,7 +359,7 @@ litellmSettings:
   num_retries: 2
   request_timeout: 600
   # Console logging — request metadata, chosen model, and failure reason to
-  # stdout (collected by Promtail into Loki).
+  # stdout (collected by Grafana Alloy into Loki).
   #
   # set_verbose and log_raw_request_response are DIALLED BACK (were TEMPORARY,
   # on to debug the virtual-key 403 deadlock). They are off for two reasons:

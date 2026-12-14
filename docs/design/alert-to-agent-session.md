@@ -154,7 +154,7 @@ treat `data` as inert. Inbound webhooks need `Authorization: Bearer <ALERT_DISPA
 
 ### 3.5 Audit
 Always: one JSON log line per decision (`spawned|skipped|rejected|resolved|dry-run|spawn-failed`),
-shipped to Loki by Promtail. Optionally: one GitHub issue per spawn on `audit.repo` with the session
+shipped to Loki by Grafana Alloy. Optionally: one GitHub issue per spawn on `audit.repo` with the session
 id/link, built only from validated fields, no `@fuze` mention (it must not trigger another handler),
 no secrets. Needs `GITHUB_AUDIT_TOKEN` (fine-grained, Issues:write on FuzeInfra only); without it
 the log is the audit trail.

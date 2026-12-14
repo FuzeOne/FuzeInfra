@@ -7,7 +7,7 @@ services:
   # ================================
   # DATABASE SERVICES
   # ================================
-  
+
   # PostgreSQL
   postgres:
     image: postgres:15
@@ -278,15 +278,15 @@ services:
       - FuzeInfra
     restart: unless-stopped
 
-  # Promtail
-  promtail:
-    image: grafana/promtail:2.9.0
-    container_name: test-promtail
+  # Grafana Alloy
+  alloy:
+    image: grafana/alloy:v1.22.1
+    container_name: test-alloy
     volumes:
-      - ./monitoring-shared/promtail-config.yml:/etc/promtail/config.yml
+      - ./monitoring-shared/alloy-config.alloy:/etc/alloy/config.alloy:ro
       - /var/log:/var/log:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    command: -config.file=/etc/promtail/config.yml
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/tmp/alloy-data"]
     depends_on:
       - loki
     networks:
@@ -353,7 +353,7 @@ volumes:
     name: test_neo4j_logs
   elasticsearch_data:
     name: test_elasticsearch_data
-  
+
   # Message Queue volumes
   zookeeper_data:
     name: test_zookeeper_data
@@ -363,7 +363,7 @@ volumes:
     name: test_kafka_data
   rabbitmq_data:
     name: test_rabbitmq_data
-  
+
   # Monitoring volumes
   prometheus_data:
     name: test_prometheus_data
@@ -372,4 +372,4 @@ volumes:
   grafana_data:
     name: test_grafana_data
   loki_data:
-    name: test_loki_data 
+    name: test_loki_data

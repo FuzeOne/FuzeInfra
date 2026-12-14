@@ -246,18 +246,18 @@ kubectl taint node node1 dedicated=stateful:NoSchedule
 
 ---
 
-## 5. Monitoring auto-configuration (Promtail, node-exporter, Grafana, Loki)
+## 5. Monitoring auto-configuration (Grafana Alloy, node-exporter, Grafana, Loki)
 
 **No manual action is required.** The FuzeInfra monitoring stack discovers new
 nodes automatically the moment they join.
 
 | Component | Mechanism | What happens |
 |-----------|-----------|--------------|
-| **Promtail** | DaemonSet | One Promtail pod schedules on every node automatically. Collects all pod logs and systemd journal from the new node and ships them to Loki. |
+| **Grafana Alloy** | DaemonSet | One Alloy pod schedules on every node automatically. Collects all pod logs and systemd journal from the new node and ships them to Loki. |
 | **node-exporter** | DaemonSet | One node-exporter pod schedules on every node automatically. Exposes CPU/memory/disk/network metrics on port 9100. |
 | **Prometheus** | `kubernetes_sd_configs role: node/endpoints` | Auto-discovers the new node-exporter endpoint. No config change needed. |
 | **cAdvisor** | Kubelet `/metrics/cadvisor` via `role: node` SD | Container metrics from the new node scraped automatically. |
-| **Loki** | Promtail ships logs | Logs indexed by namespace, pod, container, and node name. Queryable immediately. |
+| **Loki** | Alloy ships logs | Logs indexed by namespace, pod, container, and node name. Queryable immediately. |
 | **Grafana dashboards** | `kubernetes-nodes.json`, `cluster-overview.json` | Built-in dashboards use aggregate queries that scale to any number of nodes. New node appears automatically. |
 | **ArgoCD** | No per-node registration needed | ArgoCD manages apps, not nodes. The existing `fuzeinfra-prod.yaml` Application syncs the Helm chart cluster-wide; DaemonSets land on new nodes on the next sync (within minutes). |
 
@@ -267,8 +267,8 @@ Run these after a new node joins to confirm the monitoring stack picked it up.
 Replace `<node-name>` with the actual node name (e.g. `mendys-worker-1`).
 
 ```bash
-# 1. Promtail pod scheduled on the new node
-kubectl get pods -n fuzeinfra -l component=promtail -o wide
+# 1. Alloy pod scheduled on the new node
+kubectl get pods -n fuzeinfra -l app.kubernetes.io/instance=fuzeinfra,app.kubernetes.io/name=promtail -o wide
 # Expect: one Running pod per node, including <node-name>
 
 # 2. node-exporter pod scheduled on the new node
@@ -310,7 +310,7 @@ and Prometheus alerting rules without editing FuzeInfra:
 - [ ] Stateless services prefer/land on `node2`.
 - [ ] Firewall allows only the required ports, sourced to the other node's IP.
 - [ ] (If public-IP nodes) WireGuard backend active (`ip link show flannel-wg`).
-- [ ] Promtail pod running on new node (`kubectl get pods -n fuzeinfra -l component=promtail -o wide`).
+- [ ] Alloy pod running on new node (`kubectl get pods -n fuzeinfra -l app.kubernetes.io/instance=fuzeinfra,app.kubernetes.io/name=promtail -o wide`).
 - [ ] node-exporter pod running on new node (`kubectl get pods -n fuzeinfra -l component=node-exporter -o wide`).
 - [ ] New node visible in Grafana "Kubernetes Nodes" dashboard.
 - [ ] New node's logs queryable in Grafana Loki (`{node_name="<node-name>"}`).

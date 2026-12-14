@@ -52,7 +52,7 @@ restart and must be read directly, never through `rate()`/`increase()`.
 
 ## Log feed
 
-Each newly observed resolution prints one JSON line to stdout, which Promtail
+Each newly observed resolution prints one JSON line to stdout, which Grafana Alloy
 already ships to Loki:
 
 ```json

@@ -103,7 +103,7 @@ See `environment.template` for all available options.
 - **Grafana**: `http://localhost:3001` - Dashboards and visualization
 - **Prometheus**: `http://localhost:9090` - Metrics collection
 - **Loki**: Log aggregation
-- **Promtail**: Log shipping
+- **Grafana Alloy**: Log shipping
 
 ### Message Queues
 - **Kafka**: `localhost:9092` - Event streaming
@@ -283,7 +283,7 @@ The platform includes comprehensive monitoring:
 - **System metrics**: CPU, memory, disk usage
 - **Service health**: Database connectivity, message queue status
 - **Application metrics**: Custom metrics via Prometheus
-- **Logs**: Centralized logging via Loki/Promtail
+- **Logs**: Centralized logging via Loki/Grafana Alloy
 - **Dashboards**: Pre-built Grafana dashboards
 
 ## 🧪 Testing Infrastructure

@@ -48,7 +48,7 @@ self-heal, and diverge between "local" and "cloud". Kubernetes gives us:
 | rabbitmq | StatefulSet + PVC | |
 | kafka-ui, mongo-express | Deployment + Service | |
 | prometheus, grafana, alertmanager, loki | StatefulSet + PVC | Configs as ConfigMaps |
-| promtail, node-exporter | DaemonSet | Per-node log/metric collection |
+| Alloy, node-exporter | DaemonSet | Per-node log/metric collection |
 | nginx (reverse proxy) | **Ingress** (ingress-nginx) | `*.dev.local` / `*.infra.<domain>` |
 | dnsmasq | Deployment + Service (optional) | CoreDNS handles in-cluster DNS; dnsmasq serves the wildcard dev domain. Off by default, on in `values-local`. |
 | cloudflare-tunnel | Deployment (optional, token from Secret) | Off by default; enable + set `credentials.cloudflare.tunnelToken` |

@@ -23,7 +23,7 @@ prometheus:       { enabled: false }
 grafana:          { enabled: false }
 alertmanager:     { enabled: false }
 loki:             { enabled: false }
-promtail:         { enabled: false }
+alloy:            { enabled: false }
 nodeExporter:     { enabled: false }
 kubeStateMetrics: { enabled: false }
 airflow:          { enabled: false }

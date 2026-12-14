@@ -370,98 +370,152 @@ data:
   {{- end }}
 {{- end }}
 
-{{- if .Values.promtail.enabled }}
+{{- if .Values.alloy.enabled }}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: fuzeinfra-promtail-config
+  name: fuzeinfra-alloy-config
   labels:
     {{- include "fuzeinfra.labels" . | nindent 4 }}
 data:
-  config.yml: |
-    server:
-      http_listen_port: 9080
-      grpc_listen_port: 0
+  config.alloy: |
+    // Discover only pods local to this DaemonSet's node, matching Promtail's
+    // node-local file tailing behavior and avoiding remote-node file paths.
+    discovery.kubernetes "kubernetes_pods" {
+      role = "pod"
 
-    positions:
-      filename: /run/promtail/positions.yaml
+      selectors {
+        role  = "pod"
+        field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+      }
+    }
 
-    clients:
-      - url: http://fuzeinfra-loki:{{ .Values.loki.port }}/loki/api/v1/push
-        tenant_id: fuzeinfra
-        backoff_config:
-          min_period: 500ms
-          max_period: 5m
-          max_retries: 10
+    // Keep the existing labels and path rules, including the config-hash
+    // fallback for pods whose runtime log path includes that annotation.
+    discovery.relabel "kubernetes_pods" {
+      targets = discovery.kubernetes.kubernetes_pods.targets
 
-    scrape_configs:
-      # All pods across all namespaces
-      - job_name: kubernetes-pods
-        kubernetes_sd_configs:
-          - role: pod
-        pipeline_stages:
-          - cri: {}
-          - labeldrop:
-              - filename
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_node_name]
-            target_label: __host__
-          - source_labels: [__meta_kubernetes_namespace]
-            target_label: namespace
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: pod
-          - source_labels: [__meta_kubernetes_pod_container_name]
-            target_label: container
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
-            target_label: app
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
-            target_label: component
-          - action: replace
-            replacement: /var/log/pods/*$1/*.log
-            separator: /
-            source_labels:
-              - __meta_kubernetes_pod_uid
-              - __meta_kubernetes_pod_container_name
-            target_label: __path__
-          - action: replace
-            regex: true/(.*)
-            replacement: /var/log/pods/*$1/*.log
-            separator: /
-            source_labels:
-              - __meta_kubernetes_pod_annotationpresent_kubernetes_io_config_hash
-              - __meta_kubernetes_pod_annotation_kubernetes_io_config_hash
-              - __meta_kubernetes_pod_container_name
-            target_label: __path__
-      {{- if .Values.promtail.journal.enabled }}
-      # System journal (kernel, k3s/kubelet, systemd units) from every node.
-      # This job existed for a long time with NO journal mounted into the
-      # DaemonSet, so it read nothing: kernel EXT4 errors and kubelet mount
-      # failures never reached Loki. The mounts are in monitoring.yaml, under the
-      # same promtail.journal.enabled gate. With `path` unset Promtail reads the
-      # default locations, /var/log/journal (persistent) and /run/log/journal
-      # (volatile), so either journald storage mode works.
-      - job_name: journal
-        journal:
-          max_age: 12h
-          labels:
-            job: systemd-journal
-        pipeline_stages:
-          - labeldrop:
-              - filename
-          # Debug priority is the bulk of k3s journal volume and nothing alerts on it.
-          - match:
-              selector: '{level="debug"}'
-              action: drop
-              drop_counter_reason: journal_debug
-        relabel_configs:
-          - source_labels: ['__journal__systemd_unit']
-            target_label: unit
-          - source_labels: ['__journal__hostname']
-            target_label: node
-          - source_labels: ['__journal_priority_keyword']
-            target_label: level
-      {{- end }}
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "__host__"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+        target_label  = "app"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_component"]
+        target_label  = "component"
+      }
+      rule {
+        target_label = "job"
+        replacement  = "kubernetes-pods"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+        separator     = "/"
+        target_label  = "__path__"
+        replacement   = "/var/log/pods/*$1/*.log"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_annotationpresent_kubernetes_io_config_hash", "__meta_kubernetes_pod_annotation_kubernetes_io_config_hash", "__meta_kubernetes_pod_container_name"]
+        separator     = "/"
+        regex         = "true/(.*)"
+        target_label  = "__path__"
+        replacement   = "/var/log/pods/*$1/*.log"
+      }
+    }
+
+    loki.process "kubernetes_pods" {
+      forward_to = [loki.write.default.receiver]
+      stage.cri { }
+      stage.label_drop {
+        values = ["filename"]
+      }
+    }
+
+    loki.source.file "kubernetes_pods" {
+      targets    = discovery.relabel.kubernetes_pods.output
+      forward_to = [loki.process.kubernetes_pods.receiver]
+
+      file_match {
+        enabled = true
+      }
+
+      // Alloy imports this Promtail cursor file on first startup, then persists
+      // native source positions under --storage.path.
+      legacy_positions_file = "/run/promtail/positions-alloy-pods.yaml"
+    }
+
+    {{- if .Values.alloy.journal.enabled }}
+    // System journal (kernel, k3s/kubelet, systemd units), including cursor
+    // migration from the existing Promtail job named "journal".
+    loki.relabel "journal" {
+      forward_to = []
+
+      rule {
+        source_labels = ["__journal__systemd_unit"]
+        target_label  = "unit"
+      }
+      rule {
+        source_labels = ["__journal__hostname"]
+        target_label  = "node"
+      }
+      rule {
+        source_labels = ["__journal_priority_keyword"]
+        target_label  = "level"
+      }
+    }
+
+    loki.process "journal" {
+      forward_to = [loki.write.default.receiver]
+      stage.label_drop {
+        values = ["filename"]
+      }
+      // Debug priority is the bulk of k3s journal volume and nothing alerts on it.
+      stage.match {
+        selector            = "{level=\"debug\"}"
+        action              = "drop"
+        drop_counter_reason = "journal_debug"
+      }
+    }
+
+    loki.source.journal "journal" {
+      max_age       = "12h"
+      relabel_rules = loki.relabel.journal.rules
+      forward_to    = [loki.process.journal.receiver]
+      labels        = { job = "systemd-journal" }
+
+      legacy_position {
+        file = "/run/promtail/positions-alloy-journal.yaml"
+        name = "journal"
+      }
+    }
+    {{- end }}
+
+    loki.write "default" {
+      endpoint {
+        url                   = "http://fuzeinfra-loki:{{ .Values.loki.port }}/loki/api/v1/push"
+        tenant_id             = "fuzeinfra"
+        min_backoff_period    = "500ms"
+        max_backoff_period    = "5m"
+        max_backoff_retries   = 10
+      }
+      external_labels = {}
+    }
 {{- end }}
 
 {{- if .Values.grafana.enabled }}
@@ -820,7 +874,7 @@ data:
                         type: last
             # Same convention as CRIT Log Detected: a quiet cluster (no matching
             # lines) must not alert. Loki being down is covered by the Loki/
-            # promtail alerts, not here.
+            # log-collector alerts, not here.
             noDataState: OK
             execErrState: OK
             for: 0s

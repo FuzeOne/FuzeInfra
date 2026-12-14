@@ -4,7 +4,7 @@
 
   WHY. Events are where kubelet and the CSI driver report why a pod cannot start
   (FailedMount with the full fsck output, FailedAttachVolume, ...), and the API
-  server keeps them for only ~1 hour. Promtail cannot read Events: it tails files.
+  server keeps them for only ~1 hour. This exporter remains a separate event source; the host log collector tails files.
   During the 2026-10-05..10-14 Prometheus outage the diagnosis came from Events
   read by hand days later; with this exporter they are searchable in Grafana and
   the VolumeFilesystemCorrupt rule (loki-rules/fuzeinfra-log-alerts.yaml) reads

@@ -54,7 +54,7 @@ Two supported paths; prefer the first.
 
 1. **Same-origin, app-side (default).** The browser posts RUM to your own
    product's endpoint (FuzeFront: `POST /api/v1/rum`), which logs structured
-   JSON (`source:"rum"`) to stdout -> Promtail -> Loki. No FuzeInfra change, no
+   JSON (`source:"rum"`) to stdout -> Grafana Alloy -> Loki. No FuzeInfra change, no
    new public surface, no CORS.
 2. **Browser OTLP/HTTP to the collector (opt-in).** Set
    `otelCollector.browserIngest.enabled: true` and `allowedOrigins` in the

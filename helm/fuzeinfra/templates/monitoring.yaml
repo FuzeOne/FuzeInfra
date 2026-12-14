@@ -1,5 +1,5 @@
-{{- /* ===================== RBAC for Prometheus & Promtail SD ===================== */ -}}
-{{- if or .Values.prometheus.enabled .Values.promtail.enabled (and .Values.grafana.enabled .Values.grafana.dashboardSidecar.enabled) }}
+{{- /* ===================== RBAC for Prometheus, Alloy SD, and dashboard sidecars ===================== */ -}}
+{{- if or .Values.prometheus.enabled .Values.alloy.enabled (and .Values.grafana.enabled .Values.grafana.dashboardSidecar.enabled) }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -900,7 +900,7 @@ spec:
      also means Git and the cluster can never disagree on a PVC's IMMUTABLE fields
      (storageClassName, accessModes) — Argo creates it from exactly this spec,
      whereas adopting a live claim whose spec differs would wedge the sync
-     permanently. Loki re-ingests from Promtail on start; only historical logs are
+     permanently. Loki re-ingests from the log collector on start; only historical logs are
      lost. The old claim is NOT deleted by this chart and must not be auto-deleted —
      a human should remove `data-fuzeinfra-loki-0` (and its Longhorn volume) once
      the new one is confirmed healthy.
@@ -1034,12 +1034,15 @@ spec:
         {{- end }}
 {{- end }}
 
-{{- /* ===================== Promtail (DaemonSet) ===================== */ -}}
-{{- if .Values.promtail.enabled }}
+{{- /* ===================== Grafana Alloy (DaemonSet) ===================== */ -}}
+{{- if .Values.alloy.enabled }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
+  # Keep this resource name and selector for the initial in-place migration:
+  # DaemonSet selectors are immutable, and replacing the identity would briefly
+  # run both collectors on each node (duplicate log ingestion).
   name: fuzeinfra-promtail
   labels:
     {{- include "fuzeinfra.labels" . | nindent 4 }}
@@ -1054,7 +1057,7 @@ spec:
         {{- include "fuzeinfra.selectorLabels" (dict "component" "promtail" "root" $) | nindent 8 }}
     spec:
       serviceAccountName: fuzeinfra-monitoring
-      # Promtail is a per-node log-collection agent, not chart workload: it must
+      # Alloy is a per-node log-collection agent, not chart workload: it must
       # run on EVERY node regardless of what else that node is dedicated to.
       # durableToleration alone only covers the "durable" taint, so the CI
       # runner nodes (tainted fuzeinfra.io/ci:NoSchedule) and any future
@@ -1063,11 +1066,30 @@ spec:
       # shape for a host-level DaemonSet (see node-exporter below).
       tolerations:
         - operator: Exists
-      containers:
-        - name: promtail
-          image: {{ .Values.promtail.image }}
+      # Both Alloy sources import from the same legacy Promtail positions file.
+      # Alloy removes each legacy file after conversion, so seed independent
+      # copies before the main container starts to preserve both cursors.
+      initContainers:
+        - name: split-legacy-positions
+          image: {{ .Values.alloy.image }}
           imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
-          args: ["-config.file=/etc/promtail/config.yml"]
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              source=/run/promtail/positions.yaml
+              if [ -f "$source" ]; then
+                [ -e /run/promtail/positions-alloy-pods.yaml ] || cp "$source" /run/promtail/positions-alloy-pods.yaml
+                [ -e /run/promtail/positions-alloy-journal.yaml ] || cp "$source" /run/promtail/positions-alloy-journal.yaml
+              fi
+          volumeMounts:
+            - name: run
+              mountPath: /run/promtail
+      containers:
+        - name: alloy
+          image: {{ .Values.alloy.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          args: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
           env:
             - name: HOSTNAME
               valueFrom:
@@ -1075,17 +1097,19 @@ spec:
                   fieldPath: spec.nodeName
           volumeMounts:
             - name: config
-              mountPath: /etc/promtail
+              mountPath: /etc/alloy
             - name: run
               mountPath: /run/promtail
+            - name: alloy-data
+              mountPath: /var/lib/alloy
             - name: pods
               mountPath: /var/log/pods
               readOnly: true
             - name: containers
               mountPath: /var/lib/docker/containers
               readOnly: true
-            {{- if .Values.promtail.journal.enabled }}
-            # Read by the `journal` scrape job (configmaps-monitoring.yaml). Both
+            {{- if .Values.alloy.journal.enabled }}
+            # Read by the `journal` source (configmaps-monitoring.yaml). Both
             # journald locations are mounted because which one holds the journal
             # depends on the node's Storage= setting.
             - name: journal-persistent
@@ -1101,18 +1125,22 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: fuzeinfra-promtail-config
+            name: fuzeinfra-alloy-config
         - name: run
           hostPath:
             path: /run/promtail
+        - name: alloy-data
+          hostPath:
+            path: /var/lib/alloy
+            type: DirectoryOrCreate
         - name: pods
           hostPath:
             path: /var/log/pods
         - name: containers
           hostPath:
             path: /var/lib/docker/containers
-        {{- if .Values.promtail.journal.enabled }}
-        # Same shape as Grafana's upstream promtail chart: no hostPath `type`, so
+        {{- if .Values.alloy.journal.enabled }}
+        # No hostPath `type` on journal and machine-id mounts, so nothing is
         # nothing is created or type-checked on the host. machine-id is needed
         # because with `path` unset the journal reader opens LOCAL journals only,
         # i.e. /var/log/journal/<machine-id>/; without the host's id it finds none.
@@ -1165,7 +1193,7 @@ spec:
     spec:
       hostNetwork: true
       hostPID: true
-      # Same reasoning as promtail's toleration above: node-exporter must run on
+      # Same reasoning as Alloy's toleration above: node-exporter must run on
       # every node to produce node_cpu_seconds_total/node_memory_* for ALL of
       # them. durableToleration only covers the "durable" taint, so the
       # fuzeinfra.io/ci:NoSchedule CI runner nodes never got a node-exporter

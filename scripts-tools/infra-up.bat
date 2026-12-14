@@ -70,7 +70,7 @@ echo   Node Exporter: http://localhost:9100
 echo.
 echo 📝 LOGGING SERVICES:
 echo   Loki:          http://localhost:3100
-echo   Promtail:      (log shipper)
+echo   Grafana Alloy: (log shipper)
 echo.
 echo 🔄 WORKFLOW SERVICES:
 echo   Airflow:       http://localhost:8082

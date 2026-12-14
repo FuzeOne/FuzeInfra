@@ -1,6 +1,8 @@
 # Cloudflare Worker scripts are uploaded verbatim by terraform file(); keep them
 # LF so a Windows (CRLF) checkout doesn't produce a spurious worker-content diff.
 terraform/contabo/*.js text eol=lf
+scripts-tools/update_docker_compose.py text eol=lf
+tools/test/docker-compose.yml text eol=lf
 
 # Cloud-environment setup scripts get pasted into the claude.ai/code dialog and run
 # as Bash on Ubuntu; keep them LF so a Windows checkout can't paste CRLF and leave a
