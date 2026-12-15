@@ -219,8 +219,8 @@ prometheus:
     size: "15GB"
   # 2026-10-14: fuzeinfra-prometheus-data (pvc-88752815) has a corrupt ext4 that
   # kubelet's mount-time fsck cannot repair. Fresh claim; the damaged one is kept.
-  # Restore of the completed pre1113-full-89ba5771 backup. Keep the original
-  # claim and volume for forensic recovery of any newer TSDB blocks.
+  # Start a fresh TSDB while the completed backup is restored separately.
+  # Keep the original claim and volume for forensic recovery of newer blocks.
   pvcName: fuzeinfra-prometheus-data-v3
   recoveryVolume:
     name: prometheus-recovery-20261215
