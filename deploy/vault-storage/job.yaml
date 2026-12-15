@@ -10,10 +10,20 @@ metadata:
   name: vault-storage-settings
   namespace: vault
 rules:
-  - apiGroups: [""]
-    resources: [persistentvolumeclaims]
-    resourceNames: [data-vault-0, data-vault-1, data-vault-2, audit-vault-0, audit-vault-1, audit-vault-2, data-vault-transit-0]
-    verbs: [get]
+- apiGroups:
+  - ''
+  resources:
+  - persistentvolumeclaims
+  resourceNames:
+  - data-vault-0
+  - data-vault-1
+  - data-vault-2
+  - audit-vault-0
+  - audit-vault-1
+  - audit-vault-2
+  - data-vault-transit-0
+  verbs:
+  - get
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -25,9 +35,9 @@ roleRef:
   kind: Role
   name: vault-storage-settings
 subjects:
-  - kind: ServiceAccount
-    name: vault-storage-settings
-    namespace: vault
+- kind: ServiceAccount
+  name: vault-storage-settings
+  namespace: vault
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -35,9 +45,28 @@ metadata:
   name: vault-storage-settings
   namespace: longhorn-system
 rules:
-  - apiGroups: [longhorn.io]
-    resources: [volumes]
-    verbs: [get, patch]
+- apiGroups:
+  - longhorn.io
+  resources:
+  - volumes
+  verbs:
+  - get
+  - patch
+- apiGroups:
+  - longhorn.io
+  resources:
+  - replicas
+  resourceNames:
+  - pvc-132fe84e-fea2-4040-a27d-9fe7dfc7ccd3-r-3d3ede03
+  - pvc-172a5da1-dbfc-40ff-832b-532cbb420b44-r-b9418c7b
+  - pvc-60f6f57f-47e5-4054-a46d-7625870bb55d-r-00c84664
+  - pvc-8755f7ab-b746-4d66-9376-44271e829479-r-55f6c215
+  - pvc-a677624a-8d33-46e2-ab8d-43d9b0a9c7f8-r-0cdcf370
+  - pvc-b3df4bac-2350-463a-91af-f340fe7007ad-r-56fee953
+  - pvc-db3b773d-593e-447f-a782-8e7784683baf-r-23b1f2b0
+  verbs:
+  - get
+  - delete
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -49,9 +78,9 @@ roleRef:
   kind: Role
   name: vault-storage-settings
 subjects:
-  - kind: ServiceAccount
-    name: vault-storage-settings
-    namespace: vault
+- kind: ServiceAccount
+  name: vault-storage-settings
+  namespace: vault
 ---
 apiVersion: batch/v1
 kind: Job
@@ -71,25 +100,28 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: settings
-          image: python:3.13.11-alpine
-          command: [python, /scripts/storage.py]
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-          resources:
-            requests:
-              cpu: 25m
-              memory: 32Mi
-            limits:
-              memory: 128Mi
-          volumeMounts:
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-      volumes:
+      - name: settings
+        image: python:3.13.11-alpine
+        command:
+        - python
+        - /scripts/storage.py
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        volumeMounts:
         - name: scripts
-          configMap:
-            name: vault-storage-settings
+          mountPath: /scripts
+          readOnly: true
+      volumes:
+      - name: scripts
+        configMap:
+          name: vault-storage-settings
