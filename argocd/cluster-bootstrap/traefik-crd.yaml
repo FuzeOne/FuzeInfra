@@ -1,0 +1,14 @@
+# k3s owns the bundled traefik-crd HelmChart. Keep its existing release and
+# custom resources if an upgrade fails. The default reinstall policy can
+# uninstall the CRD release on a retry after a failed upgrade.
+#
+# Applying this config changes the generated Job's failure policy and triggers
+# reconciliation of the bundled CRD chart. Verify that release before retrying
+# the separate Traefik upgrade (#1441).
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik-crd
+  namespace: kube-system
+spec:
+  failurePolicy: abort
