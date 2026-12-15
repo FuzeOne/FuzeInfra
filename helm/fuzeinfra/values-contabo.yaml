@@ -260,6 +260,11 @@ volumeFsck:
       run: ""
     # Preserve the original v2 volume for offline investigation after recovery.
     - name: prom-active
+      longhornVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
+      size: 40Gi
+      mode: diagnose
+    # A distinct block PV is required because CSI volume handles are immutable.
+    - name: prom-v3
       longhornVolume: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
       size: 40Gi
       mode: repair
