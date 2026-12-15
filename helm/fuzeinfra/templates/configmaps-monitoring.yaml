@@ -181,8 +181,19 @@ data:
       # Tempo self-metrics (ingester/compactor/metrics-generator health)
       {{- if .Values.tempo.enabled }}
       - job_name: tempo
+        {{- if .Values.tempo.distributed.enabled }}
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [{{ .Release.Namespace }}]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_instance, __meta_kubernetes_pod_container_port_name, __meta_kubernetes_pod_ready]
+            action: keep
+            regex: fuzeinfra-tempo-ha;http-metrics;true
+        {{- else }}
         static_configs:
           - targets: ["fuzeinfra-tempo:{{ .Values.tempo.httpPort }}"]
+        {{- end }}
       {{- end }}
 
       # Scrape each Service endpoint so counters and exported OTLP metrics
@@ -588,7 +599,11 @@ data:
         type: tempo
         access: proxy
         uid: fuzeinfra-tempo
+        {{- if .Values.tempo.distributed.enabled }}
+        url: http://fuzeinfra-tempo-ha-query-frontend:3200
+        {{- else }}
         url: http://fuzeinfra-tempo:{{ .Values.tempo.httpPort }}
+        {{- end }}
         jsonData:
           nodeGraph:
             enabled: true
@@ -613,6 +628,13 @@ data:
           serviceMap:
             datasourceUid: fuzeinfra-prometheus
           {{- end }}
+        {{- if .Values.tempo.distributed.enabled }}
+      - name: Tempo (legacy)
+        type: tempo
+        access: proxy
+        uid: fuzeinfra-tempo-legacy
+        url: http://fuzeinfra-tempo:{{ .Values.tempo.httpPort }}
+        {{- end }}
       {{- end }}
 {{- end }}
 

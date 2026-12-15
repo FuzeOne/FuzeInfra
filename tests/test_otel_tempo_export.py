@@ -79,3 +79,19 @@ def test_prometheus_discovers_both_collector_ports(render_prod_chart):
             "role": "endpoints", "namespaces": {"names": ["fuzeinfra"]},
         }]
         assert job["relabel_configs"][0]["regex"] == f"fuzeinfra-otel-collector;{port};true"
+
+
+def test_distributed_tempo_switch_keeps_legacy_queries_available(render_prod_chart):
+    chart = render_prod_chart("--set", "tempo.distributed.enabled=true")
+    config = yaml.safe_load(chart["ConfigMap", "fuzeinfra-otel-collector-config"]["data"][
+        "otel-collector-config.yaml"
+    ])
+    assert config["exporters"]["otlp/tempo"]["endpoint"] == "fuzeinfra-tempo-ha-distributor:4317"
+
+    grafana = yaml.safe_load(chart["ConfigMap", "fuzeinfra-grafana-datasources"]["data"][
+        "datasources.yaml"
+    ])
+    urls = {datasource["uid"]: datasource["url"] for datasource in grafana["datasources"]}
+    assert urls["fuzeinfra-tempo"] == "http://fuzeinfra-tempo-ha-query-frontend:3200"
+    assert urls["fuzeinfra-tempo-legacy"] == "http://fuzeinfra-tempo:3200"
+    assert ("PersistentVolumeClaim", "fuzeinfra-tempo-data") in chart

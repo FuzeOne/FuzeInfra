@@ -15,6 +15,7 @@ spec:
     # Without this entry Argo rejects those Applications with
     #   InvalidSpecError: repo ... is not permitted in project 'fuzeinfra'
     - ghcr.io/actions/actions-runner-controller-charts
+    - https://grafana-community.github.io/helm-charts
   destinations:
     - namespace: fuzeinfra
       server: https://kubernetes.default.svc
