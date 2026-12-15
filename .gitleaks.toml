@@ -31,6 +31,14 @@ useDefault = true
     # generic-api-key rule matches the base64 blob on the AWS_SECRET_ACCESS_KEY line.
     '''deploy/longhorn-system/longhorn-s3-credentials\.yaml''',
 
+    # deploy/vault/tls-sealed-secret.yaml — kubeseal ciphertext for the Vault TLS
+    # secret (ca.crt, tls.crt, tls.key). All three fields are sealed with the
+    # in-cluster Sealed Secrets controller; only it can decrypt. Same class as
+    # deploy/sealed-secrets/ above — it lives under deploy/vault/ because it is
+    # synced as part of the staged Vault Application, not the fuzeinfra app.
+    # The generic-api-key rule fires on the base64 blob on the tls.key line.
+    '''deploy/vault/tls-sealed-secret\.yaml''',
+
     # runners/arc/github-secret.yaml — triggers `private-key` rule on the PEM header.
     # Verified: every line in this file is commented out. The PEM block reads
     # "-----BEGIN RSA PRIVATE KEY-----\nREPLACE_WITH_PRIVATE_KEY_CONTENT\n-----END..."
@@ -49,6 +57,12 @@ useDefault = true
     # python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'".
     # The committed value is a sample placeholder; prod overrides it via SealedSecret.
     '''helm/fuzeinfra/values\.yaml''',
+
+    # helm/fuzeinfra/values-contabo.yaml — triggers on the Vault CA certificate block
+    # (prometheus.vaultScrape.ca). This is a public X.509 CA certificate (trust anchor
+    # for Prometheus → Vault TLS verification), not a private key or secret.
+    # Intentionally committed so Prometheus can verify the Vault listener certificate.
+    '''helm/fuzeinfra/values-contabo\.yaml''',
 
     # docs/consuming-repos/CUSTOM_DOMAINS.md — triggers `curl-auth-header` on "local-dev-token".
     # Verified: this is a code example in documentation (line ~574) showing how to
