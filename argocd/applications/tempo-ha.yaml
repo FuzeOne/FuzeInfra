@@ -38,8 +38,8 @@ spec:
           config:
             replication_factor: 3
             max_block_duration: 5m
-          nodeSelector:
-            node.longhorn.io/create-default-disk: "true"
+          # Longhorn keeps the WAL replicas on durable disks. The pods can
+          # attach those volumes from another host if a disk node is down.
           tolerations:
             - key: fuzeinfra.io/durable
               operator: Equal
@@ -90,8 +90,8 @@ spec:
         metricsGenerator:
           enabled: true
           kind: StatefulSet
-          nodeSelector:
-            node.longhorn.io/create-default-disk: "true"
+          # Longhorn keeps the WAL replicas on durable disks. The pods can
+          # attach those volumes from another host if a disk node is down.
           tolerations:
             - key: fuzeinfra.io/durable
               operator: Equal
@@ -117,6 +117,8 @@ spec:
           defaults:
             metrics_generator:
               processors: [service-graphs, span-metrics]
+        cache:
+          caches: []
         memcached:
           enabled: false
         memcachedExporter:
