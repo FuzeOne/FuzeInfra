@@ -244,8 +244,14 @@ spec:
         {{- include "fuzeinfra.labels" . | nindent 8 }}
         {{- include "fuzeinfra.selectorLabels" (dict "component" "otel-collector" "root" $) | nindent 8 }}
     spec:
-      {{- if gt (int .Values.otelCollector.replicas) 1 }}
+      {{- $spread := gt (int .Values.otelCollector.replicas) 1 }}
+      {{- if or .Values.otelCollector.nodeAffinity $spread }}
       affinity:
+        {{- with .Values.otelCollector.nodeAffinity }}
+        nodeAffinity:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- if $spread }}
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
@@ -254,6 +260,7 @@ spec:
                 labelSelector:
                   matchLabels:
                     {{- include "fuzeinfra.selectorLabels" (dict "component" "otel-collector" "root" $) | nindent 20 }}
+        {{- end }}
       {{- end }}
       containers:
         - name: otel-collector
