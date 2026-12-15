@@ -1,0 +1,14 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: fuzecall-a2a-litellm-key
+  namespace: fuzeinfra
+spec:
+  encryptedData:
+    api-key: AgAibeiSNE9yEWXYtHOyBiu+juR0ltgBh6nuLDBiz+mrQ4Cew7qKXVmGrwBy2W0E9U0Bahv1tx+ang3K4AnRlzCibU0ULEyAEppiTjUD4G2aev/It4FEJfA2shhoLdbdmoFeBHkpQStpVUErMVnsnHioHrCNwWk9OaK1ZpJDfiAjIA6l5MYo3pF5GG19FOx/SOCgNUsVo3IZ1tNC8RYWEFeNAAAGcbMpeto4x+gwFAlPm54/rtB3w/AqBX3Btu6Gvf5qfFzDBchh43tL4PJDXyBv8fwXTLEtuv3pPAdD4Os+Nh7HudnhHcrctuTddgFV3WMJ24eDfI9iVOwE94eYI3Q7hQqQf06ij1Y0F9hTqyL0mj15l2EzBNAoPwjbILRl0mbAT1aWJEUxkFoh4wuEIcVZeWHeSfyiIWtytskvURDE3GSQnT3FPMauSx8ZV/CU3+0znpRysvzbAFHHKe0u3uHanvL68iEdt/rqxHZaCsILBo/h2dxZId469moYUGklPr3dUbRe5AMThhECHpOyLl63dh+AIS0IIfeDr1+S0cVNRAZpfrHKWILVbCGQCThvc9iJQg8rTnLON1hEKV9a2+HaD3PgitqUFjEutTZbWhdFpP3XpGRRjErV8biv77xkRIQ0P6L1+BXCSIylkGR1cq05LtNyhcAGowdHOLYMTKfdUuyR569soq+OD2K99Ls+b3EWYtV49friE4xCagBaGXsFSYNQOcs2ngRk
+  template:
+    metadata:
+      name: fuzecall-a2a-litellm-key
+      namespace: fuzeinfra
+    type: Opaque
