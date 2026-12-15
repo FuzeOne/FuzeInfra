@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzebi
+  namespace: argocd
+spec:
+  destination:
+    namespace: fuzebi
+    server: https://kubernetes.default.svc
+  project: fuzebi
+  source:
+    helm:
+      releaseName: fuzebi
+      valueFiles:
+      - values-prod.yaml
+    path: helm/fuzebi
+    repoURL: https://github.com/FuzeOne/FuzeBI.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      annotations:
+        fuzeinfra.io/owner-repo: izzywdev/FuzeBI
+    retry:
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true

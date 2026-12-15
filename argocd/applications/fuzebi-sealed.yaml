@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzebi-sealed
+  namespace: argocd
+spec:
+  project: fuzebi
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeBI.git
+    targetRevision: main
+    path: deploy/argocd/sealed
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fuzebi
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
