@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeexecutive-sealed
+  namespace: argocd
+spec:
+  destination:
+    namespace: fuzeexecutive
+    server: https://kubernetes.default.svc
+  project: fuzeexecutive
+  source:
+    path: deploy/argocd/sealed
+    repoURL: https://github.com/FuzeOne/FuzeExecutive.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true

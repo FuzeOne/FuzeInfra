@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeexecutive
+  namespace: argocd
+spec:
+  destination:
+    namespace: fuzeexecutive
+    server: https://kubernetes.default.svc
+  project: fuzeexecutive
+  source:
+    helm:
+      releaseName: fuzeexecutive
+      valueFiles:
+      - values.yaml
+      - values-prod.yaml
+    path: helm/fuzeexecutive
+    repoURL: https://github.com/FuzeOne/FuzeExecutive.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      annotations:
+        fuzeinfra.io/owner-repo: izzywdev/FuzeExecutive
+    retry:
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true

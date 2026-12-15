@@ -1,0 +1,14 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: ghcr-pull-fuzeone
+  namespace: fuzeplan
+spec:
+  encryptedData:
+    .dockerconfigjson: AgBdBzuFlWLLfJefK+uUaeRfc/sMYfTdoIc4rv5T6KYdH1i7FmmPJxjJMcZRL7JJaXWJ/P2jWMNDATIIVXHrympjg9uuVzVpcEaMB6spnIW8L+OjA+u61wTBvOQ8Y1OkCLnmitaWBTknQ6PWc70yZi2viZc6YkmEkdNqkSpopomH19coypKmCOobXxhF3hXx5p2m58gAfRHy0C3tClIe1oFnn3dBm9W8eNmumzAi0Uflf+5eUB6tKj4y8ytoUhYv9Tg11OyW/sjsNnwZBPo+eKTaqFDJ9mp7m+WnjNqvjmXCzqQWYZFffw/8I6aeIcFT0AXDj02c0d/v3gSvKqhJiCJXzIh9cpW2jYyjugaoTIuvLtGEddoJj3dpukecfWq6DfjtdtM7Vq+CDL4BfaI2BsWS4sWGkrwh/bcvgY2vlFDG6n9jSSx+SX/Eir6qOB3JbH7H1p0gmTt7lcfF+WGajwz0xKMb+1ossVfQNilGMKblWPD98PyypF3NDP6w2YrY5DgugUABaROyIoCYjltiJuFvGhCBpxjJ3HWve0PvJIgESb6nB2m56KwOOEYBe8SNxo9UQoHwTSflLFsE0tXJkcFfOXdYhdodGpr37vE4XJjcOAxF+TEugy8otHCJiI5+wFfjNn9NpYPYwbXUZ19omT8KiFXtiDm2Og933PnxOl3bApv4JPgV8MG5134G73tIdYxFagXsODncnm2D3dw9l6OMLUI0yVzBDEFRnt/EoHKuGp9n2wszDiMzM5yCs3ALNwasqySJtWJGP/KGBuIHGH46uzHm0dBBewzWPN0vcyZWJmFd0QufLVjT2l7biJpm49ncaAcGKnbZEnsHr6imbTT8PPnkBY1sj+jSmgxq8yaZIJKoyWjT4nzbKqbxIUYpsaKqQo5ITxvx3+AFrOr6sRCycM6t2ZoZKLOHQy+xcIsPlU0B24Pr1jOu
+  template:
+    metadata:
+      name: ghcr-pull-fuzeone
+      namespace: fuzeplan
+    type: kubernetes.io/dockerconfigjson
