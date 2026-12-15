@@ -197,22 +197,23 @@ prometheus:
   openCostScrape:
     enabled: true
   vaultScrape:
-    enabled: false
+    enabled: true
     ca: |
       -----BEGIN CERTIFICATE-----
-      MIICVzCCAf2gAwIBAgIUAevCiufnL4+DNns0RHS6NQMJQGIwCgYIKoZIzj0EAwIw
+      MIICgzCCAimgAwIBAgIUPCkbY7UIgRVKsPzEkM5wzwcxsPcwCgYIKoZIzj0EAwIw
       LzEtMCsGA1UEAwwkdmF1bHQtYWN0aXZlLnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2Fs
-      MB4XDTI2MTIxNTE2MTI1N1oXDTI3MTIxNTE2MTI1N1owLzEtMCsGA1UEAwwkdmF1
+      MB4XDTI2MTIxNTE4NTk1N1oXDTI3MTIxNTE4NTk1N1owLzEtMCsGA1UEAwwkdmF1
       bHQtYWN0aXZlLnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsMFkwEwYHKoZIzj0CAQYI
-      KoZIzj0DAQcDQgAEjs79HGN8bnY4lBti2tTGlNkb9cYP4sec48buRDgZZOsHmMs4
-      7KNyFDNkbsUB+8i3mvB7d+IVwGQRt9gnu7mQvKOB9jCB8zAdBgNVHQ4EFgQUv2/u
-      zB7+EpG3asKzZS6+jrZlliowHwYDVR0jBBgwFoAUv2/uzB7+EpG3asKzZS6+jrZl
-      liowfgYDVR0RBHcwdYIkdmF1bHQtYWN0aXZlLnZhdWx0LnN2Yy5jbHVzdGVyLmxv
-      Y2Fsgh12YXVsdC52YXVsdC5zdmMuY2x1c3Rlci5sb2NhbIIoKi52YXVsdC1pbnRl
-      cm5hbC52YXVsdC5zdmMuY2x1c3Rlci5sb2NhbIcEfwAAATAMBgNVHRMBAf8EAjAA
-      MA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAKBggqhkjOPQQD
-      AgNIADBFAiAuD9WLLTZfqzx5Y6oS+iYdBQAS90eYp2UzgEFVkGI6LwIhAO6p7aoF
-      euDr9ycg6Oo5JMRYl4zyWMI4ElPuowSHy69U
+      KoZIzj0DAQcDQgAEVPKDQk/kVFuvqetNJsk9ajpu7ZV3iGsJFwMRSUeObxA6wVyJ
+      6MJj/EWLGOjFhh+2CyF5uSrJh8ZrhjTeGQ6HhaOCASEwggEdMB0GA1UdDgQWBBS4
+      cokRZthuSghkDxXsBN3tx8e/wTAfBgNVHSMEGDAWgBS4cokRZthuSghkDxXsBN3t
+      x8e/wTCBpwYDVR0RBIGfMIGcgiR2YXVsdC1hY3RpdmUudmF1bHQuc3ZjLmNsdXN0
+      ZXIubG9jYWyCHXZhdWx0LnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsgigqLnZhdWx0
+      LWludGVybmFsLnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsgiV2YXVsdC10cmFuc2l0
+      LnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FshwR/AAABMAwGA1UdEwEB/wQCMAAwDgYD
+      VR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMAoGCCqGSM49BAMCA0gA
+      MEUCICgZVtWgG1hP3ti0nklGVPP+7oseePZLHsuSleT9MmanAiEAx0D469M3RJjj
+      i3a8g/9AQwGUm/dCL6bxb20s9gJOP2U=
       -----END CERTIFICATE-----
   # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
   # durable nodes, so Longhorn registers node.longhorn.io objects only there;
