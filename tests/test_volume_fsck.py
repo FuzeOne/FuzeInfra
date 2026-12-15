@@ -118,9 +118,14 @@ def test_shipped_prod_config_is_inert_until_a_human_flips_it(prod):
     assert not [d for d in prod if d["kind"] == "Job" and "fsck" in d["metadata"]["name"]]
     for name in ("fuzeinfra-fsck-prom-retired", "fuzeinfra-fsck-prom-active"):
         assert _by(prod, "CronJob", name)["spec"]["suspend"] is True
-    wd = _by(prod, "CronJob", "fuzeinfra-volume-fsck-watchdog")
-    env = {e["name"]: e.get("value") for e in wd["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert env["DRY_RUN"] == "true"
+    # watchdog CronJob is only rendered when at least one target has a watch: block;
+    # currently no target watches a deployment (prom-active's watch: block was removed
+    # when v2 ceased being the active claim), so the watchdog is intentionally absent.
+    watched = [t for t in values["targets"] if t.get("watch")]
+    if watched:
+        wd = _by(prod, "CronJob", "fuzeinfra-volume-fsck-watchdog")
+        env = {e["name"]: e.get("value") for e in wd["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]}
+        assert env["DRY_RUN"] == "true"
 
 
 @needs_helm
@@ -152,8 +157,22 @@ def test_disabled_outside_longhorn_clusters(overlay):
 
 @needs_helm
 def test_prometheus_replicas_are_not_pinned_when_the_watchdog_manages_them(prod):
-    """Else Argo selfHeal reverts the watchdog's scale-to-0 mid-fsck."""
-    assert "replicas" not in _by(prod, "Deployment", "fuzeinfra-prometheus")["spec"]
+    """When a fsck target watches fuzeinfra-prometheus, replicas must be omitted so Argo
+    selfHeal does not fight the watchdog's scale-to-0.  When no target watches the
+    deployment (current prod state: prom-active has no watch: block since v2 is no longer
+    the active claim), replicas is pinned at 1 as normal."""
+    values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))
+    watched_prom = any(
+        t.get("watch", {}).get("deployment") == "fuzeinfra-prometheus"
+        for t in values["volumeFsck"]["targets"]
+        if t.get("watch")
+    )
+    dep_spec = _by(prod, "Deployment", "fuzeinfra-prometheus")["spec"]
+    if watched_prom:
+        assert "replicas" not in dep_spec
+    else:
+        assert dep_spec["replicas"] == 1
+    # explicitly disabled: always pinned regardless
     off = _render("--set", "volumeFsck.watchdog.enabled=false")
     assert _by(off, "Deployment", "fuzeinfra-prometheus")["spec"]["replicas"] == 1
 
@@ -161,7 +180,10 @@ def test_prometheus_replicas_are_not_pinned_when_the_watchdog_manages_them(prod)
 @needs_helm
 def test_watched_target_matches_the_real_deployment_and_claim(prod):
     values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))
-    watched = next(t for t in values["volumeFsck"]["targets"] if t.get("watch"))
+    watched_targets = [t for t in values["volumeFsck"]["targets"] if t.get("watch")]
+    if not watched_targets:
+        pytest.skip("no watched targets in current prod config — watchdog not deployed")
+    watched = watched_targets[0]
     dep = _by(prod, "Deployment", watched["watch"]["deployment"])
     claim = next(v["persistentVolumeClaim"]["claimName"] for v in dep["spec"]["template"]["spec"]["volumes"]
                  if "persistentVolumeClaim" in v)
@@ -201,6 +223,10 @@ def test_malformed_targets_fail_the_render(bad):
 
 @needs_helm
 def test_watchdog_rbac_is_least_privilege(prod):
+    values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))
+    watched = [t for t in values["volumeFsck"]["targets"] if t.get("watch")]
+    if not watched:
+        pytest.skip("watchdog not rendered: no watched targets in current prod config")
     role = _by(prod, "Role", "fuzeinfra-volume-fsck-watchdog")
     assert not [d for d in prod if d["kind"] in {"ClusterRole", "ClusterRoleBinding"}
                 and "fsck" in d["metadata"]["name"]]
@@ -234,8 +260,22 @@ def test_loki_rules_cover_the_watchdog_and_are_routable():
     assert failed["labels"]["severity"] == "critical" and failed["labels"]["namespace"] == "fuzeinfra"
     assert "mapping_mismatch" in failed["expr"] and "failed" in failed["expr"]
     assert rules["VolumeFsckAutoRepaired"]["labels"]["namespace"] == "fuzeinfra"
-    # the selector must name the stream the watchdog pod really produces
-    cj = _by(_render(), "CronJob", "fuzeinfra-volume-fsck-watchdog")
+    # the selector must name the stream the watchdog pod really produces; render with a
+    # minimal watched target so the watchdog CronJob is present (the prod config currently
+    # has no watched targets since prom-active's watch: block was removed when v2 ceased
+    # being the active claim — the watchdog template still exists, just isn't deployed).
+    overlay = ROOT / "tests" / "_tmp_fsck_watchdog_loki.yaml"
+    try:
+        overlay.write_text(yaml.safe_dump({"volumeFsck": {"targets": [
+            {"name": "prom-retired", "longhornVolume": "pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113",
+             "size": "20Gi", "mode": "diagnose",
+             "watch": {"deployment": "fuzeinfra-prometheus",
+                       "claim": "fuzeinfra-prometheus-data",
+                       "podLabel": "app.kubernetes.io/name=prometheus"}}]}}), encoding="utf-8")
+        docs = _render("-f", str(overlay))
+    finally:
+        overlay.unlink(missing_ok=True)
+    cj = _by(docs, "CronJob", "fuzeinfra-volume-fsck-watchdog")
     tpl = cj["spec"]["jobTemplate"]["spec"]["template"]
     assert f'app="{tpl["metadata"]["labels"]["app.kubernetes.io/name"]}"' in failed["expr"]
     assert f'container="{tpl["spec"]["containers"][0]["name"]}"' in failed["expr"]

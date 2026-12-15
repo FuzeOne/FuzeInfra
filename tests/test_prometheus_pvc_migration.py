@@ -3,6 +3,8 @@
 2026-10-14: fuzeinfra-prometheus-data had a corrupt ext4 that kubelet's mount-time
 fsck could not repair, wedging the pod and Argo's sync. The fix is a fresh claim
 (`prometheus.pvcName`) with the damaged one kept in `prometheus.retiredPvcs`.
+2026-12-15: fuzeinfra-prometheus-data-v2 was kept as a recovery volume (recoveryVolume)
+and the active claim advanced to fuzeinfra-prometheus-data-v3.
 Offline: helm template only.
 """
 
@@ -35,7 +37,7 @@ def test_deployment_mounts_the_active_claim():
     dep = _by(docs, "Deployment", "fuzeinfra-prometheus")
     vols = {v["name"]: v for v in dep["spec"]["template"]["spec"]["volumes"]}
     claim = vols["data"]["persistentVolumeClaim"]["claimName"]
-    assert claim == "fuzeinfra-prometheus-data-v2"
+    assert claim == "fuzeinfra-prometheus-data-v3"
     _by(docs, "PersistentVolumeClaim", claim)
 
 
@@ -57,13 +59,14 @@ def test_backup_cronjob_follows_the_active_claim():
     job = _by(docs, "CronJob", "fuzeinfra-backup-prometheus")
     vols = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["volumes"]
     claims = {v["persistentVolumeClaim"]["claimName"] for v in vols if "persistentVolumeClaim" in v}
-    assert claims == {"fuzeinfra-prometheus-data-v2"}
+    assert claims == {"fuzeinfra-prometheus-data-v3"}
 
 
 def test_retired_claims_do_not_follow_the_active_size():
-    """2026-11-05: raising prometheus.storage to 40Gi must not expand the retired claim."""
+    """2026-11-05: raising prometheus.storage to 40Gi must not expand the retired claim.
+    2026-12-15: v3 is now active; v2 is kept as a recovery volume (recoveryVolume)."""
     docs = _render("values-contabo.yaml")
-    active = _by(docs, "PersistentVolumeClaim", "fuzeinfra-prometheus-data-v2")
+    active = _by(docs, "PersistentVolumeClaim", "fuzeinfra-prometheus-data-v3")
     retired = _by(docs, "PersistentVolumeClaim", "fuzeinfra-prometheus-data")
     assert active["spec"]["resources"]["requests"]["storage"] == "40Gi"
     assert retired["spec"]["resources"]["requests"]["storage"] == "20Gi"
