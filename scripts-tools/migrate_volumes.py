@@ -42,7 +42,7 @@ def migrate_volume_data(source_vol, target_vol):
             return False
     
     # Use a temporary container to copy data
-    copy_cmd = f"""docker run --rm -v {source_vol}:/source -v {target_vol}:/target alpine sh -c "cp -a /source/. /target/" """
+    copy_cmd = f"""docker run --rm -v {source_vol}:/source -v {target_vol}:/target alpine:3.25.0 sh -c "cp -a /source/. /target/" """
     
     return run_command(copy_cmd, f"Copying data from {source_vol} to {target_vol}")
 

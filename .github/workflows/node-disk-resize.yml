@@ -354,7 +354,7 @@ jobs:
                 hostPID: true
                 containers:
                   - name: resize
-                    image: ubuntu:24.04
+                    image: ubuntu:noble-20261120.1
                     imagePullPolicy: IfNotPresent
                     securityContext:
                       privileged: true

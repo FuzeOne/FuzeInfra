@@ -1,4 +1,4 @@
-FROM nginx:alpine
+FROM nginx:1.31.11-alpine3.24
 
 # Copy health dashboard HTML
 COPY index.html /usr/share/nginx/html/

@@ -21,7 +21,7 @@ pins this.
 IMAGE CHOICE IS LOAD-BEARING — do not "simplify" this to alpine.
 Two earlier revisions of this hook failed for image reasons alone, each costing
 a full deploy cycle to discover:
-  1. `alpine:3.20` + `apk add --no-cache curl jq` — apk exited 5 (the node
+  1. `alpine:3.20.10` + `apk add --no-cache curl jq` — apk exited 5 (the node
      cannot reach the Alpine package mirrors), and `set -eu` killed the script.
      Output was redirected to /dev/null, so it failed completely silently.
   2. `ghcr.io/jqlang/jq` — a distroless image with ONLY the jq binary. It has

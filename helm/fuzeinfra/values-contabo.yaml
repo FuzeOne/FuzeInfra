@@ -629,7 +629,7 @@ apiVip:
     # Built by .github/workflows/build-api-vip-keepalived-image.yml (keepalived +
     # bash + curl + jq). Always-pull because the tag is mutable `latest`; pin to a
     # sha-<commit> tag for immutability once the image is published.
-    image: "ghcr.io/izzywdev/fuzeinfra-keepalived:latest"
+    image: "ghcr.io/izzywdev/fuzeinfra-keepalived:sha-a721688"
     imagePullPolicy: Always
   contabo:
     secretName: "contabo-api-credentials"
@@ -769,9 +769,6 @@ a2aGateway:
 
 handoffMcp:
   enabled: true
-  # `latest` + IfNotPresent = a node that already cached the tag never pulls the
-  # rebuild, so the fix in (a) would never reach the pod. Drop this once the tag is
-  # pinned to an immutable sha-<commit> tag.
   imagePullPolicy: Always
 # -----------------------------------------------------------------------------
 # Custom Hostname API (prod) — runtime provisioning of customer-owned domains
@@ -1600,8 +1597,6 @@ kubeStateMetrics:
 # -----------------------------------------------------------------------------
 selfHealMetrics:
   enabled: true
-  # `latest` + IfNotPresent = a node that already cached the tag never pulls a
-  # rebuild. Drop this once the tag is pinned to an immutable sha-<commit>.
   imagePullPolicy: Always
 
 # Live runner capacity/queue dashboard. Credentials are delivered by the

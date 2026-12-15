@@ -21,7 +21,7 @@ name: fuzeinfra-consumer-test
 
 services:
   postgres:
-    image: ${POSTGRES_IMAGE:-postgres:15}
+    image: ${POSTGRES_IMAGE:-postgres:15.20}
     environment:
       POSTGRES_DB: ${TEST_POSTGRES_DB:-fuzeinfra_test}
       POSTGRES_USER: ${TEST_POSTGRES_USER:-fuzeinfra}
@@ -36,7 +36,7 @@ services:
       retries: 10
 
   redis:
-    image: ${REDIS_IMAGE:-redis:7-alpine}
+    image: ${REDIS_IMAGE:-redis:7.4.12-alpine3.22}
     command: redis-server --appendonly yes
     ports:
       - "${TEST_REDIS_PORT:-6379}:6379"
@@ -75,7 +75,7 @@ services:
       retries: 12
 
   chromadb:
-    image: ${CHROMADB_IMAGE:-chromadb/chroma:latest}
+    image: ${CHROMADB_IMAGE:-chromadb/chroma:1.5.9}
     environment:
       - CHROMA_HOST=0.0.0.0
       - CHROMA_PORT=8000

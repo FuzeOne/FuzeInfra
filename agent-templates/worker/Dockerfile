@@ -13,7 +13,7 @@
 # Build:  docker build -t fuzeinfra/agent-worker:dev agent-templates/worker
 # Run:    see run-worker.sh (needs ANTHROPIC_ENVIRONMENT_KEY + _ID)
 # =============================================================================
-FROM ubuntu:24.04
+FROM ubuntu:noble-20261120.1
 
 ENV DEBIAN_FRONTEND=noninteractive
 

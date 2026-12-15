@@ -145,7 +145,7 @@ spec:
       containers:
         - name: runner
           # Pin to a specific tag in production to avoid unexpected upgrades.
-          image: myoung34/github-runner:latest
+          image: myoung34/github-runner:2.339.0
           imagePullPolicy: Always
           env:
             - name: RUNNER_NAME_PREFIX

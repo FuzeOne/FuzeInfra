@@ -283,7 +283,7 @@ spec:
       serviceAccountName: arc-runner-sa
       containers:
         - name: runner
-          image: ghcr.io/actions/actions-runner:latest
+          image: ghcr.io/actions/actions-runner:2.337.0
           env:
             - name: GITHUB_RUNNER_LABELS
               value: "self-hosted,staging"
