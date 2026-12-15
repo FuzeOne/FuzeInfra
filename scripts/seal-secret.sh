@@ -176,7 +176,15 @@ fi
 OUT="${OUT:-./${NAME}-sealed.yaml}"
 if [[ -f "$OUT" ]]; then
   note "merging into existing SealedSecret: $OUT"
-  printf '%s' "$SECRET_YAML" | kubeseal --scope strict --format yaml --cert "$CERT_FILE" --merge-into "$OUT"
+  # kubeseal preserves the manifest annotations when merging. Encrypt the
+  # new key with the same scope as the existing encrypted keys.
+  scope=strict
+  if grep -Eq 'sealedsecrets\.bitnami\.com/cluster-wide[^:]*:.*true' "$OUT"; then
+    scope=cluster-wide
+  elif grep -Eq 'sealedsecrets\.bitnami\.com/namespace-wide[^:]*:.*true' "$OUT"; then
+    scope=namespace-wide
+  fi
+  printf '%s' "$SECRET_YAML" | kubeseal --scope "$scope" --format yaml --cert "$CERT_FILE" --merge-into "$OUT"
 else
   note "writing new SealedSecret: $OUT"
   printf '%s' "$SECRET_YAML" | kubeseal --scope strict --format yaml --cert "$CERT_FILE" > "$OUT"
