@@ -31,6 +31,10 @@ useDefault = true
     # generic-api-key rule matches the base64 blob on the AWS_SECRET_ACCESS_KEY line.
     '''deploy/longhorn-system/longhorn-s3-credentials\.yaml''',
 
+    # Strict-scope kubeseal ciphertext for vault/vault-tls. Only the production
+    # Sealed Secrets controller can decrypt the listener key.
+    '''deploy/vault/tls-sealed-secret\.yaml''',
+
     # runners/arc/github-secret.yaml — triggers `private-key` rule on the PEM header.
     # Verified: every line in this file is commented out. The PEM block reads
     # "-----BEGIN RSA PRIVATE KEY-----\nREPLACE_WITH_PRIVATE_KEY_CONTENT\n-----END..."

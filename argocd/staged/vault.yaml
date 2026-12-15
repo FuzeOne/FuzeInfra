@@ -18,7 +18,7 @@ spec:
             enabled: false
           server:
             image:
-              tag: 2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+              tag: 2.2.2
             includeConfigAnnotation: true
             logFormat: json
             resources:

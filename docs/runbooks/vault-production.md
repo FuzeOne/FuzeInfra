@@ -13,3 +13,9 @@ Vault uses three Raft members on distinct durable Longhorn nodes. Data and audit
 ## Listener certificate rotation
 
 The listener certificate is distributed through `vault-tls`, a strict-scope SealedSecret. The public certificate in the Contabo monitoring overlay and the CA material in the SealedSecret establish trust for Prometheus, Traefik, and Raft joins. Renew ahead of expiration. Publish a trust bundle containing the current and replacement certificates before switching the listener certificate. Reload or restart Vault one member at a time and confirm Raft health between members. Remove the old trust anchor after verifying Vault joins, the UI, and Prometheus scrapes against the replacement.
+
+## Test seal and production cutover
+
+Vault supports Transit auto-unseal using a different Vault instance as the key provider. For an isolated smoke test, generate a Transit key and a token scoped to encrypt and decrypt on that one key. Keep the provider independent of the Raft cluster it unseals. A development-mode Transit provider loses its key on exit, so use it only with disposable Raft data.
+
+For the production deployment, configure the approved persistent KMS provider before initialization. If migrating an initialized demonstration cluster instead of starting fresh, use HashiCorp's seal migration procedure and keep the old provider and recovery material available until the migration has been verified. Take and verify a Raft snapshot before any migration.
