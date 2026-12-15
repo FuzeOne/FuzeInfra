@@ -4,6 +4,7 @@ Tests for monitoring and observability services: Prometheus, Grafana, Alertmanag
 import requests
 import json
 import time
+import uuid
 
 
 class TestPrometheus:
@@ -245,6 +246,46 @@ class TestTracing:
         """Test the otel-collector's health_check extension endpoint."""
         response = requests.get(f"{service_urls['otel_collector']}", timeout=10)
         assert response.status_code == 200
+
+    def test_otlp_trace_is_queryable_in_tempo(self, service_urls, wait_for_services):
+        """Verify the collector forwards an accepted span to the query backend."""
+        trace_id = uuid.uuid4().hex
+        span_id = uuid.uuid4().hex[:16]
+        start = time.time_ns()
+        payload = {"resourceSpans": [{
+            "resource": {"attributes": [{
+                "key": "service.name", "value": {"stringValue": "fuzeinfra-tracing-smoke"},
+            }]},
+            "scopeSpans": [{"spans": [{
+                "traceId": trace_id,
+                "spanId": span_id,
+                "name": "otlp-export-smoke",
+                "kind": 1,
+                "startTimeUnixNano": str(start),
+                "endTimeUnixNano": str(start + 1_000_000),
+            }]}],
+        }]}
+        response = requests.post(
+            f"{service_urls['otel_otlp_http']}/v1/traces", json=payload, timeout=10,
+        )
+        response.raise_for_status()
+        assert int(response.json().get("partialSuccess", {}).get("rejectedSpans", 0)) == 0
+
+        deadline = time.monotonic() + 45
+        tempo_url = f"{service_urls['tempo']}/api/traces/{trace_id}"
+        while time.monotonic() < deadline:
+            response = requests.get(tempo_url, timeout=10)
+            if response.ok:
+                spans = [
+                    span
+                    for batch in response.json()["batches"]
+                    for scope in batch["scopeSpans"]
+                    for span in scope["spans"]
+                ]
+                assert any(span["name"] == "otlp-export-smoke" for span in spans)
+                return
+            time.sleep(1)
+        assert False, f"Tempo did not return trace {trace_id}: {response.status_code} {response.text}"
 
 
 class TestNodeExporter:

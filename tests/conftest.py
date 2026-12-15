@@ -121,6 +121,7 @@ def service_urls():
         "loki": "http://localhost:3100",
         "tempo": "http://localhost:3200",
         "otel_collector": "http://localhost:13133",
+        "otel_otlp_http": "http://localhost:4320",
         "node_exporter": "http://localhost:9100",
         "mongo_express": "http://localhost:8081",
         "kafka_ui": "http://localhost:8080",
@@ -129,4 +130,4 @@ def service_urls():
         "airflow_flower": "http://localhost:5555",
         "neo4j_browser": "http://localhost:7474",
         "elasticsearch": "http://localhost:9200"
-    } 
+    }

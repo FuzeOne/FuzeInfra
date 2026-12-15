@@ -185,15 +185,20 @@ data:
           - targets: ["fuzeinfra-tempo:{{ .Values.tempo.httpPort }}"]
       {{- end }}
 
-      # otel-collector self-metrics (receive/export/drop counters) + its
-      # prometheus exporter (OTLP metrics apps sent through it)
+      # Scrape each Service endpoint so counters and exported OTLP metrics
+      # stay associated with the collector replica that produced them.
       {{- if .Values.otelCollector.enabled }}
-      - job_name: otel-collector
-        static_configs:
-          - targets: ["fuzeinfra-otel-collector:8888"]
-      - job_name: otel-collector-exported
-        static_configs:
-          - targets: ["fuzeinfra-otel-collector:{{ .Values.otelCollector.metricsPort }}"]
+      {{- range $job, $port := dict "otel-collector" "self-metrics" "otel-collector-exported" "metrics" }}
+      - job_name: {{ $job }}
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names: [{{ $.Release.Namespace }}]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name, __meta_kubernetes_endpoint_ready]
+            action: keep
+            regex: fuzeinfra-otel-collector;{{ $port }};true
+      {{- end }}
       {{- end }}
 
       # Any pod annotated with prometheus.io/scrape: "true"

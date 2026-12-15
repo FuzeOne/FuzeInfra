@@ -27,8 +27,8 @@ REAL_UIDS = {"fuzeinfra-prometheus", "fuzeinfra-loki", "fuzeinfra-tempo"}
 ALLOWED_METRIC = re.compile(
     r"^(traces_spanmetrics_(calls_total|latency_bucket)"
     r"|traces_service_graph_request_total"
-    r"|otelcol_(receiver_(accepted|refused)_(spans|log_records|metric_points)_total"
-    r"|exporter_send_failed_(spans|log_records|metric_points)_total))$"
+    r"|otelcol_(receiver_(accepted|refused)_(spans|log_records|metric_points)"
+    r"|exporter_(send_failed|enqueue_failed)_(spans|log_records|metric_points)))$"
 )
 
 

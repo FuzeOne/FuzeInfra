@@ -480,8 +480,8 @@ tempo:
   storage: 20Gi
 
 otelCollector:
-  # Stateless — no PVC, so no node pin needed. Left on the default scheduler.
-  replicas: 1
+  # The chart prefers separate nodes and keeps one receiver available during drains.
+  replicas: 2
 
 # Scheduled DB backups → S3 (Contabo Object Storage). Bucket/endpoint wired for
 # prod; kept OFF until the `fuzeinfra-backups-s3` SealedSecret is committed.
