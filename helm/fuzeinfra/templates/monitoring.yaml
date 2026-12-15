@@ -256,6 +256,7 @@ spec:
   template:
     metadata:
       annotations:
+        checksum/prometheus-config: {{ include (print $.Template.BasePath "/configmaps-monitoring.yaml") . | sha256sum }}
         cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
       labels:
         {{- include "fuzeinfra.labels" . | nindent 8 }}
