@@ -127,3 +127,19 @@ def test_disabled_models_are_not_rendered_and_enabled_ones_are(tmp_path):
 def test_no_self_hosted_kimi_workload_is_added():
     templates = "\n".join(p.read_text() for p in (ROOT / "helm/litellm/templates").glob("*.yaml")).lower()
     assert "vllm" not in templates and "nvidia.com/gpu" not in templates
+
+
+def test_provider_smoke_job_runs_as_a_numeric_non_root_user():
+    """runAsNonRoot needs a numeric UID when the image names its user.
+
+    curlimages/curl sets `USER curl_user`. With runAsNonRoot and no runAsUser the
+    kubelet rejects the pod ("image has non-numeric user ... cannot verify user is
+    non-root"), the PostSync hook hits its deadline, and Argo never marks litellm
+    Synced -- every deploy-prod went red on it in Dec 2026.
+    """
+    template = (ROOT / "helm/litellm/templates/job-provider-smoke.yaml").read_text()
+    assert "runAsNonRoot: true" in template
+    assert "runAsUser: {{ .Values.providerSmoke.runAsUser }}" in template
+    smoke = _values()["providerSmoke"]
+    assert isinstance(smoke["runAsUser"], int) and smoke["runAsUser"] > 0
+    assert isinstance(smoke["runAsGroup"], int) and smoke["runAsGroup"] > 0
