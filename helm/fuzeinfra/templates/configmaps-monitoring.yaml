@@ -212,6 +212,25 @@ data:
       {{- end }}
       {{- end }}
 
+      {{- if .Values.prometheus.vaultScrape.enabled }}
+      # Scrape each Raft member over TLS without going through public ingress.
+      - job_name: vault
+        scheme: https
+        metrics_path: /v1/sys/metrics
+        params:
+          format: [prometheus]
+        tls_config:
+          ca: |
+            {{- .Values.prometheus.vaultScrape.ca | nindent 12 }}
+        static_configs:
+          - targets:
+              - vault-0.vault-internal.vault.svc.cluster.local:8200
+              - vault-1.vault-internal.vault.svc.cluster.local:8200
+              - vault-2.vault-internal.vault.svc.cluster.local:8200
+            labels:
+              namespace: vault
+      {{- end }}
+
       # Any pod annotated with prometheus.io/scrape: "true"
       - job_name: kubernetes-pods
         kubernetes_sd_configs:

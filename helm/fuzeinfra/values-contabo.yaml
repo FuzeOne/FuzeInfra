@@ -196,6 +196,24 @@ kafka:
 prometheus:
   openCostScrape:
     enabled: true
+  vaultScrape:
+    enabled: false
+    ca: |
+      -----BEGIN CERTIFICATE-----
+      MIICVzCCAf2gAwIBAgIUAevCiufnL4+DNns0RHS6NQMJQGIwCgYIKoZIzj0EAwIw
+      LzEtMCsGA1UEAwwkdmF1bHQtYWN0aXZlLnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2Fs
+      MB4XDTI2MTIxNTE2MTI1N1oXDTI3MTIxNTE2MTI1N1owLzEtMCsGA1UEAwwkdmF1
+      bHQtYWN0aXZlLnZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsMFkwEwYHKoZIzj0CAQYI
+      KoZIzj0DAQcDQgAEjs79HGN8bnY4lBti2tTGlNkb9cYP4sec48buRDgZZOsHmMs4
+      7KNyFDNkbsUB+8i3mvB7d+IVwGQRt9gnu7mQvKOB9jCB8zAdBgNVHQ4EFgQUv2/u
+      zB7+EpG3asKzZS6+jrZlliowHwYDVR0jBBgwFoAUv2/uzB7+EpG3asKzZS6+jrZl
+      liowfgYDVR0RBHcwdYIkdmF1bHQtYWN0aXZlLnZhdWx0LnN2Yy5jbHVzdGVyLmxv
+      Y2Fsgh12YXVsdC52YXVsdC5zdmMuY2x1c3Rlci5sb2NhbIIoKi52YXVsdC1pbnRl
+      cm5hbC52YXVsdC5zdmMuY2x1c3Rlci5sb2NhbIcEfwAAATAMBgNVHRMBAf8EAjAA
+      MA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAKBggqhkjOPQQD
+      AgNIADBFAiAuD9WLLTZfqzx5Y6oS+iYdBQAS90eYp2UzgEFVkGI6LwIhAO6p7aoF
+      euDr9ycg6Oo5JMRYl4zyWMI4ElPuowSHy69U
+      -----END CERTIFICATE-----
   # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
   # durable nodes, so Longhorn registers node.longhorn.io objects only there;
   # a stateful pod scheduled onto an ephemeral elastic node can NEVER attach

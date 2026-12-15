@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-prometheus-rules
+  namespace: vault
+  labels:
+    prometheus_rule: "1"
+data:
+  vault-rules.yaml: |
+    groups:
+      - name: vault
+        rules:
+          - alert: VaultRaftQuorumAtRisk
+            expr: (kube_statefulset_status_replicas_ready{namespace="vault",statefulset="vault"} < 2) or absent(kube_statefulset_status_replicas_ready{namespace="vault",statefulset="vault"})
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: Vault has fewer than two ready Raft members
+              description: Check seal status, KMS, Longhorn volumes, and Raft membership for each Vault pod.
+          - alert: VaultRaftMemberUnavailable
+            expr: kube_statefulset_status_replicas_ready{namespace="vault",statefulset="vault"} == 2
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: Vault has two of three ready members
+              description: Check the unavailable Raft member before any further disruption.
+          - alert: VaultMetricsUnavailable
+            expr: up{job="vault"} == 0 or absent(up{job="vault"})
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: A Vault metrics target could not be scraped
+              description: Check Prometheus target errors, Vault readiness, and the listener TLS certificate.
