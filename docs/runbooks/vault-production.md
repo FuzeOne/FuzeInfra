@@ -1,21 +1,23 @@
 # Production Vault rollout
 
-Vault uses three Raft members on distinct durable Longhorn nodes. Data and audit PVCs are retained when the StatefulSet is deleted or scaled. The production registration workflow discovers Applications under `argocd/applications/`. The staged Application at `argocd/staged/vault.yaml` requires the approved KMS configuration before registration.
+Vault uses three Raft members on distinct durable Longhorn nodes. Data and audit PVCs are retained when the StatefulSet is deleted or scaled.
 
-## Activation
+## Demo deployment
 
-1. Confirm that all three durable nodes are Ready and schedulable and Longhorn can place three healthy replicas for each claim. Confirm the approved KMS key and workload identity, the recovery-share custodians, and the approved handoff location for encrypted initialization output.
-2. Configure the approved KMS seal and workload identity in the staged Application. Keep any required credentials in the approved credential store and reference them by identity or Secret. Move the Application into `argocd/applications/` and enable `prometheus.vaultScrape` in the Contabo overlay in the activation PR.
-3. After the production workflow registers the Application, check the pod placements and Longhorn claims. Through an authorized Kubernetes exec or local port-forward, verify KMS access and initialize exactly one member. Use the custodians' PGP public keys for recovery shares and encrypt the initial root token to its approved recipient. Write initialization output directly to the approved handoff location.
-4. Confirm auto-unseal and verify that `vault operator raft list-peers` shows three voting members and `vault operator raft autopilot state` reports a healthy cluster. Enable the file audit device at `/vault/audit/audit.log` and verify audit records reach the persistent volume. Set up the approved administrator authentication before revoking the initial root token.
-5. Verify that Cloudflare Access gates `https://vault.prod.fuzefront.com/ui/` and that an authorized browser can load the UI. Check three healthy Vault targets in Prometheus and the Vault rules in its rules page. Confirm that each ESO controller, webhook, and cert controller replica is scraped. Leave secret stores and workload migrations for the separate migration change.
+The production Argo CD registration deploys a three-member Vault Raft cluster and a separate, single-member Transit seal provider. Both use Longhorn. The provider is temporary and has its own retained PVC. The bootstrap CronJob initializes the provider, creates a narrowly scoped renewable Transit token, initializes the Raft cluster, and enables file audit logging.
+
+The demo stores the provider root token and unseal key in the Kubernetes Secret `vault/vault-transit-bootstrap`. The Transit token is in `vault/vault-transit-credentials`. The main Vault root token and recovery shares are in `vault/vault-demo-admin`. Access to these Secrets grants administrative or recovery access. This arrangement is for evaluation only. Limit access to namespace administrators and keep application credentials out of the demo.
+
+The UI is at https://vault.prod.fuzefront.com/ui/ behind Cloudflare Access. Use the demo root token from the protected Kubernetes Secret for initial evaluation. The bootstrap job stores initialization output immediately. If initialization succeeds and Secret creation fails, recover the output from the initiating process if available. An initialized instance without its bootstrap Secret requires an operator to restore the corresponding credentials or recover the disposable deployment from backup.
+
+## Production cutover
+
+Provision the approved persistent KMS and workload identity before migrating real secrets. Configure the Vault seal for that provider and follow HashiCorp's seal migration procedure while the Transit provider and its recovery material remain available. Verify a Raft snapshot and restore procedure, three voting peers, auto-unseal after restart, audit logging, and authenticated UI access. Establish administrator authentication and rotate the demo root token and recovery material. Retire the bootstrap CronJob and Transit provider after the migration is verified. Separate recovery-share custody and restrict Kubernetes Secret access.
+
+## Verification
+
+Check Argo CD health, the three Vault pods on distinct durable nodes, and all Longhorn replicas. Check Vault's Raft peer list and autopilot state using an authorized token. Verify the three HTTPS targets and alert rules in Prometheus and confirm the UI requires Cloudflare Access. ESO is installed independently. Configure SecretStores and migrate workloads in a separate change.
 
 ## Listener certificate rotation
 
-The listener certificate is distributed through `vault-tls`, a strict-scope SealedSecret. The public certificate in the Contabo monitoring overlay and the CA material in the SealedSecret establish trust for Prometheus, Traefik, and Raft joins. Renew ahead of expiration. Publish a trust bundle containing the current and replacement certificates before switching the listener certificate. Reload or restart Vault one member at a time and confirm Raft health between members. Remove the old trust anchor after verifying Vault joins, the UI, and Prometheus scrapes against the replacement.
-
-## Test seal and production cutover
-
-Vault supports Transit auto-unseal using a different Vault instance as the key provider. For an isolated smoke test, generate a Transit key and a token scoped to encrypt and decrypt on that one key. Keep the provider independent of the Raft cluster it unseals. A development-mode Transit provider loses its key on exit, so use it only with disposable Raft data.
-
-For the production deployment, configure the approved persistent KMS provider before initialization. If migrating an initialized demonstration cluster instead of starting fresh, use HashiCorp's seal migration procedure and keep the old provider and recovery material available until the migration has been verified. Take and verify a Raft snapshot before any migration.
+The listener certificate and key are distributed through `vault-tls`, a strict-scope SealedSecret. The public certificate in the Contabo monitoring overlay and the Secret establish trust for Prometheus, Traefik, and the Transit provider. Renew ahead of expiration. Publish a trust bundle containing the current and replacement certificates before switching the listener certificate. Reload or restart Vault one member at a time and confirm Raft health between members. Remove the old trust anchor after verifying joins, UI access, and metrics.
