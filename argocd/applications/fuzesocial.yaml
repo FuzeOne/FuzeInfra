@@ -1,0 +1,25 @@
+# Registered by FuzeInfra deploy-prod so repository moves survive cluster rebuilds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzesocial
+  namespace: argocd
+spec:
+  destination:
+    namespace: fuzesocial
+    server: https://kubernetes.default.svc
+  project: fuzesocial
+  source:
+    helm:
+      valueFiles:
+      - values.yaml
+      - values-prod.yaml
+    path: deploy/helm/fuzesocial
+    repoURL: https://github.com/FuzeOne/FuzeSocial
+    targetRevision: master
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true

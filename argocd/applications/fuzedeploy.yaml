@@ -1,0 +1,28 @@
+# Registered by FuzeInfra deploy-prod so repository moves survive cluster rebuilds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzedeploy
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: fuzedeploy
+    server: https://kubernetes.default.svc
+  project: fuzedeploy
+  source:
+    helm:
+      releaseName: fuzedeploy
+      valueFiles:
+      - values-prod.yaml
+    path: deploy/helm/fuzedeploy
+    repoURL: https://github.com/FuzeOne/FuzeDeploy.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - PrunePropagationPolicy=foreground

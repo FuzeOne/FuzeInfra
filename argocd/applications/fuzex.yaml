@@ -1,0 +1,28 @@
+# Registered by FuzeInfra deploy-prod so repository moves survive cluster rebuilds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzex
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: fuzex
+    server: https://kubernetes.default.svc
+  project: fuzex
+  source:
+    helm:
+      releaseName: fuzex
+      valueFiles:
+      - values-prod.yaml
+    path: deploy/helm/fuzex
+    repoURL: https://github.com/FuzeOne/FuzeX.git
+    targetRevision: master
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - PrunePropagationPolicy=foreground

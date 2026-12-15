@@ -1,0 +1,21 @@
+# Registered by FuzeInfra deploy-prod so repository moves survive cluster rebuilds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mendys-apps
+  namespace: argocd
+spec:
+  destination:
+    namespace: argocd
+    server: https://kubernetes.default.svc
+  project: mendysrobotics
+  source:
+    directory:
+      recurse: true
+    path: deploy/argocd/applications
+    repoURL: https://github.com/Mendys-Robotics/MendysRobotics.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

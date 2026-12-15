@@ -1,0 +1,21 @@
+# Deliver the existing sealed registration credential to its namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzecall-sealed
+  namespace: argocd
+spec:
+  project: fuzecall
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeCall.git
+    targetRevision: main
+    path: deploy/argocd/sealed
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fuzecall
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true

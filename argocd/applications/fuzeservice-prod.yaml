@@ -1,0 +1,36 @@
+# Registered by FuzeInfra deploy-prod so repository moves survive cluster rebuilds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeservice-prod
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: fuzeservice
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    helm:
+      releaseName: fuzeservice
+      valueFiles:
+      - values-contabo.yaml
+    path: helm/fuzeservice
+    repoURL: https://github.com/FuzeOne/FuzeService.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      annotations: {}
+    retry:
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
