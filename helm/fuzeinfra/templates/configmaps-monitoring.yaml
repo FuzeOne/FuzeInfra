@@ -163,6 +163,13 @@ data:
           - targets: ["fuzeinfra-selfheal-metrics:{{ .Values.selfHealMetrics.port }}"]
       {{- end }}
 
+      # OpenCost exports node pricing and allocation metrics from its own service.
+      {{- if .Values.prometheus.openCostScrape.enabled }}
+      - job_name: opencost
+        static_configs:
+          - targets: ["opencost.opencost.svc.cluster.local:9003"]
+      {{- end }}
+
       # GitHub Actions runner capacity, occupancy and queued jobs.
       {{- if .Values.runnerObservability.enabled }}
       - job_name: runner-observability

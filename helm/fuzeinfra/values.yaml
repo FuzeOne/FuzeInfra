@@ -670,6 +670,8 @@ rabbitmq:
 # Monitoring & logging
 # -----------------------------------------------------------------------------
 prometheus:
+  openCostScrape:
+    enabled: false
   # Optional durable-node pin (empty by default; set on overlays with a
   # durable Longhorn node pool). See postgres.nodeSelector.
   nodeSelector: {}

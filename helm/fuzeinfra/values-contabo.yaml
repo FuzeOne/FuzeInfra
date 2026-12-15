@@ -194,6 +194,8 @@ kafka:
   sasl:
     enabled: false
 prometheus:
+  openCostScrape:
+    enabled: true
   # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
   # durable nodes, so Longhorn registers node.longhorn.io objects only there;
   # a stateful pod scheduled onto an ephemeral elastic node can NEVER attach
