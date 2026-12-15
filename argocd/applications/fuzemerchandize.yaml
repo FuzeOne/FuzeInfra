@@ -1,0 +1,34 @@
+# Registered by FuzeInfra deploy-prod so repository moves survive cluster rebuilds.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzemerchandize
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: fuzemerchandize
+    server: https://kubernetes.default.svc
+  project: fuzemerchandize
+  source:
+    helm:
+      releaseName: fuzemerchandize
+      valueFiles:
+      - values-prod.yaml
+    path: helm/fuzemerchandize
+    repoURL: https://github.com/FuzeOne/FuzeMerchandize.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true

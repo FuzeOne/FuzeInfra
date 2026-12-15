@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: mendysrobotics
+  namespace: argocd
+spec:
+  clusterResourceWhitelist:
+  - group: ''
+    kind: Namespace
+  description: MendysRobotics platform + WordPress storefront on FuzeInfra shared
+    k3s
+  destinations:
+  - namespace: mendys-prod
+    server: https://kubernetes.default.svc
+  - namespace: mendys-wp
+    server: https://kubernetes.default.svc
+  - namespace: argocd
+    server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+  - group: '*'
+    kind: '*'
+  sourceRepos:
+  - https://github.com/Mendys-Robotics/MendysRobotics.git

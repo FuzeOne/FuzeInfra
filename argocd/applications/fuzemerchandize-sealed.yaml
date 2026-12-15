@@ -1,0 +1,21 @@
+# Deliver the existing sealed registration credential to its namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzemerchandize-sealed
+  namespace: argocd
+spec:
+  project: fuzemerchandize
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeMerchandize.git
+    targetRevision: main
+    path: deploy/argocd/sealed
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fuzemerchandize
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true

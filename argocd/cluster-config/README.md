@@ -19,3 +19,16 @@ self-seed because they are what makes ArgoCD able to work. Applied by
 Re-generate the App private key, re-seal against the cluster's public cert, and
 commit the new `*.sealed.yaml` — the workflow re-applies it. Plaintext never
 touches git. See `docs/SECRETS_MANAGEMENT.md`.
+
+## FuzeOne repository access
+
+`fuzeone-argocd-github-app.sealed.yaml` installs a repo credential template for
+`https://github.com/FuzeOne`. The FuzeOne-owned GitHub App has Contents read
+and Metadata read access to all current and future organization repositories.
+Argo uses its installation credentials to obtain short-lived tokens. The
+separate `izzywdev` template remains for repositories still owned there.
+
+To rotate, generate a replacement key in the app settings, seal the five
+credential fields for `argocd/fuzeone-argocd-github-app` with the active cluster
+certificate, and reconcile this directory. Revoke the old key after Argo has
+successfully read a private repository with the replacement.
