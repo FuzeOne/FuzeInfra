@@ -21,3 +21,12 @@ Check Argo CD health, the three Vault pods on distinct durable nodes, and all Lo
 ## Listener certificate rotation
 
 The listener certificate and key are distributed through `vault-tls`, a strict-scope SealedSecret. The public certificate in the Contabo monitoring overlay and the Secret establish trust for Prometheus, Traefik, and the Transit provider. Renew ahead of expiration. Publish a trust bundle containing the current and replacement certificates before switching the listener certificate. Reload or restart Vault one member at a time and confirm Raft health between members. Remove the old trust anchor after verifying joins, UI access, and metrics.
+
+## Longhorn capacity
+
+The initial rollout encountered disk pressure on fuze-core-1. A one-time
+storage settings Job adjusts the seven new, detached Vault volumes to two
+Longhorn replicas after checking their PVC ownership and scheduling failure.
+The three Vault Raft members remain on separate nodes. Restore three replicas
+per volume after disk capacity is available. Remove the settings Job, its
+RBAC and its application source after the adjustment has completed.
