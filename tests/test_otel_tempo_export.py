@@ -29,21 +29,53 @@ def test_values_timeout_exceeds_observed_tempo_stall():
     assert int(exp["queueSize"]) > 0
 
 
-@pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
-def test_rendered_exporter_has_timeout_retry_and_queue():
-    out = subprocess.run(
-        ["helm", "template", "fuzeinfra", str(CHART), "-f", str(CHART / "values-contabo.yaml")],
-        check=True, capture_output=True, text=True,
-    ).stdout
-    cfg = None
-    for doc in yaml.safe_load_all(out):
-        if doc and doc.get("kind") == "ConfigMap" and "otel-collector" in doc["metadata"]["name"]:
-            for v in doc.get("data", {}).values():
-                parsed = yaml.safe_load(v)
-                if isinstance(parsed, dict) and "exporters" in parsed:
-                    cfg = parsed
-    assert cfg is not None, "otel-collector config not rendered"
-    tempo = cfg["exporters"]["otlp/tempo"]
+@pytest.fixture
+def render_prod_chart():
+    if shutil.which("helm") is None:
+        pytest.skip("helm not installed")
+
+    def render(*options):
+        out = subprocess.run(
+            ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
+             "-f", str(CHART / "values-contabo.yaml"), *options],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        return {(doc["kind"], doc["metadata"]["name"]): doc
+                for doc in yaml.safe_load_all(out) if doc}
+
+    return render
+
+
+def test_rendered_exporter_has_timeout_retry_and_queue(render_prod_chart):
+    chart = render_prod_chart()
+    config_map = chart["ConfigMap", "fuzeinfra-otel-collector-config"]
+    config = yaml.safe_load(config_map["data"]["otel-collector-config.yaml"])
+    tempo = config["exporters"]["otlp/tempo"]
     assert _seconds(tempo["timeout"]) >= 30
     assert tempo["retry_on_failure"]["enabled"] is True
     assert tempo["sending_queue"]["enabled"] is True
+
+
+def test_collector_config_change_rolls_pods(render_prod_chart):
+    deployment = ("Deployment", "fuzeinfra-otel-collector")
+    before = render_prod_chart()[deployment]["spec"]
+    after = render_prod_chart("--set", "otelCollector.tempoExport.timeout=45s")[deployment]["spec"]
+    annotation = "checksum/otel-collector-config"
+    assert before["template"]["metadata"]["annotations"][annotation] != (
+        after["template"]["metadata"]["annotations"][annotation]
+    )
+    assert before["replicas"] == 2
+    assert before["strategy"]["rollingUpdate"]["maxUnavailable"] == 0
+
+
+def test_prometheus_discovers_both_collector_ports(render_prod_chart):
+    chart = render_prod_chart()
+    prometheus = chart["ConfigMap", "fuzeinfra-prometheus-config"]
+    jobs = {job["job_name"]: job
+            for job in yaml.safe_load(prometheus["data"]["prometheus.yml"])["scrape_configs"]}
+    for job_name, port in (("otel-collector", "self-metrics"), ("otel-collector-exported", "metrics")):
+        job = jobs[job_name]
+        assert job["kubernetes_sd_configs"] == [{
+            "role": "endpoints", "namespaces": {"names": ["fuzeinfra"]},
+        }]
+        assert job["relabel_configs"][0]["regex"] == f"fuzeinfra-otel-collector;{port};true"

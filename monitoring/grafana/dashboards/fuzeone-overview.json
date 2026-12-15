@@ -812,7 +812,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(otelcol_receiver_accepted_spans_total[$__rate_interval]))",
+          "expr": "sum(rate(otelcol_receiver_accepted_spans[$__rate_interval]))",
           "legendFormat": "spans accepted",
           "datasource": {
             "type": "prometheus",
@@ -821,7 +821,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(rate(otelcol_receiver_accepted_log_records_total[$__rate_interval]))",
+          "expr": "sum(rate(otelcol_receiver_accepted_log_records[$__rate_interval]))",
           "legendFormat": "logs accepted",
           "datasource": {
             "type": "prometheus",
@@ -830,7 +830,7 @@
         },
         {
           "refId": "C",
-          "expr": "sum(rate(otelcol_receiver_accepted_metric_points_total[$__rate_interval]))",
+          "expr": "sum(rate(otelcol_receiver_accepted_metric_points[$__rate_interval]))",
           "legendFormat": "metric points accepted",
           "datasource": {
             "type": "prometheus",
@@ -839,7 +839,7 @@
         },
         {
           "refId": "D",
-          "expr": "sum(rate(otelcol_receiver_refused_spans_total[$__rate_interval])) + sum(rate(otelcol_exporter_send_failed_spans_total[$__rate_interval]))",
+          "expr": "(sum(rate(otelcol_receiver_refused_spans[$__rate_interval])) or vector(0)) + (sum(rate(otelcol_exporter_send_failed_spans[$__rate_interval])) or vector(0)) + (sum(rate(otelcol_exporter_enqueue_failed_spans[$__rate_interval])) or vector(0))",
           "legendFormat": "spans refused/failed",
           "datasource": {
             "type": "prometheus",
