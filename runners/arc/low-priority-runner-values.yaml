@@ -1,7 +1,4 @@
-# Runner-pod placement override for the organization-scoped low-priority scale set.
-# Exact node label verified on the cluster: fuzeinfra-ci-runner-1
-# (the node referred to as ci-1).
-#
+# Placement for the organization-scoped low-priority runner set.
 # Keep legacy scale-set names as aliases so already-dispatched and older
 # workflows using fuze-runner or a repo-specific label still land in this
 # low-priority runner group. The runner group's selected-repository ACL
@@ -27,5 +24,25 @@ scaleSetLabels:
 
 template:
   spec:
-    nodeSelector:
-      kubernetes.io/hostname: fuzeinfra-ci-runner-1
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: fuzeinfra.io/pool
+                  operator: In
+                  values: [elastic]
+            - matchExpressions:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: Exists
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: fuzeinfra.io/pool
+                  operator: In
+                  values: [elastic]
+    tolerations:
+      - key: fuzeinfra.io/elastic
+        operator: Exists
+        effect: PreferNoSchedule

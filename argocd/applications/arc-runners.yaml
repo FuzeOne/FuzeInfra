@@ -186,7 +186,7 @@ spec:
         factor: 2
         maxDuration: 3m
 ---
-# Selected private FuzeOne repos; public access is disabled. Pinned to ci-1.
+# Selected private FuzeOne repos; public access is disabled. Prefer elastic nodes with core fallback.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -217,7 +217,7 @@ spec:
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
           - name: maxRunners
-            value: "3"
+            value: "8"
           - name: minRunners
             value: "3"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
