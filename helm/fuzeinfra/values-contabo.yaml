@@ -471,6 +471,9 @@ loki:
     existingSecret: "loki-s3"
 
 tempo:
+  distributed:
+    enabled: true
+  # Keep the legacy trace store available during the 24-hour retention window.
   # Same reasoning as prometheus/loki above: pin to a durable Longhorn node so
   # the PVC can attach, and to the monitoring node so trace-ingest I/O doesn't
   # share a disk with the etcd serving the API VIP.
