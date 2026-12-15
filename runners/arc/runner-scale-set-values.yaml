@@ -90,7 +90,7 @@ template:
     # block — the only way to do that on this chart version.
     initContainers:
       - name: init-dind-externals
-        image: ghcr.io/izzywdev/fuzeinfra-arc-runner:latest
+        image: ghcr.io/izzywdev/fuzeinfra-arc-runner:sha-211dee2
         command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
         volumeMounts:
           - name: dind-externals
@@ -110,7 +110,7 @@ template:
         # Argo-managed sets match how new sets are registered.
         # PREREQUISITE: must stay published + PUBLIC — there is NO
         # imagePullSecret in arc-runners, so a private image ImagePullBackOffs.
-        image: ghcr.io/izzywdev/fuzeinfra-arc-runner:latest
+        image: ghcr.io/izzywdev/fuzeinfra-arc-runner:sha-211dee2
         # REQUIRED for the runner to come online — see the ISSUE #586 note
         # above: with `containerMode: dind` this was auto-injected for us;
         # writing the podspec by hand means it has to be explicit here too.
@@ -169,7 +169,7 @@ template:
             mountPath: /var/run
 
       - name: dind
-        image: docker:dind
+        image: docker:29.10.2-dind-alpine3.25
         # ISSUE #659 — nested dockerd MTU override. The dind sidecar runs its
         # own internal bridge network defaulting to MTU 1500, layered on top
         # of the flannel wireguard-native pod-overlay path (see FuzeInfra#318

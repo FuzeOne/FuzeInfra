@@ -13,7 +13,7 @@
   ref below) and bump a2aRelay.secretRotation. See the relay README.
 
   No image build for v0: relay.py is embedded as a ConfigMap and run by a stock
-  python:3.12-slim that pip-installs websockets at start. Bake an image later.
+  python:3.12.16-slim-trixie that pip-installs websockets at start. Bake an image later.
 */ -}}
 ---
 apiVersion: v1
@@ -71,7 +71,7 @@ spec:
       {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
       containers:
         - name: a2a-relay
-          image: {{ .Values.a2aRelay.image | default "python:3.12-slim" }}
+          image: {{ .Values.a2aRelay.image | default "python:3.12.16-slim-trixie" }}
           imagePullPolicy: {{ .Values.a2aRelay.imagePullPolicy | default .Values.global.imagePullPolicy | default "IfNotPresent" }}
           command: ["/bin/sh", "-c"]
           args:

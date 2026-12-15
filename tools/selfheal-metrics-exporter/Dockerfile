@@ -4,7 +4,7 @@
 #     tools/selfheal-metrics-exporter
 #
 # Stdlib only — no requirements.txt, nothing to pip install, nothing to CVE-patch.
-FROM python:3.12-alpine
+FROM python:3.12.16-alpine3.25
 
 WORKDIR /app
 

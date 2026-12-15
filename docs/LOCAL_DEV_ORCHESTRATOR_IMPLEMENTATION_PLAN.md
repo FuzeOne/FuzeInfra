@@ -225,7 +225,7 @@ server {
 version: '3.8'
 services:
   shared-nginx:
-    image: nginx:alpine
+    image: nginx:1.31.11-alpine3.24
     container_name: fuzeinfra-shared-nginx
     ports:
       - "80:80"

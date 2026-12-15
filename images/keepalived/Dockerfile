@@ -5,7 +5,7 @@
 # builds keepalived.conf with jq/bash, and notify.sh calls the Contabo API with
 # curl/jq at failover — so the image MUST also carry bash + curl + jq (and
 # iproute2 for VIP address management). This image is exactly that, nothing more.
-FROM alpine:3.20
+FROM alpine:3.20.10
 
 RUN apk add --no-cache \
       keepalived \

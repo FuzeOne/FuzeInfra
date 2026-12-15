@@ -126,7 +126,7 @@ database:
   passwordKey: POSTGRES_PASSWORD
   # Used by the ensure-database initContainer only. postgres:15 matches the
   # server version the umbrella chart runs, and it ships psql + pg_isready.
-  provisionImage: postgres:15
+  provisionImage: postgres:15.20
 
 # Provider keys wired into the pod as env. `required: false` renders the env var
 # with optional=true, so a missing key leaves the var unset (and only the models
