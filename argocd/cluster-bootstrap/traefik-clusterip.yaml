@@ -23,6 +23,7 @@
 #
 # Values keys verified against the upstream chart k3s bundles
 # (github.com/traefik/traefik-helm-chart, traefik/templates/):
+#   - service.spec.type     — chart 40 renders the Service spec from this map.
 #   - deployment.replicas   — deployment.yaml: `replicas: {{ .Values.deployment.replicas }}`
 #   - podDisruptionBudget.enabled / .minAvailable — poddisruptionbudget.yaml, gated on
 #     `.Values.podDisruptionBudget.enabled`, guards `minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}`
@@ -37,9 +38,11 @@ metadata:
   name: traefik
   namespace: kube-system
 spec:
+  failurePolicy: abort
   valuesContent: |-
     service:
-      type: ClusterIP
+      spec:
+        type: ClusterIP
     deployment:
       replicas: 2
     podDisruptionBudget:
