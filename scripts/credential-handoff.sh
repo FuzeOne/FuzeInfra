@@ -241,11 +241,24 @@ do_publish() {
       note "   FAIL: cannot clone $consumer at branch '$t_branch' — gh said: $(printf '%s' "$clone_err" | tr '\n' ' ' | sed 's/  */ /g' | cut -c1-300)"
       rc=1; continue
     fi
-    # Fetch the handoff branch so we can start from it if it already exists on
-    # the remote (previous PR merged/closed without branch deletion, or a
-    # concurrent run). Without this, git push fails non-fast-forward.
-    git -C "$repo_dir" fetch -q origin \
-      "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || true
+    # An old handoff branch can contain unrelated changes or be based on an
+    # obsolete consumer revision. Use the current base to identify a fresh branch.
+    if git -C "$repo_dir" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+      branch="$branch-$(git -C "$repo_dir" rev-parse --short HEAD)"
+      open_pr="$(gh pr list --repo "$consumer" --state open --head "$branch" \
+                   --json number --jq '.[0].number' 2>/dev/null || true)"
+      if [ -n "$open_pr" ]; then
+        note "   PR #$open_pr already open on $consumer — waiting for it to merge"
+        continue
+      fi
+      git -C "$repo_dir" fetch -q origin \
+        "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || true
+    fi
+    if git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+      git -C "$repo_dir" checkout -q -B "$branch" "origin/$branch"
+    else
+      git -C "$repo_dir" checkout -q -b "$branch"
+    fi
     case "$t_path" in
       /*|*..*) note "   FAIL: unsafe manifestPath '$t_path'"; rc=1; continue ;;
     esac
@@ -268,14 +281,6 @@ do_publish() {
       cd "$repo_dir"
       git config user.name  "FuzeInfra Credential Hand-off"
       git config user.email "handoff@fuzeinfra"
-      # If the handoff branch already exists on the remote (a previous run's PR
-      # was closed without merging, or a concurrent run beat us to the push),
-      # start from it so our push is a fast-forward rather than a rejection.
-      if git show-ref --verify --quiet "refs/remotes/origin/$branch" 2>/dev/null; then
-        git checkout -q -B "$branch" "origin/$branch"
-      else
-        git checkout -q -B "$branch"
-      fi
       if git diff --quiet -- "$t_path" && [ -z "$(git status --porcelain "$t_path")" ]; then
         note "   sealed output identical — nothing to commit"; exit 3
       fi
