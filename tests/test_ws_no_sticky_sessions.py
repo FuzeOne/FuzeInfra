@@ -84,7 +84,7 @@ def test_ingress_is_tunnel_only_and_traefik_ha_preserved():
         (REPO / "argocd/cluster-bootstrap/traefik-clusterip.yaml").read_text()
     )
     vals = yaml.safe_load(doc["spec"]["valuesContent"])
-    assert vals["service"]["type"] == "ClusterIP"
+    assert vals["service"]["spec"]["type"] == "ClusterIP"
     assert vals["deployment"]["replicas"] >= 2
     assert vals["podDisruptionBudget"]["enabled"] is True
 

@@ -89,7 +89,8 @@ def test_ha_and_clusterip_invariants_hold(source):
     values = yaml.safe_load(doc["spec"]["valuesContent"])
 
     # The tunnel-only invariant: k3s servicelb must never bind hostPorts 80/443.
-    assert values["service"]["type"] == "ClusterIP", source
+    assert values["service"]["spec"]["type"] == "ClusterIP", source
+    assert doc["spec"]["failurePolicy"] == "abort", source
 
     # The HA invariant this change introduced.
     assert values["deployment"]["replicas"] >= 2, source
