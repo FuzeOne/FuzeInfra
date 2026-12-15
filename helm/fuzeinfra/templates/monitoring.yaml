@@ -146,6 +146,9 @@ metadata:
 spec:
   accessModes: ["ReadWriteOnce"]
   {{- include "fuzeinfra.storageClass" . | nindent 2 }}
+  {{- with .Values.prometheus.recoveryVolume }}
+  volumeName: {{ .name | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.prometheus.storage }}
@@ -180,6 +183,45 @@ spec:
       # NOT prometheus.storage: growing the active volume must not also grow a
       # retired one nobody mounts (and that may hold a damaged filesystem).
       storage: {{ $.Values.prometheus.retiredPvcStorage | default "20Gi" }}
+{{- end }}
+{{- with .Values.prometheus.recoveryVolume }}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ .name | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  capacity:
+    storage: {{ .size | quote }}
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Filesystem
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: longhorn
+  claimRef:
+    namespace: {{ $.Release.Namespace }}
+    name: {{ $.Values.prometheus.pvcName }}
+  csi:
+    driver: driver.longhorn.io
+    fsType: ext4
+    volumeHandle: {{ .name | quote }}
+---
+# Preserve the original claim and its data after switching to the restored volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .originalClaim | quote }}
+  annotations:
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  volumeName: {{ .originalVolume | quote }}
+  resources:
+    requests:
+      storage: {{ .size | quote }}
 {{- end }}
 ---
 apiVersion: apps/v1

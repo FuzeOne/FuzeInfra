@@ -219,7 +219,14 @@ prometheus:
     size: "15GB"
   # 2026-10-14: fuzeinfra-prometheus-data (pvc-88752815) has a corrupt ext4 that
   # kubelet's mount-time fsck cannot repair. Fresh claim; the damaged one is kept.
-  pvcName: fuzeinfra-prometheus-data-v2
+  # Restore of the completed pre1113-full-89ba5771 backup. Keep the original
+  # claim and volume for forensic recovery of any newer TSDB blocks.
+  pvcName: fuzeinfra-prometheus-data-v3
+  recoveryVolume:
+    name: prometheus-recovery-20261215
+    size: 40Gi
+    originalClaim: fuzeinfra-prometheus-data-v2
+    originalVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
   retiredPvcs:
     - fuzeinfra-prometheus-data
   # Let downstream apps ship Prometheus alert/recording rules from their own
@@ -250,16 +257,11 @@ volumeFsck:
       size: 20Gi
       mode: diagnose
       run: ""
-    # The ACTIVE claim (fuzeinfra-prometheus-data-v2): if it ever wedges the same way,
-    # the watchdog repairs it in place instead of burning another PVC.
+    # Preserve the original v2 volume for offline investigation after recovery.
     - name: prom-active
       longhornVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
       size: 40Gi
       mode: repair
-      watch:
-        deployment: fuzeinfra-prometheus
-        claim: fuzeinfra-prometheus-data-v2
-        podLabel: app.kubernetes.io/name=prometheus
   watchdog:
     enabled: true
     dryRun: true
