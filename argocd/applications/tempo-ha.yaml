@@ -1,0 +1,132 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeinfra-tempo-ha
+  namespace: argocd
+spec:
+  project: fuzeinfra
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: tempo-distributed
+    targetRevision: 2.26.2
+    helm:
+      valuesObject:
+        fullnameOverride: fuzeinfra-tempo-ha
+        reportingEnabled: false
+        global:
+          extraEnvFrom:
+            - secretRef:
+                name: fuzeinfra-tempo-s3
+        storage:
+          trace:
+            backend: s3
+            blocklist_poll: 1m
+            s3:
+              endpoint: eu2.contabostorage.com
+              bucket: fuzeone-tempo-traces
+              region: default
+              forcepathstyle: true
+        traces:
+          otlp:
+            grpc:
+              enabled: true
+            http:
+              enabled: true
+        ingester:
+          replicas: 3
+          maxUnavailable: 1
+          config:
+            replication_factor: 3
+            max_block_duration: 5m
+          nodeSelector:
+            node.longhorn.io/create-default-disk: "true"
+          tolerations:
+            - key: fuzeinfra.io/durable
+              operator: Equal
+              value: "true"
+              effect: NoSchedule
+          persistence:
+            enabled: true
+            storageClass: longhorn
+            size: 5Gi
+          affinity: |
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      {{- include "tempo.selectorLabels" (dict "ctx" . "component" "ingester") | nindent 22 }}
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+        distributor:
+          replicas: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+        queryFrontend:
+          replicas: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+        querier:
+          replicas: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+        compactor:
+          replicas: 2
+          config:
+            compaction:
+              block_retention: 24h
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+        metricsGenerator:
+          enabled: true
+          kind: StatefulSet
+          nodeSelector:
+            node.longhorn.io/create-default-disk: "true"
+          tolerations:
+            - key: fuzeinfra.io/durable
+              operator: Equal
+              value: "true"
+              effect: NoSchedule
+          persistence:
+            enabled: true
+            storageClass: longhorn
+            size: 5Gi
+          config:
+            registry:
+              external_labels:
+                source: tempo-ha
+            storage:
+              remote_write:
+                - url: http://fuzeinfra-prometheus.fuzeinfra.svc.cluster.local:9090/api/v1/write
+                  send_exemplars: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+        overrides:
+          defaults:
+            metrics_generator:
+              processors: [service-graphs, span-metrics]
+        memcached:
+          enabled: false
+        memcachedExporter:
+          enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fuzeinfra
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

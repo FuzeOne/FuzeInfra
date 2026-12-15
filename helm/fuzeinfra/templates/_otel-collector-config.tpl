@@ -26,7 +26,11 @@ processors:
 exporters:
   {{- if .Values.tempo.enabled }}
   otlp/tempo:
+    {{- if .Values.tempo.distributed.enabled }}
+    endpoint: fuzeinfra-tempo-ha-distributor:4317
+    {{- else }}
     endpoint: fuzeinfra-tempo:{{ .Values.tempo.otlpGrpcPort }}
+    {{- end }}
     tls:
       insecure: true
     # Tempo (single binary, local Longhorn disk) stalls ingest for ~20s

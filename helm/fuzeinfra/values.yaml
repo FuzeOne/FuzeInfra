@@ -1145,6 +1145,11 @@ tempo:
   # RED metrics.
   enabled: true
   image: grafana/tempo:2.6.1
+  distributed:
+    # Switch traffic after the Tempo HA Argo application is healthy and has
+    # passed an ingest/query smoke test. Keep the local store available for
+    # trace history and rollback during the 24-hour retention window.
+    enabled: false
   httpPort: 3200
   otlpGrpcPort: 4317
   otlpHttpPort: 4318
