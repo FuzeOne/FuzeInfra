@@ -30,7 +30,6 @@ metadata:
   namespace: longhorn-system
 spec:
   name: daily-backup
-  retentionPolicy: count-based
   cron: "40 4 * * *"
   task: backup
   groups:
