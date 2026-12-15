@@ -29,6 +29,7 @@ metadata:
   name: daily-backup
   namespace: longhorn-system
 spec:
+  name: daily-backup
   cron: "40 4 * * *"
   task: backup
   groups:
