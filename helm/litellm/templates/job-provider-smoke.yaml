@@ -81,6 +81,14 @@ spec:
               drop: ["ALL"]
             readOnlyRootFilesystem: true
             runAsNonRoot: true
+            # curlimages/curl declares its user by NAME (curl_user). With
+            # runAsNonRoot the kubelet cannot prove a named user is non-root
+            # and refuses to start the container ("image has non-numeric user"),
+            # so the PostSync hook never runs, hits its deadline, and the
+            # litellm app never reaches Synced. Give the numeric IDs the image
+            # creates (Alpine adduser -S: curl_user=100, curl_group=101).
+            runAsUser: {{ .Values.providerSmoke.runAsUser }}
+            runAsGroup: {{ .Values.providerSmoke.runAsGroup }}
           volumeMounts:
             - name: scratch
               mountPath: /tmp
