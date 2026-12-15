@@ -146,6 +146,9 @@ metadata:
 spec:
   accessModes: ["ReadWriteOnce"]
   {{- include "fuzeinfra.storageClass" . | nindent 2 }}
+  {{- with .Values.prometheus.activeVolumeName }}
+  volumeName: {{ . | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.prometheus.storage }}
@@ -182,6 +185,27 @@ spec:
       storage: {{ $.Values.prometheus.retiredPvcStorage | default "20Gi" }}
 {{- end }}
 {{- with .Values.prometheus.recoveryVolume }}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ $.Values.prometheus.activeVolumeName | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  capacity:
+    storage: {{ .size | quote }}
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Filesystem
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: longhorn
+  claimRef:
+    namespace: {{ $.Release.Namespace }}
+    name: {{ $.Values.prometheus.pvcName }}
+  csi:
+    driver: driver.longhorn.io
+    fsType: ext4
+    volumeHandle: {{ $.Values.prometheus.activeVolumeName | quote }}
 ---
 # Preserve the original claim and its data after switching to fresh storage.
 apiVersion: v1

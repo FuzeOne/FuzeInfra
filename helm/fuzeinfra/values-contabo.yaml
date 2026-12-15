@@ -222,6 +222,7 @@ prometheus:
   # Start a fresh TSDB while the completed backup is restored separately.
   # Keep the original claim and volume for forensic recovery of newer blocks.
   pvcName: fuzeinfra-prometheus-data-v3
+  activeVolumeName: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
   recoveryVolume:
     name: prometheus-recovery-20261215
     size: 40Gi
@@ -259,9 +260,13 @@ volumeFsck:
       run: ""
     # Preserve the original v2 volume for offline investigation after recovery.
     - name: prom-active
-      longhornVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
+      longhornVolume: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
       size: 40Gi
       mode: repair
+      watch:
+        deployment: fuzeinfra-prometheus
+        claim: fuzeinfra-prometheus-data-v3
+        podLabel: app.kubernetes.io/name=prometheus
   watchdog:
     enabled: true
     dryRun: true
