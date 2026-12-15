@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-bootstrap
+  namespace: vault
+data:
+  bootstrap.py: |
+    import base64
+    import json
+    import os
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    NAMESPACE = "vault"
+    KUBE = "https://kubernetes.default.svc"
+    TRANSIT = "https://vault-transit.vault.svc.cluster.local:8200"
+    MAIN = "https://vault-0.vault-internal.vault.svc.cluster.local:8200"
+    TLS = ssl.create_default_context(cafile="/tls/ca.crt")
+    KUBE_TLS = ssl.create_default_context(cafile="/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
+    TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+
+    def request(base, path, payload=None, token=None, method=None):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["X-Vault-Token"] = token
+        if base == KUBE:
+            with open(TOKEN_FILE) as handle:
+                headers["Authorization"] = "Bearer " + handle.read().strip()
+        req = urllib.request.Request(base + path, headers=headers, method=method,
+                                     data=json.dumps(payload).encode() if payload is not None else None)
+        with urllib.request.urlopen(req, context=KUBE_TLS if base == KUBE else TLS, timeout=20) as response:
+            body = response.read()
+            return json.loads(body) if body else {}
+
+
+    def secret(name):
+        try:
+            obj = request(KUBE, f"/api/v1/namespaces/{NAMESPACE}/secrets/{name}")
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            raise
+        return {key: base64.b64decode(value).decode() for key, value in obj.get("data", {}).items()}
+
+
+    def save_secret(name, values):
+        body = {"apiVersion": "v1", "kind": "Secret",
+                "metadata": {"name": name, "namespace": NAMESPACE},
+                "type": "Opaque",
+                "data": {key: base64.b64encode(value.encode()).decode() for key, value in values.items()}}
+        request(KUBE, f"/api/v1/namespaces/{NAMESPACE}/secrets", body, method="POST")
+
+
+    def bootstrap_transit():
+        credentials = secret("vault-transit-bootstrap")
+        status = request(TRANSIT, "/v1/sys/seal-status")
+        if not status["initialized"]:
+            if credentials:
+                raise RuntimeError("Transit storage was reset. Review the bootstrap secret before recovery.")
+            result = request(TRANSIT, "/v1/sys/init", {"secret_shares": 1, "secret_threshold": 1})
+            credentials = {"unseal-key": result["keys_base64"][0], "root-token": result["root_token"]}
+            save_secret("vault-transit-bootstrap", credentials)
+        if not credentials:
+            raise RuntimeError("Transit is initialized without its bootstrap secret.")
+        if status["sealed"]:
+            request(TRANSIT, "/v1/sys/unseal", {"key": credentials["unseal-key"]})
+        root = credentials["root-token"]
+        if not secret("vault-transit-credentials"):
+            mounts = request(TRANSIT, "/v1/sys/mounts", token=root)["data"]
+            if "transit/" not in mounts:
+                request(TRANSIT, "/v1/sys/mounts/transit", {"type": "transit"}, root)
+            request(TRANSIT, "/v1/transit/keys/vault-unseal", {}, root)
+            policy = 'path "transit/encrypt/vault-unseal" { capabilities = ["update"] }\n'
+            policy += 'path "transit/decrypt/vault-unseal" { capabilities = ["update"] }'
+            policy += '\npath "auth/token/renew-self" { capabilities = ["update"] }'
+            policy += '\npath "auth/token/lookup-self" { capabilities = ["read"] }'
+            request(TRANSIT, "/v1/sys/policies/acl/vault-unseal", {"policy": policy}, root)
+            token = request(TRANSIT, "/v1/auth/token/create-orphan",
+                            {"policies": ["vault-unseal"], "no_default_policy": True, "period": "24h"}, root)
+            save_secret("vault-transit-credentials", {"transit-token": token["auth"]["client_token"]})
+
+
+    def bootstrap_main():
+        status = request(MAIN, "/v1/sys/seal-status")
+        if not status["initialized"]:
+            if secret("vault-demo-admin"):
+                raise RuntimeError("Vault storage was reset. Review the demo admin secret before recovery.")
+            result = request(MAIN, "/v1/sys/init", {"recovery_shares": 3, "recovery_threshold": 2})
+            values = {"root-token": result["root_token"]}
+            values.update({f"recovery-{i + 1}": key for i, key in enumerate(result["recovery_keys_base64"])})
+            save_secret("vault-demo-admin", values)
+        credentials = secret("vault-demo-admin")
+        if not credentials:
+            raise RuntimeError("Vault is initialized without the demo admin secret.")
+        if request(MAIN, "/v1/sys/seal-status")["sealed"]:
+            return
+        root = credentials["root-token"]
+        devices = request(MAIN, "/v1/sys/audit", token=root)["data"]
+        if "file/" not in devices:
+            request(MAIN, "/v1/sys/audit/file", {"type": "file", "options": {"file_path": "/vault/audit/audit.log"}}, root)
+
+
+    try:
+        bootstrap_transit()
+        bootstrap_main()
+    except Exception as error:
+        # Avoid logging HTTP bodies, tokens or recovery shares.
+        print(f"Bootstrap pending or failed: {type(error).__name__}", flush=True)
+        raise SystemExit(1)
+    print("Demo Vault bootstrap reconciled.", flush=True)

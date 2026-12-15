@@ -53,6 +53,9 @@ spec:
         - port: 8201
           protocol: TCP
     - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vault-bootstrap
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system

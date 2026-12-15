@@ -1,0 +1,66 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vault-transit
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://helm.releases.hashicorp.com
+    chart: vault
+    targetRevision: "0.35.0"
+    helm:
+      releaseName: vault-transit
+      valuesObject:
+        global:
+          tlsDisable: false
+        injector:
+          enabled: false
+        server:
+          image:
+            tag: 2.2.2
+          standalone:
+            enabled: true
+            config: |
+              ui = false
+              disable_mlock = true
+              listener "tcp" {
+                address = "[::]:8200"
+                tls_cert_file = "/vault/userconfig/vault-tls/tls.crt"
+                tls_key_file = "/vault/userconfig/vault-tls/tls.key"
+              }
+              storage "file" {
+                path = "/vault/data"
+              }
+          extraVolumes:
+            - type: secret
+              name: vault-tls
+          service:
+            publishNotReadyAddresses: true
+          readinessProbe:
+            enabled: true
+            path: /v1/sys/health
+          dataStorage:
+            storageClass: longhorn
+            size: 5Gi
+          persistentVolumeClaimRetentionPolicy:
+            whenDeleted: Retain
+            whenScaled: Retain
+          nodeSelector:
+            node.longhorn.io/create-default-disk: "true"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vault
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
