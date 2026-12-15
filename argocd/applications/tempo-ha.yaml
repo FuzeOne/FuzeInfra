@@ -40,6 +40,11 @@ spec:
             max_block_duration: 5m
           nodeSelector:
             node.longhorn.io/create-default-disk: "true"
+          tolerations:
+            - key: fuzeinfra.io/durable
+              operator: Equal
+              value: "true"
+              effect: NoSchedule
           persistence:
             enabled: true
             storageClass: longhorn
@@ -87,6 +92,11 @@ spec:
           kind: StatefulSet
           nodeSelector:
             node.longhorn.io/create-default-disk: "true"
+          tolerations:
+            - key: fuzeinfra.io/durable
+              operator: Equal
+              value: "true"
+              effect: NoSchedule
           persistence:
             enabled: true
             storageClass: longhorn
