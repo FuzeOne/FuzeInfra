@@ -1619,6 +1619,12 @@ runnerObservability:
   historyApiWorkers: 2
   historyQueueRunsPerRepo: 5
   staleRunAgeHours: 24
+  # The live-history bootstrap was repeatedly OOM-killed at 256 MiB (#11581).
+  resources:
+    requests:
+      memory: 512Mi
+    limits:
+      memory: 768Mi
   imagePullPolicy: Always
   imagePullSecrets:
     - name: fuzeinfra-runner-observability-registry
