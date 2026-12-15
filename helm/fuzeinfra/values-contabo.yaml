@@ -296,6 +296,186 @@ volumeFsck:
     enabled: true
     dryRun: true
 grafana:
+  serviceDashboards:
+    api-vip-keepalived:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-api-vip-keepalived(-[a-z0-9]+)*"
+      otelName: "api-vip-keepalived"
+    promtail:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-promtail(-[a-z0-9]+)*"
+      otelName: "promtail"
+    node-exporter:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-node-exporter(-[a-z0-9]+)*"
+      otelName: "node-exporter"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"node-exporter\"}"
+    node-configurator:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-node-configurator(-[a-z0-9]+)*"
+      otelName: "node-configurator"
+    a2a-gateway:
+      namespace: fuzeinfra
+      podRegex: "a2a-gateway(-[a-z0-9]+)*"
+      otelName: "a2a-gateway"
+    a2a-relay:
+      namespace: fuzeinfra
+      podRegex: "a2a-relay(-[a-z0-9]+)*"
+      otelName: "a2a-relay"
+    airflow-webserver:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-airflow-webserver(-[a-z0-9]+)*"
+      otelName: "airflow-webserver"
+    airflow-scheduler:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-airflow-scheduler(-[a-z0-9]+)*"
+      otelName: "airflow-scheduler"
+    airflow-worker:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-airflow-worker(-[a-z0-9]+)*"
+      otelName: "airflow-worker"
+    airflow-flower:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-airflow-flower(-[a-z0-9]+)*"
+      otelName: "airflow-flower"
+    custom-hostname-api:
+      namespace: fuzeinfra
+      podRegex: "custom-hostname-api(-[a-z0-9]+)*"
+      otelName: "custom-hostname-api"
+    cloudflare-tunnel:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-cloudflare-tunnel(-[a-z0-9]+)*"
+      otelName: "cloudflare-tunnel"
+    handoff-mcp:
+      namespace: fuzeinfra
+      podRegex: "handoff-mcp(-[a-z0-9]+)*"
+      otelName: "handoff-mcp"
+    kube-event-exporter:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-kube-event-exporter(-[a-z0-9]+)*"
+      otelName: "kube-event-exporter"
+    kube-state-metrics:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-kube-state-metrics(-[a-z0-9]+)*"
+      otelName: "kube-state-metrics"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"kube-state-metrics\"}"
+    kafka-ui:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-kafka-ui(-[a-z0-9]+)*"
+      otelName: "kafka-ui"
+    mongo-express:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-mongo-express(-[a-z0-9]+)*"
+      otelName: "mongo-express"
+    prometheus:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-prometheus(-[a-z0-9]+)*"
+      otelName: "prometheus"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"prometheus\"}"
+        - title: "TSDB head series"
+          expr: "prometheus_tsdb_head_series"
+    alertmanager:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-alertmanager(-[a-z0-9]+)*"
+      otelName: "alertmanager"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"alertmanager\"}"
+    loki:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-loki(-[a-z0-9]+)*"
+      otelName: "loki"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"loki\"}"
+        - title: "HTTP server errors"
+          expr: "sum(rate(loki_request_duration_seconds_count{status_code=~\"5..\"}[5m]))"
+    runner-observability:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-runner-observability(-[a-z0-9]+)*"
+      otelName: "runner-observability"
+      metricQueries:
+        - title: "Current poll health"
+          expr: "fuze_runner_observability_poll_ok"
+        - title: "History poll health"
+          expr: "fuze_runner_history_poll_ok"
+    selfheal-metrics:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-selfheal-metrics(-[a-z0-9]+)*"
+      otelName: "selfheal-metrics"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"selfheal-metrics\"}"
+    tempo:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-tempo(-[a-z0-9]+)*"
+      otelName: "tempo"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"tempo\"}"
+        - title: "Received spans per second"
+          expr: "sum(rate(tempo_distributor_spans_received_total[5m]))"
+    otel-collector:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-otel-collector(-[a-z0-9]+)*"
+      otelName: "otel-collector"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"otel-collector\"}"
+        - title: "Accepted spans per second"
+          expr: "sum(rate(otelcol_receiver_accepted_spans[5m]))"
+        - title: "Failed span exports per second"
+          expr: "sum(rate(otelcol_exporter_send_failed_spans[5m]))"
+    postgres:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-postgres(-[a-z0-9]+)*"
+      otelName: "postgres"
+    mongodb:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-mongodb(-[a-z0-9]+)*"
+      otelName: "mongodb"
+    redis:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-redis(-[a-z0-9]+)*"
+      otelName: "redis"
+    neo4j:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-neo4j(-[a-z0-9]+)*"
+      otelName: "neo4j"
+    elasticsearch:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-elasticsearch(-[a-z0-9]+)*"
+      otelName: "elasticsearch"
+    chromadb:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-chromadb(-[a-z0-9]+)*"
+      otelName: "chromadb"
+    mariadb:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-mariadb(-[a-z0-9]+)*"
+      otelName: "mariadb"
+    kafka:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-kafka(-[a-z0-9]+)*"
+      otelName: "kafka"
+    rabbitmq:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-rabbitmq(-[a-z0-9]+)*"
+      otelName: "rabbitmq"
+    grafana:
+      namespace: fuzeinfra
+      podRegex: "fuzeinfra-grafana(-[a-z0-9]+)*"
+      otelName: "grafana"
+      metricQueries:
+        - title: "Scrape health"
+          expr: "up{job=\"grafana\"}"
+
   # Auto-load dashboards from any namespace via ConfigMaps labeled
   # `grafana_dashboard: "1"`.
   dashboardSidecar:
@@ -1629,7 +1809,7 @@ runnerObservability:
   pollIntervalSeconds: 60
   # Pin the exporter build from FuzeInfra #11518 so Argo changes the pod
   # template and pulls the fixed image instead of retaining the old mutable tag.
-  tag: sha-3c75a4a
+  tag: source-051e8f477c3d7b28ba3632541a5603cfa6e7d0a8
   historyPollIntervalSeconds: 900
   historyRetryIntervalSeconds: 60
   historyDays: 30

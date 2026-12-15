@@ -862,7 +862,9 @@
           "sort": "desc"
         }
       }
-    }
+    },
+    {"id": 16, "title": "Exporter logs", "type": "logs", "datasource": {"type": "loki", "uid": "fuzeinfra-loki"}, "description": "", "gridPos": {"x": 0, "y": 42, "w": 24, "h": 9}, "targets": [{"refId": "A", "expr": "{namespace=\"fuzeinfra\",pod=~\"fuzeinfra-runner-observability-.*\"}"}]},
+    {"id": 17, "title": "Exporter traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "description": "Available when the exporter emits spans.", "gridPos": {"x": 0, "y": 51, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name = \"runner-observability\" }", "limit": 30}]}
   ],
   "refresh": "1m",
   "schemaVersion": 39,

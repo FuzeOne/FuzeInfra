@@ -1,0 +1,37 @@
+{{- if .Values.grafana.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuzeinfra-grafana-dashboard-provisioning
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      {{- range $id, $folder := (include "fuzeinfra.grafanaDashboardFolders" . | fromYaml) }}
+      - name: {{ $id }}
+        orgId: 1
+        {{- with $folder.title }}
+        folder: {{ . | quote }}
+        folderUid: {{ $folder.uid }}
+        {{- end }}
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana/dashboards/{{ $id }}
+      {{- end }}
+      {{- if .Values.grafana.dashboardSidecar.enabled }}
+      - name: discovered
+        orgId: 1
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana/dashboards-discovered
+          foldersFromFilesStructure: true
+      {{- end }}
+{{- end }}

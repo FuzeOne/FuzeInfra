@@ -20,7 +20,7 @@ Helm values. Moving a scale set between groups or pools is a configuration
 change; the exporter does not assume that high priority is more important or
 that an elastic set must stay in a particular pool. Keep the same dashboard
 model in `monitoring/grafana/dashboards/runner-observability.json` and
-`helm/fuzeinfra/dashboards/runner-observability.json`.
+`helm/fuzeinfra/dashboards/GitHub Operations/runner-observability.json`.
 
 The exporter is enabled only by `values-contabo.yaml`. Its ServiceAccount has a
 Role limited to listing runner pods and `AutoscalingRunnerSet` resources in the

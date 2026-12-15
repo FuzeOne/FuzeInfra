@@ -12,8 +12,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -592,7 +593,21 @@ def _snapshot() -> dict[str, object]:
     }
 
 
-def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: str) -> tuple[str, dict[tuple[str, str], list[tuple[float | None, float]]], dict[str, list[float]], int, int, int] | None:
+@dataclass
+class RepositoryHistory:
+    name: str
+    workflow_samples: dict[tuple[str, str], list[tuple[float | None, float]]]
+    conclusions: Counter[str]
+    actions_sample_limit_reached: bool
+    pr_samples: list[float]
+    merged_prs: int
+    closed_prs: int
+    ready_prs: int
+    draft_prs: int
+    estimated_open_issues: int | None
+
+
+def _history_repo_snapshot(repo: dict, token: str, cutoff: str) -> RepositoryHistory | None:
     full_name = repo.get("full_name")
     if not isinstance(full_name, str):
         return None
@@ -634,7 +649,8 @@ def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: 
         if oldest_age is not None and oldest_age > HISTORY_DAYS * 86400:
             break
 
-    open_pr_count = 0
+    ready_prs = 0
+    draft_prs = 0
     for page in range(1, 1001):
         data, _ = _json_request(
             f"{API}/repos/{urllib.parse.quote(full_name, safe='/')}/pulls?state=open&per_page=100&page={page}",
@@ -643,19 +659,27 @@ def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: 
         )
         if not isinstance(data, list):
             raise PollError("GitHub returned an invalid open pull-request response")
-        open_pr_count += len(data)
+        if any(not isinstance(pull, dict) for pull in data):
+            raise PollError("GitHub returned a malformed open pull request")
+        draft_count = sum(bool(pull.get("draft")) for pull in data)
+        draft_prs += draft_count
+        ready_prs += len(data) - draft_count
         if len(data) < 100:
             break
     else:
         raise PollError("GitHub open pull-request pagination exceeded the safety limit")
 
     workflow_samples: dict[tuple[str, str], list[tuple[float | None, float]]] = {}
+    conclusions: Counter[str] = Counter()
     for run_index, run in enumerate(runs):
         created = run.get("created_at")
         started = run.get("run_started_at")
         finished = run.get("updated_at")
         created_age = _age_seconds(created)
-        if created_age is None or created_age > HISTORY_DAYS * 86400 or not started or not finished:
+        if created_age is None or created_age > HISTORY_DAYS * 86400:
+            continue
+        conclusions[str(run.get("conclusion") or "unknown")] += 1
+        if not started or not finished:
             continue
         duration = max(0.0, (datetime.fromisoformat(finished.replace("Z", "+00:00")) - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds())
         key = (name, str(run.get("name") or "unknown")[:100])
@@ -701,7 +725,26 @@ def _history_repo_snapshot(repo: dict, token: str, cutoff_epoch: float, cutoff: 
         merge_seconds = max(0.0, (datetime.fromisoformat(merged.replace("Z", "+00:00")) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds())
         pr_samples.append(merge_seconds)
         pr_merged += 1
-    return name, workflow_samples, {name: pr_samples}, pr_merged, pr_closed, open_pr_count
+    # Repository metadata counts issues and PRs together. The existing
+    # installation can read this field and list open PRs without Issues access.
+    # Collection isn't atomic across endpoints, so omit inconsistent samples.
+    combined_open_count = repo.get("open_issues_count")
+    open_pr_count = ready_prs + draft_prs
+    estimated_issues = None
+    if repo.get("has_issues") and type(combined_open_count) is int and combined_open_count >= open_pr_count:
+        estimated_issues = combined_open_count - open_pr_count
+    return RepositoryHistory(
+        name=name,
+        workflow_samples=workflow_samples,
+        conclusions=conclusions,
+        actions_sample_limit_reached=len(runs) >= HISTORY_MAX_PAGES * 100,
+        pr_samples=pr_samples,
+        merged_prs=pr_merged,
+        closed_prs=pr_closed,
+        ready_prs=ready_prs,
+        draft_prs=draft_prs,
+        estimated_open_issues=estimated_issues,
+    )
 
 
 def _history_snapshot() -> dict[str, object]:
@@ -723,21 +766,20 @@ def _history_snapshot() -> dict[str, object]:
     pr_samples: dict[str, list[float]] = {}
     pr_merged: dict[str, int] = {}
     pr_closed: dict[str, int] = {}
-    pr_open: dict[str, int] = {}
+    repo_history: dict[str, RepositoryHistory] = {}
     with ThreadPoolExecutor(max_workers=HISTORY_API_WORKERS) as executor:
         results = executor.map(
-            lambda repo: _history_repo_snapshot(repo, token, cutoff_epoch, cutoff),
+            lambda repo: _history_repo_snapshot(repo, token, cutoff),
             repositories,
         )
         for result in results:
             if result is None:
                 continue
-            name, repo_workflow_samples, repo_pr_samples, merged_count, closed_count, open_count = result
-            pr_samples.update(repo_pr_samples)
-            pr_merged[name] = merged_count
-            pr_closed[name] = closed_count
-            pr_open[name] = open_count
-            for key, samples in repo_workflow_samples.items():
+            repo_history[result.name] = result
+            pr_samples[result.name] = result.pr_samples
+            pr_merged[result.name] = result.merged_prs
+            pr_closed[result.name] = result.closed_prs
+            for key, samples in result.workflow_samples.items():
                 workflow_samples.setdefault(key, []).extend(samples)
 
     return {
@@ -745,7 +787,7 @@ def _history_snapshot() -> dict[str, object]:
         "pr_samples": pr_samples,
         "pr_merged": pr_merged,
         "pr_closed": pr_closed,
-        "pr_open": pr_open,
+        "repositories": repo_history,
         "window_days": HISTORY_DAYS,
     }
 
@@ -1061,8 +1103,9 @@ class Collector:
             "# HELP fuze_runner_pr_merge_rate Rolling-window merged PRs divided by all closed PRs.",
             "# TYPE fuze_runner_pr_merge_rate gauge",
         ])
-        for repo, count in sorted((history.get("pr_open") or {}).items()):
-            lines.append(f"fuze_runner_pr_open_count{{org=\"{_escape(ORG)}\",repository=\"{_escape(repo)}\"}} {count}")
+        for repo, snapshot in sorted(history.get("repositories", {}).items()):
+            labels = f'org="{_escape(ORG)}",repository="{_escape(repo)}"'
+            lines.append(f'fuze_runner_pr_open_count{{{labels}}} {snapshot.ready_prs + snapshot.draft_prs}')
         for repo, samples in sorted((history.get("pr_samples") or {}).items()):
             if samples:
                 lines.append(f'fuze_runner_pr_average_time_to_merge_seconds{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {sum(samples)/len(samples):.3f}')
@@ -1074,6 +1117,29 @@ class Collector:
             merged = history["pr_merged"].get(repo, 0)
             rate = merged / closed if closed else 0.0
             lines.append(f'fuze_runner_pr_merge_rate{{org="{_escape(ORG)}",repository="{_escape(repo)}"}} {rate:.6f}')
+        lines.extend([
+            "# HELP fuze_runner_pr_open_by_state Currently open pull requests by draft state.",
+            "# TYPE fuze_runner_pr_open_by_state gauge",
+            "# HELP fuze_runner_actions_completed_runs Completed workflow runs by conclusion in bounded history.",
+            "# TYPE fuze_runner_actions_completed_runs gauge",
+            "# HELP fuze_runner_actions_history_sample_limit Whether the Actions history scan hit its per-repository limit.",
+            "# TYPE fuze_runner_actions_history_sample_limit gauge",
+            "# HELP fuze_runner_github_estimated_open_issues Open issues estimated from repository metadata minus open PRs.",
+            "# TYPE fuze_runner_github_estimated_open_issues gauge",
+            "# HELP fuze_runner_github_issue_estimates_available Whether an open issue estimate could be computed.",
+            "# TYPE fuze_runner_github_issue_estimates_available gauge",
+        ])
+        for repo, snapshot in sorted(history.get("repositories", {}).items()):
+            labels = f'org="{_escape(ORG)}",repository="{_escape(repo)}"'
+            for state, count in (("ready", snapshot.ready_prs), ("draft", snapshot.draft_prs)):
+                lines.append(f'fuze_runner_pr_open_by_state{{{labels},state="{state}"}} {count}')
+            for conclusion, count in sorted(snapshot.conclusions.items()):
+                lines.append(f'fuze_runner_actions_completed_runs{{{labels},conclusion="{_escape(conclusion)}"}} {count}')
+            lines.append(f'fuze_runner_actions_history_sample_limit{{{labels}}} {int(snapshot.actions_sample_limit_reached)}')
+            estimate = snapshot.estimated_open_issues
+            lines.append(f'fuze_runner_github_issue_estimates_available{{{labels}}} {int(estimate is not None)}')
+            if estimate is not None:
+                lines.append(f'fuze_runner_github_estimated_open_issues{{{labels}}} {estimate}')
         lines.extend([
             "# HELP fuze_runner_history_last_success_timestamp_seconds Unix timestamp of latest successful historical data refresh.",
             "# TYPE fuze_runner_history_last_success_timestamp_seconds gauge",

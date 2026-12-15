@@ -104,8 +104,9 @@ def test_schema_and_uid():
     assert len(ids) == len(set(ids))
 
 
-def test_wired_into_chart_both_places():
+def test_wired_into_chart():
     dash = (CHART / "templates" / "grafana-dashboards.yaml").read_text()
-    assert f'"{NAME}"' in dash
     mon = (CHART / "templates" / "monitoring.yaml").read_text()
-    assert f"fuzeinfra-grafana-dashboard-{NAME}" in mon
+    assert 'Files.Glob "dashboards/**.json"' in dash
+    assert 'Files.Glob $folder.source' in mon
+    assert (CHART / "dashboards" / "fuzeone-overview.json").is_file()

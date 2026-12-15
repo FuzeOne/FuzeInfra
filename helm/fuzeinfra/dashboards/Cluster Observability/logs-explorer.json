@@ -135,7 +135,8 @@
           "legendFormat": "{{ namespace }}"
         }
       ]
-    }
+    },
+    {"id": 6, "title": "Recent cluster traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "gridPos": {"x": 0, "y": 30, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name != \"\" }", "limit": 30}]}
   ],
   "refresh": "30s",
   "schemaVersion": 39,

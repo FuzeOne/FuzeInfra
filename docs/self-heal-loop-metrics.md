@@ -99,7 +99,7 @@ next poll and the dashboard picks it up with no edit.
 | Image build | `.github/workflows/build-selfheal-metrics-exporter.yml` → `ghcr.io/izzywdev/fuzeinfra/selfheal-metrics-exporter` |
 | Deployment + Service | `helm/fuzeinfra/templates/selfheal-metrics.yaml` (gate: `selfHealMetrics.enabled`) |
 | Prometheus scrape job | `helm/fuzeinfra/templates/configmaps-monitoring.yaml`, job `selfheal-metrics` |
-| Dashboard | `helm/fuzeinfra/dashboards/selfheal-loop.json`, uid `fuzeinfra-selfheal-loop`, Grafana folder **FuzeInfra** |
+| Dashboard | `helm/fuzeinfra/dashboards/FuzeInfra/selfheal-loop.json`, uid `fuzeinfra-selfheal-loop`, Grafana folder **FuzeInfra** |
 | GitHub token (optional) | `deploy/sealed-secrets/selfheal-metrics-github-token.yaml.template` |
 | Guard test | `tests/test_selfheal_metrics.py` |
 

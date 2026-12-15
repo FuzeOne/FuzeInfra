@@ -178,7 +178,9 @@
       "title": "Loki 5xx Rate",
       "type": "timeseries",
       "targets": [{"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "sum(rate(loki_request_duration_seconds_count{status_code=~\"5..\"}[$__interval]))", "legendFormat": "5xx"}]
-    }
+    },
+    {"id": 33, "title": "Related logs", "type": "logs", "datasource": {"type": "loki", "uid": "fuzeinfra-loki"}, "gridPos": {"x": 0, "y": 48, "w": 24, "h": 9}, "targets": [{"refId": "A", "expr": "{namespace=~\".+\"}"}]},
+    {"id": 34, "title": "Recent traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "gridPos": {"x": 0, "y": 57, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name != \"\" }", "limit": 30}]}
   ],
   "refresh": "30s",
   "schemaVersion": 39,

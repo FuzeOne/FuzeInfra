@@ -15,7 +15,7 @@
 # Usage: ./scripts-tools/vendor-grafana-dashboard.sh <dashboard-id> <slug>
 #   dashboard-id  Numeric ID from the grafana.com dashboard URL
 #                 (grafana.com/grafana/dashboards/<id>-...)
-#   slug          Output filename (monitoring/grafana/dashboards/community/<slug>.json)
+#   slug          Output filename (helm/fuzeinfra/dashboards/Cluster Observability/<slug>.json)
 #
 # Example (Node Exporter Full):
 #   ./scripts-tools/vendor-grafana-dashboard.sh 1860 node-exporter-full
@@ -36,7 +36,7 @@ DASHBOARD_ID="$1"
 SLUG="$2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-OUT_DIR="$REPO_ROOT/monitoring/grafana/dashboards/community"
+OUT_DIR="$REPO_ROOT/helm/fuzeinfra/dashboards/Cluster Observability"
 OUT_FILE="$OUT_DIR/${SLUG}.json"
 
 command -v curl >/dev/null || { echo "curl not found" >&2; exit 1; }

@@ -444,7 +444,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Average Workflow Queue Time by Repo & Workflow",
-      "description": "Average job creation-to-start time sampled from recent completed runs. The displayed rolling average is retained by Prometheus over time.",
+      "description": "Approximation: workflow start time minus workflow creation time. The GitHub Actions API does not expose an exact per-job queued_at value here.",
       "gridPos": {
         "x": 12,
         "y": 21,
@@ -862,7 +862,9 @@
           "sort": "desc"
         }
       }
-    }
+    },
+    {"id": 16, "title": "Exporter logs", "type": "logs", "datasource": {"type": "loki", "uid": "fuzeinfra-loki"}, "description": "", "gridPos": {"x": 0, "y": 42, "w": 24, "h": 9}, "targets": [{"refId": "A", "expr": "{namespace=\"fuzeinfra\",pod=~\"fuzeinfra-runner-observability-.*\"}"}]},
+    {"id": 17, "title": "Exporter traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "description": "Available when the exporter emits spans.", "gridPos": {"x": 0, "y": 51, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name = \"runner-observability\" }", "limit": 30}]}
   ],
   "refresh": "1m",
   "schemaVersion": 39,

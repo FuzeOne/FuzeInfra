@@ -1,4 +1,5 @@
 {
+  "links": [{"title": "Cluster overview", "type": "link", "url": "/d/fuzeinfra-k8s-cluster", "targetBlank": false}, {"title": "GitHub runners", "type": "link", "url": "/d/fuze-runner-observability", "targetBlank": false}, {"title": "GitHub Actions", "type": "link", "url": "/d/github-actions-operations", "targetBlank": false}, {"title": "GitHub PR operations", "type": "link", "url": "/d/ci-pr-operations", "targetBlank": false}, {"title": "GitHub issues", "type": "link", "url": "/d/github-issues-operations", "targetBlank": false}, {"title": "FuzeInfra services", "type": "link", "url": "/d/fuzeinfra-services", "targetBlank": false}],
   "annotations": {
     "list": []
   },
@@ -847,6 +848,10 @@
           }
         }
       ]
-    }
+    },
+    {"id": 100, "title": "Queued Actions jobs", "type": "stat", "datasource": {"type": "prometheus", "uid": "fuzeinfra-prometheus"}, "gridPos": {"x": 0, "y": 60, "w": 6, "h": 6}, "targets": [{"refId": "A", "expr": "sum(fuze_runner_queued_jobs{org=\"FuzeOne\"}) and on() (max(fuze_runner_observability_poll_ok) == 1)", "instant": true}]},
+    {"id": 101, "title": "Busy runners", "type": "stat", "datasource": {"type": "prometheus", "uid": "fuzeinfra-prometheus"}, "gridPos": {"x": 6, "y": 60, "w": 6, "h": 6}, "targets": [{"refId": "A", "expr": "sum(fuze_runner_group_runners{org=\"FuzeOne\",state=\"busy\"}) and on() (max(fuze_runner_observability_poll_ok) == 1)", "instant": true}]},
+    {"id": 102, "title": "Open pull requests", "type": "stat", "datasource": {"type": "prometheus", "uid": "fuzeinfra-prometheus"}, "gridPos": {"x": 12, "y": 60, "w": 6, "h": 6}, "targets": [{"refId": "A", "expr": "sum(fuze_runner_pr_open_count{org=\"FuzeOne\"}) and on() (max(fuze_runner_history_poll_ok) == 1)", "instant": true}]},
+    {"id": 103, "title": "Estimated open issues", "type": "stat", "datasource": {"type": "prometheus", "uid": "fuzeinfra-prometheus"}, "gridPos": {"x": 18, "y": 60, "w": 6, "h": 6}, "targets": [{"refId": "A", "expr": "sum(fuze_runner_github_estimated_open_issues{org=\"FuzeOne\"}) and on() (max(fuze_runner_history_poll_ok) == 1)", "instant": true}]}
   ]
 }
