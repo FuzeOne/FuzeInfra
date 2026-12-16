@@ -1,0 +1,197 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: observability-replica-settings
+  namespace: longhorn-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: observability-replica-settings
+  namespace: longhorn-system
+data:
+  reconcile.py: |
+    import json
+    import ssl
+    import time
+    import urllib.error
+    import urllib.request
+
+    BASE = "https://kubernetes.default.svc"
+    ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
+    TLS = ssl.create_default_context(cafile=ACCOUNT + "/ca.crt")
+    CLAIMS = [
+        ("fuzeinfra", "fuzeinfra-prometheus-data-v3"),
+        ("fuzeinfra", "fuzeinfra-loki-data"),
+        ("fuzeinfra", "fuzeinfra-tempo-data"),
+        ("fuzeinfra", "data-fuzeinfra-tempo-ha-ingester-0"),
+        ("fuzeinfra", "data-fuzeinfra-tempo-ha-ingester-1"),
+        ("fuzeinfra", "data-fuzeinfra-tempo-ha-ingester-2"),
+        ("fuzeinfra", "data-fuzeinfra-tempo-ha-metrics-generator-0"),
+    ]
+
+
+    def api(path, patch=None):
+        with open(ACCOUNT + "/token") as handle:
+            headers = {"Authorization": "Bearer " + handle.read().strip()}
+        if patch is not None:
+            headers["Content-Type"] = "application/merge-patch+json"
+        req = urllib.request.Request(
+            BASE + path,
+            headers=headers,
+            data=json.dumps(patch).encode() if patch is not None else None,
+            method="PATCH" if patch is not None else "GET",
+        )
+        with urllib.request.urlopen(req, context=TLS, timeout=20) as response:
+            return json.load(response)
+
+
+    def reconcile():
+        for namespace, claim in CLAIMS:
+            try:
+                pvc = api(f"/api/v1/namespaces/{namespace}/persistentvolumeclaims/{claim}")
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    print(f"PVC {namespace}/{claim} is not present; skipping", flush=True)
+                    continue
+                raise
+            volume = pvc["spec"].get("volumeName")
+            if not volume:
+                print(f"PVC {namespace}/{claim} is not bound yet; skipping", flush=True)
+                continue
+            path = f"/apis/longhorn.io/v1beta2/namespaces/longhorn-system/volumes/{volume}"
+            obj = api(path)
+            identity = obj.get("status", {}).get("kubernetesStatus", {})
+            expected_identity = identity.get("namespace") == namespace and identity.get("pvcName") == claim
+            # The Prometheus fsck watchdog temporarily attaches this exact volume
+            # through its static block claim. The PVC identity changes while that
+            # diagnostic/repair pod owns the attachment, although the volume is
+            # still the one bound to fuzeinfra-prometheus-data-v3 above.
+            fsck_identity = (
+                claim == "fuzeinfra-prometheus-data-v3"
+                and identity.get("namespace") == "fuzeinfra"
+                and identity.get("pvcName") == "fuzeinfra-fsck-prom-v3"
+            )
+            if not (expected_identity or fsck_identity):
+                raise RuntimeError(f"Longhorn ownership mismatch for {namespace}/{claim}")
+            if obj["spec"].get("numberOfReplicas") != 2:
+                api(path, {"spec": {"numberOfReplicas": 2}})
+                print(f"Set two Longhorn replicas for {namespace}/{claim}", flush=True)
+
+
+    for attempt in range(12):
+        try:
+            reconcile()
+            break
+        except urllib.error.HTTPError as error:
+            if error.code != 404 and error.code < 500 and error.code != 429:
+                raise
+        except (OSError, urllib.error.URLError):
+            pass
+        time.sleep(5)
+    else:
+        raise RuntimeError("Timed out reconciling observability PVC replica settings")
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: observability-replica-settings
+  namespace: fuzeinfra
+rules:
+- apiGroups: [""]
+  resources: [persistentvolumeclaims]
+  resourceNames:
+  - fuzeinfra-prometheus-data-v3
+  - fuzeinfra-loki-data
+  - fuzeinfra-tempo-data
+  - data-fuzeinfra-tempo-ha-ingester-0
+  - data-fuzeinfra-tempo-ha-ingester-1
+  - data-fuzeinfra-tempo-ha-ingester-2
+  - data-fuzeinfra-tempo-ha-metrics-generator-0
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: observability-replica-settings
+  namespace: fuzeinfra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: observability-replica-settings
+subjects:
+- kind: ServiceAccount
+  name: observability-replica-settings
+  namespace: longhorn-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: observability-replica-settings
+  namespace: longhorn-system
+rules:
+- apiGroups: [longhorn.io]
+  resources: [volumes]
+  verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: observability-replica-settings
+  namespace: longhorn-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: observability-replica-settings
+subjects:
+- kind: ServiceAccount
+  name: observability-replica-settings
+  namespace: longhorn-system
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: observability-replica-settings
+  namespace: longhorn-system
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 120
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: observability-replica-settings
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: reconcile
+            image: python:3.13.11-alpine
+            command: [python, /scripts/reconcile.py]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 24Mi
+              limits:
+                memory: 64Mi
+            volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+          volumes:
+          - name: scripts
+            configMap:
+              name: observability-replica-settings
