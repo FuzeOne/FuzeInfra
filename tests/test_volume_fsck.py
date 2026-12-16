@@ -84,7 +84,7 @@ def test_target_is_a_static_block_pv_on_the_same_longhorn_volume(prod):
 @needs_helm
 def test_repair_never_mounts_the_volume_as_a_filesystem(prod):
     """A filesystem mount is exactly what kubelet's failing fsck blocks."""
-    for kind, name in (("CronJob", "fuzeinfra-fsck-prom-v3"), ("CronJob", "fuzeinfra-fsck-prom-v3")):
+    for kind, name in (("CronJob", "fuzeinfra-fsck-prom-v3"),):
         spec = _by(prod, kind, name)["spec"]["jobTemplate"]["spec"]["template"]["spec"]
         c = spec["containers"][0]
         assert {d["name"] for d in c["volumeDevices"]} == {"target"}
@@ -112,11 +112,11 @@ def test_shipped_prod_config_is_inert_until_a_human_flips_it(prod):
     """Step 1 of the rollout (values-contabo.yaml comment): mechanism present, nothing runs."""
     values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))["volumeFsck"]
     assert values["watchdog"]["dryRun"] is True
-    retired = next(t for t in values["targets"] if t["name"] == "prom-v3")
-    assert retired["mode"] == "diagnose" and not retired.get("run")
+    active = next(t for t in values["targets"] if t["name"] == "prom-v3")
+    assert active["mode"] == "repair" and not active.get("run")
     # no one-shot Job is rendered, and the template CronJobs are suspended forever
     assert not [d for d in prod if d["kind"] == "Job" and "fsck" in d["metadata"]["name"]]
-    for name in ("fuzeinfra-fsck-prom-v3", "fuzeinfra-fsck-prom-v3"):
+    for name in ("fuzeinfra-fsck-prom-v3",):
         assert _by(prod, "CronJob", name)["spec"]["suspend"] is True
     wd = _by(prod, "CronJob", "fuzeinfra-volume-fsck-watchdog")
     env = {e["name"]: e.get("value") for e in wd["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]}
