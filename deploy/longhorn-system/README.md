@@ -2,7 +2,7 @@
 
 Off-cluster, incremental backups of **every Longhorn volume** to the Contabo
 `fuzeinfra-backups` bucket. This closes the gap that Longhorn **replication**
-leaves open: 3-replica replication protects against *node* loss, but not against
+leaves open: two-replica replication protects against *node* loss, but not against
 volume corruption or an all-replicas-lost event (the 2026-09-07 incident, when
 `fuzeinfra-prometheus-data` went `faulted` with zero recoverable replicas).
 
@@ -44,16 +44,15 @@ because Longhorn insists on these. See the `.template` for the sealing steps.
 | `longhorn-s3-credentials.yaml.template` | Sealing instructions (no secret). The real `longhorn-s3-credentials.yaml` is produced offline and committed next to it. |
 | `recurringjob-daily-backup.yaml` | Nightly `backup` RecurringJob on the `default` group → every volume. |
 | `recurringjob-hourly-incremental.yaml` | Hourly incremental `backup` RecurringJob, retaining 24 backups per volume. |
-| `observability-replica-settings.yaml` | GitOps reconciler keeping active Prometheus, Loki, and Tempo PVCs at two Longhorn replicas. |
+| `observability-replica-settings.yaml` | GitOps reconciler keeping every current and future Longhorn volume at two replicas and a two-snapshot cap; enables cleanup of Longhorn-confirmed orphan replica data. |
+| `recurringjob-snapshots.yaml` | Daily snapshots with a six-hourly delete/purge job retaining at most the two newest snapshots per volume. |
 
-No user-configured recurring snapshot task is configured. The Prometheus
-chart's former TSDB snapshot upload CronJob is disabled in the Contabo overlay.
-Prometheus, Loki, and Tempo volume recovery uses the Longhorn backup jobs above;
-backup data is sent to the off-cluster S3 target rather than stored on an
-in-cluster backup PVC. Longhorn still creates internal snapshot checkpoints
-for backups and system operations; zero local snapshots is not a supported
-Longhorn operating state. The Prometheus v2 recovery claim remains declared
-but is not mounted by the active Prometheus workload.
+All Longhorn volumes use two replicas and a maximum of two snapshots. A daily
+snapshot job creates recovery points; a six-hourly `snapshot-delete` job removes
+and purges snapshots beyond the two newest. Longhorn's hard snapshot limit is
+also set to two. Off-cluster incremental backups remain enabled and are stored
+in Contabo S3. The Prometheus chart's former TSDB snapshot upload CronJob remains
+disabled in the Contabo overlay.
 
 The backup **target** itself is set in `argocd/applications/longhorn.yaml`
 (`defaultBackupStore`), not here, because that is a Longhorn-chart value.
