@@ -141,7 +141,8 @@ def test_snapshot_timeout_is_long_and_fits_the_deadline():
 def test_upload_releases_the_snapshot_after_the_manifest():
     out = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-         "-f", str(CHART / "values-contabo.yaml")],
+         "-f", str(CHART / "values-contabo.yaml"),
+         "--set", "backups.volumes.prometheus.enabled=true"],
         capture_output=True, text=True, check=True).stdout
     job = next(d for d in yaml.safe_load_all(out)
                if d and d["metadata"]["name"] == "fuzeinfra-backup-prometheus")
