@@ -140,7 +140,7 @@ spec:
     driver: driver.longhorn.io
     volumeHandle: {{ $t.longhornVolume }}
     volumeAttributes:
-      numberOfReplicas: {{ $t.numberOfReplicas | default 3 | quote }}
+      numberOfReplicas: "3"
       staleReplicaTimeout: "30"
 ---
 apiVersion: v1
