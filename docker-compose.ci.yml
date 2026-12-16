@@ -30,3 +30,11 @@ services:
   # nginx directly, so skip it in CI.
   nginx:
     profiles: ["reverse-proxy"]
+
+  # otel/opentelemetry-collector-contrib on Docker Hub intermittently returns
+  # 429 Too Many Requests on GitHub Actions runners, causing the entire
+  # docker-compose up to abort before any service starts. No CI test requires
+  # the running collector: test_otel_tempo_export.py is offline (Helm render
+  # only) and test_monitoring.py runs with continue-on-error. Skip it in CI.
+  otel-collector:
+    profiles: ["telemetry"]
