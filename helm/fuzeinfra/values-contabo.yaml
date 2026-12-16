@@ -244,13 +244,6 @@ prometheus:
   # Keep the original claim and volume for forensic recovery of newer blocks.
   pvcName: fuzeinfra-prometheus-data-v3
   activeVolumeName: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
-  recoveryVolume:
-    name: prometheus-recovery-20261215
-    size: 40Gi
-    originalClaim: fuzeinfra-prometheus-data-v2
-    originalVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
-  retiredPvcs:
-    - fuzeinfra-prometheus-data
   # Let downstream apps ship Prometheus alert/recording rules from their own
   # namespaces via ConfigMaps labeled `prometheus_rule: "1"`.
   ruleSidecar:
@@ -272,18 +265,6 @@ volumeFsck:
   nodeSelector:
     node.longhorn.io/create-default-disk: "true"
   targets:
-    # The retired, ext4-corrupt claim (pvc-88752815, detached, 3 stopped replicas).
-    # Nothing mounts it; repairing it recovers <=15d of TSDB history for forensics.
-    - name: prom-retired
-      longhornVolume: pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113
-      size: 20Gi
-      mode: diagnose
-      run: ""
-    # Preserve the original v2 volume for offline investigation after recovery.
-    - name: prom-active
-      longhornVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
-      size: 40Gi
-      mode: diagnose
     # A distinct block PV is required because CSI volume handles are immutable.
     - name: prom-v3
       longhornVolume: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
