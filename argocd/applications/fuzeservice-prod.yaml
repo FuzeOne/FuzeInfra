@@ -16,8 +16,8 @@ spec:
       releaseName: fuzeservice
       valueFiles:
       - values-contabo.yaml
-    path: helm/fuzeservice
-    repoURL: https://github.com/FuzeOne/FuzeService.git
+    path: products/service/helm/fuzeservice
+    repoURL: https://github.com/FuzeOne/fuze-products.git
     targetRevision: main
   syncPolicy:
     automated:

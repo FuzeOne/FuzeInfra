@@ -10,8 +10,8 @@ spec:
     server: https://kubernetes.default.svc
   project: default
   source:
-    path: deploy/sealed-secrets
-    repoURL: https://github.com/FuzeOne/FuzeService.git
+    path: products/service/deploy/sealed-secrets
+    repoURL: https://github.com/FuzeOne/fuze-products.git
     targetRevision: main
   syncPolicy:
     automated:
