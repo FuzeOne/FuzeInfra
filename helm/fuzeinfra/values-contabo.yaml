@@ -288,6 +288,7 @@ volumeFsck:
     - name: prom-v3
       longhornVolume: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
       size: 40Gi
+      numberOfReplicas: 2
       mode: repair
       watch:
         deployment: fuzeinfra-prometheus

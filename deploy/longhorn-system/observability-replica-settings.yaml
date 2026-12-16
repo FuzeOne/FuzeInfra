@@ -62,7 +62,17 @@ data:
             path = f"/apis/longhorn.io/v1beta2/namespaces/longhorn-system/volumes/{volume}"
             obj = api(path)
             identity = obj.get("status", {}).get("kubernetesStatus", {})
-            if identity.get("namespace") != namespace or identity.get("pvcName") != claim:
+            expected_identity = identity.get("namespace") == namespace and identity.get("pvcName") == claim
+            # The Prometheus fsck watchdog temporarily attaches this exact volume
+            # through its static block claim. The PVC identity changes while that
+            # diagnostic/repair pod owns the attachment, although the volume is
+            # still the one bound to fuzeinfra-prometheus-data-v3 above.
+            fsck_identity = (
+                claim == "fuzeinfra-prometheus-data-v3"
+                and identity.get("namespace") == "fuzeinfra"
+                and identity.get("pvcName") == "fuzeinfra-fsck-prom-v3"
+            )
+            if not (expected_identity or fsck_identity):
                 raise RuntimeError(f"Longhorn ownership mismatch for {namespace}/{claim}")
             if obj["spec"].get("numberOfReplicas") != 2:
                 api(path, {"spec": {"numberOfReplicas": 2}})
