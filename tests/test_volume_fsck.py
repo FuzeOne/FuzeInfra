@@ -68,13 +68,13 @@ def prod():
 
 @needs_helm
 def test_target_is_a_static_block_pv_on_the_same_longhorn_volume(prod):
-    pv = _by(prod, "PersistentVolume", "fuzeinfra-fsck-prom-retired")
+    pv = _by(prod, "PersistentVolume", "fuzeinfra-fsck-prom-v3")
     assert pv["spec"]["volumeMode"] == "Block"
     assert pv["spec"]["persistentVolumeReclaimPolicy"] == "Retain"
     assert pv["spec"]["csi"]["driver"] == "driver.longhorn.io"
-    assert pv["spec"]["csi"]["volumeHandle"] == "pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113"
-    assert pv["spec"]["claimRef"]["name"] == "fuzeinfra-fsck-prom-retired"
-    pvc = _by(prod, "PersistentVolumeClaim", "fuzeinfra-fsck-prom-retired")
+    assert pv["spec"]["csi"]["volumeHandle"] == "pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9"
+    assert pv["spec"]["claimRef"]["name"] == "fuzeinfra-fsck-prom-v3"
+    pvc = _by(prod, "PersistentVolumeClaim", "fuzeinfra-fsck-prom-v3")
     assert pvc["spec"]["volumeMode"] == "Block"
     assert pvc["spec"]["volumeName"] == pv["metadata"]["name"]
     assert pvc["spec"]["storageClassName"] == ""  # never dynamically provisioned
@@ -84,7 +84,7 @@ def test_target_is_a_static_block_pv_on_the_same_longhorn_volume(prod):
 @needs_helm
 def test_repair_never_mounts_the_volume_as_a_filesystem(prod):
     """A filesystem mount is exactly what kubelet's failing fsck blocks."""
-    for kind, name in (("CronJob", "fuzeinfra-fsck-prom-retired"), ("CronJob", "fuzeinfra-fsck-prom-active")):
+    for kind, name in (("CronJob", "fuzeinfra-fsck-prom-v3"),):
         spec = _by(prod, kind, name)["spec"]["jobTemplate"]["spec"]["template"]["spec"]
         c = spec["containers"][0]
         assert {d["name"] for d in c["volumeDevices"]} == {"target"}
@@ -112,11 +112,11 @@ def test_shipped_prod_config_is_inert_until_a_human_flips_it(prod):
     """Step 1 of the rollout (values-contabo.yaml comment): mechanism present, nothing runs."""
     values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))["volumeFsck"]
     assert values["watchdog"]["dryRun"] is True
-    retired = next(t for t in values["targets"] if t["name"] == "prom-retired")
-    assert retired["mode"] == "diagnose" and not retired.get("run")
+    active = next(t for t in values["targets"] if t["name"] == "prom-v3")
+    assert active["mode"] == "repair" and not active.get("run")
     # no one-shot Job is rendered, and the template CronJobs are suspended forever
     assert not [d for d in prod if d["kind"] == "Job" and "fsck" in d["metadata"]["name"]]
-    for name in ("fuzeinfra-fsck-prom-retired", "fuzeinfra-fsck-prom-active"):
+    for name in ("fuzeinfra-fsck-prom-v3",):
         assert _by(prod, "CronJob", name)["spec"]["suspend"] is True
     wd = _by(prod, "CronJob", "fuzeinfra-volume-fsck-watchdog")
     env = {e["name"]: e.get("value") for e in wd["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]}
@@ -129,12 +129,12 @@ def test_run_token_renders_a_one_shot_job_without_self_deleting_ttl():
     overlay = ROOT / "tests" / "_tmp_fsck_values.yaml"
     try:
         overlay.write_text(yaml.safe_dump({"volumeFsck": {"targets": [
-            {"name": "prom-retired", "longhornVolume": "pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113",
+            {"name": "prom-v3", "longhornVolume": "pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9",
              "size": "20Gi", "mode": "diagnose", "run": "diag1"}]}}), encoding="utf-8")
         docs = _render("-f", str(overlay))
     finally:
         overlay.unlink(missing_ok=True)
-    job = _by(docs, "Job", "fuzeinfra-fsck-prom-retired-diag1")
+    job = _by(docs, "Job", "fuzeinfra-fsck-prom-v3-diag1")
     assert "ttlSecondsAfterFinished" not in job["spec"]
     assert job["spec"]["backoffLimit"] == 0 and job["spec"]["activeDeadlineSeconds"] > 0
     env = {e["name"]: e["value"] for e in job["spec"]["template"]["spec"]["containers"][0]["env"]}
@@ -174,10 +174,12 @@ def test_watched_target_matches_the_real_deployment_and_claim(prod):
 
 
 @needs_helm
-def test_retired_target_is_the_retired_claims_volume_and_never_the_active_one(prod):
-    values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))["volumeFsck"]
-    vols = {t["name"]: t["longhornVolume"] for t in values["targets"]}
-    assert vols["prom-retired"] != vols["prom-active"]
+def test_only_active_prometheus_volume_is_a_fsck_target(prod):
+    values = yaml.safe_load((CHART / "values-contabo.yaml").read_text(encoding="utf-8"))
+    targets = values["volumeFsck"]["targets"]
+    prometheus_targets = [t for t in targets if t["name"].startswith("prom-")]
+    assert [t["name"] for t in prometheus_targets] == ["prom-v3"]
+    assert prometheus_targets[0]["longhornVolume"] == values["prometheus"]["activeVolumeName"]
 
 
 @needs_helm
@@ -188,7 +190,7 @@ def test_retired_target_is_the_retired_claims_volume_and_never_the_active_one(pr
     {"name": "Bad_Name"},                             # not a DNS label
 ])
 def test_malformed_targets_fail_the_render(bad):
-    target = {"name": "t", "longhornVolume": "pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113", "size": "1Gi"}
+    target = {"name": "t", "longhornVolume": "pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9", "size": "1Gi"}
     target.update(bad)
     overlay = ROOT / "tests" / "_tmp_fsck_bad.yaml"
     try:
@@ -277,8 +279,8 @@ SHIM = textwrap.dedent('''\
     sys.exit(0)
 ''')
 
-TARGET = "prom|fuzeinfra|fuzeinfra-prometheus|fuzeinfra-prometheus-data-v2|pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15|app.kubernetes.io/name=prometheus"
-LHVOL = "pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15"
+TARGET = "prom|fuzeinfra|fuzeinfra-prometheus|fuzeinfra-prometheus-data-v3|pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9|app.kubernetes.io/name=prometheus"
+LHVOL = "pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9"
 MUTATING = re.compile(r"\b(scale|annotate|create|delete|patch|apply|replace|edit)\b")
 
 
@@ -301,7 +303,7 @@ def _scenario_rules(s):
     return [
         [r"get deployment/fuzeinfra-prometheus -o jsonpath=\{\.metadata\.annotations\.fuzeinfra\\\.io/fsck-restore-replicas\}", s["restore"], 0],
         [r"fsck-last-repair", s["last"], 0],
-        [r"get pvc fuzeinfra-prometheus-data-v2", s["bound"], 0],
+        [r"get pvc fuzeinfra-prometheus-data-v3", s["bound"], 0],
         [r"readyReplicas", s["ready"], 0],
         [r"\.spec\.replicas", s["replicas"], 0],
         [r"get pods -l", s["pods"], 0],

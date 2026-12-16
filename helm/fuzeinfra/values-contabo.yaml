@@ -238,19 +238,12 @@ prometheus:
   retention:
     time: "15d"
     size: "15GB"
-  # 2026-10-14: fuzeinfra-prometheus-data (pvc-88752815) has a corrupt ext4 that
-  # kubelet's mount-time fsck cannot repair. Fresh claim; the damaged one is kept.
-  # Start a fresh TSDB while the completed backup is restored separately.
-  # Keep the original claim and volume for forensic recovery of newer blocks.
+  # Sole active Prometheus claim/Longhorn volume. Older recovery volumes are not
+  # retained by this chart; the cleanup workflow removes them from the cluster.
   pvcName: fuzeinfra-prometheus-data-v3
   activeVolumeName: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
-  recoveryVolume:
-    name: prometheus-recovery-20261215
-    size: 40Gi
-    originalClaim: fuzeinfra-prometheus-data-v2
-    originalVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
-  retiredPvcs:
-    - fuzeinfra-prometheus-data
+  # Bootstrap size only. Longhorn updates the PV capacity after a PVC expansion.
+  pvCapacity: 40Gi
   # Let downstream apps ship Prometheus alert/recording rules from their own
   # namespaces via ConfigMaps labeled `prometheus_rule: "1"`.
   ruleSidecar:
@@ -259,31 +252,13 @@ prometheus:
 # kept firing after the 2026-10-14 migration because nothing could ever run a real
 # e2fsck on a Longhorn volume kubelet refuses to mount.
 #
-# ROLLOUT, in order (each step is a Git commit; none is a manual prod action):
-#   1. (this PR) mechanism deployed; `run` empty and watchdog dryRun=true => no Job
-#      runs, no replica is touched.
-#   2. set prom-retired `run: diag1` => read-only `e2fsck -fn` on the retired,
-#      detached claim. Read the Job log (cluster-query `logs`) for FSCK_REPAIR lines.
-#      This also proves e2fsck + raw-device access work on this cluster.
-#   3. only then flip `watchdog.dryRun: false` (owner decision: `repair` mode uses
-#      `e2fsck -y`, which is not reversible and there is no Longhorn backup target).
+# Only the active Prometheus volume is watched. The watchdog is dry-run by default;
+# it must be explicitly enabled before it runs a repair.
 volumeFsck:
   enabled: true
   nodeSelector:
     node.longhorn.io/create-default-disk: "true"
   targets:
-    # The retired, ext4-corrupt claim (pvc-88752815, detached, 3 stopped replicas).
-    # Nothing mounts it; repairing it recovers <=15d of TSDB history for forensics.
-    - name: prom-retired
-      longhornVolume: pvc-88752815-1e8e-47be-ac77-8ebd0d6e9113
-      size: 20Gi
-      mode: diagnose
-      run: ""
-    # Preserve the original v2 volume for offline investigation after recovery.
-    - name: prom-active
-      longhornVolume: pvc-6b118a23-54b2-4a51-9b16-89ba5771ff15
-      size: 40Gi
-      mode: diagnose
     # A distinct block PV is required because CSI volume handles are immutable.
     - name: prom-v3
       longhornVolume: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
