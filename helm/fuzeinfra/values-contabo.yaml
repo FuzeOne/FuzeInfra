@@ -1541,118 +1541,17 @@ ciNodeIsolation:
 nodeConfigurator:
   preferIPv4:
     enabled: true
-  # ENABLED. multipathd claims Longhorn's /dev/sd* devices, and Longhorn has been
-  # reporting it on EVERY Longhorn node while nothing acted on it:
-  #
-  #   Multipathd=False  MultipathdIsRunning
-  #   "multipathd is running with a known issue that affects Longhorn"
-  #   fuzeinfra-ci-runner-1  False     mendys-worker-1  False
-  #   vmi3383846             False     vmi3396106       False
-  #
-  # It produces BOTH stuck-volume signatures seen in this cluster:
-  #   * "already mounted or mount point busy"        — Loki, x4458 over 6d7h
-  #   * mke2fs "apparently in use by the system"     — Prometheus, on a BRAND NEW volume
-  #
-  # This is why fuzeinfra-prometheus-0 sat ContainerCreating for 9 DAYS, which left
-  # Prometheus with no endpoints — so every rule under helm/fuzeinfra/rules/ was
-  # inert, including the PVCFillingUp alert added to catch the very disk-full
-  # condition that took Loki down. The monitoring layer was dark the whole time.
-  #
-  # CORRECTS THE CONCLUSION OF #773. Converting a StatefulSet to a Deployment +
-  # fresh PVC did NOT fix this class; it only sidesteps it when the new device wins
-  # the race against multipathd. Loki won. Prometheus, converted identically in
-  # #816, LOST — its replacement volume attached healthy and then failed to FORMAT.
-  # Since #814 made longhorn the default StorageClass, that race now applies to
-  # every new volume in the cluster, not just these two.
-  #
-  # RISK: this restarts multipathd on all four Longhorn nodes. It was gated off
-  # because it touches a host daemon and could not be tested in advance. Verify
-  # after Argo syncs:
-  #   multipath -t | grep -A2 blacklist
-  #   the Longhorn node condition Multipathd flipping False -> True
-  #   fuzeinfra-prometheus reaching Running/Ready
-  # REVERTED 2026-09-01 ~22:35Z. Enabling this correlates in time with the prod
-  # control plane becoming unreachable: TCP 6443 open but the TLS handshake timing
-  # out, from BOTH an external host and an in-cluster runner, starting after the
-  # 22:17:30Z deploy (the 21:52:27Z deploy was fine).
-  #
-  # Plausible mechanism, NOT verified on-node -- the cluster is unreachable, which
-  # is the symptom itself. The rendered blacklist is `devnode "^sd[a-z0-9]+"`, i.e.
-  # EVERY /dev/sd* device, and an on-node check earlier today found `dm-0 = mpatha`
-  # on these hosts. If a filesystem on vmi3383846 -- the control-plane node running
-  # etcd -- was mounted through that multipath map, dropping the map stalls its
-  # disk, which stalls etcd, which presents exactly as a TLS handshake timeout.
-  #
-  # Turning this off does NOT by itself repair a node: the DaemonSet has already
-  # written /etc/multipath.conf. Recovery is restoring the backup the script took
-  # at /etc/multipath.conf.pre-fuzeinfra and restarting multipathd (console/SSH).
-  #
-  # The underlying Prometheus/Longhorn mount bug is REAL and still unfixed. A retry
-  # should match Longhorn's devices specifically (vendor/product or wwid) rather
-  # than all of sd*, and roll out to ONE non-control-plane node first.
+  # ENABLED. On 2026-12-16, host inspection confirmed multipathd had claimed
+  # MariaDB's 20 GiB Longhorn iSCSI device as mpatha on fuze-core-1 while the CSI
+  # mount failed with "already mounted or mount point busy". The rule matches only
+  # Longhorn's IET/VIRTUAL-DISK devices; the QEMU root disk is not matched.
   multipathBlacklist:
     enabled: true
-    # STAGE TWO: + fuze-core-2 (the node formerly named vmi3396106).
-    #
-    # NODE RENAME FIX (FuzeInfra#821). The durable nodes were renamed after this
-    # staging was written: vmi3383846 -> fuze-core-1, vmi3396106 -> fuze-core-2,
-    # mendys-worker-1 -> fuze-core-3 (confirmed via `kubectl get nodes -o wide`:
-    # fuze-core-1 = 10.0.0.6 / external 161.97.118.134, fuze-core-2 = 10.0.0.2 /
-    # role=monitoring, fuze-core-3 = 10.0.0.3). The init container matches
-    # spec.nodeName against this list, so the stale entry `vmi3396106` matched NO
-    # live node and stage two silently never applied -- fuze-core-2 kept logging
-    # "not in multipath rollout set; skipping", leaving the mkfs/mount blacklist
-    # that #821 depends on off the one node that hosts monitoring PVCs. This entry
-    # now names the node by its current name so the intended stage two runs.
-    #
-    # Stage one (fuzeinfra-ci-runner-1) applied cleanly and is still applied --
-    # its configurator logs "multipath.conf written / multipathd restarted" while
-    # every other node logs "not in multipath rollout set; skipping". No new
-    # FailedMount/FailedAttachVolume event appeared cluster-wide.
-    #
-    # But stage one CANNOT actually prove the fix. ci-runner-1 runs no
-    # longhorn-manager pod (node.longhorn.io Ready=False, reason ManagerPodMissing,
-    # since 2026-07-26), so it hosts no replica and never attaches a Longhorn
-    # volume. It proved the rollout gate works and the restart is survivable --
-    # nothing about iSCSI device claiming.
-    #
-    # Of the Longhorn durable nodes, fuze-core-2 (ex-vmi3396106) is Ready=True,
-    # hosts replicas, is NOT the apiserver endpoint (that is fuze-core-1 /
-    # 161.97.118.134, which stays LAST), and carries role=monitoring so it holds
-    # the Prometheus/Loki/Tempo PVCs -- exactly the volumes the mkfs/mount bug hit.
-    # That makes fuze-core-2 the node that both needs the fix and can verify it.
-    #
-    # Accepted risk: fuze-core-2 is a control-plane/etcd member (3 members, quorum
-    # 2, can lose 1). The blacklist excludes only vendor IET / product
-    # VIRTUAL-DISK -- Longhorn's own iSCSI devices. The host root disk is
-    # QEMU/QEMUHARDDISK and is untouched, and restarting multipathd does not
-    # restart etcd.
-    #
-    # NOTE on the Multipathd condition: it will NOT flip to True here. Longhorn
-    # reports status=False reason=MultipathdIsRunning purely from the process
-    # being up; it never inspects multipath.conf. Verify by observing a volume
-    # attach + format cleanly, not by that condition.
-    #
-    # STAGE THREE: + fuze-core-3, the node that hosts fuzeinfra-postgres-0. On
-    # 2026-10-12 a host crash left its Longhorn volume with a damaged ext4 inode
-    # (EIO on pgdata) because multipathd was holding the /dev/longhorn/pvc-* device
-    # and the journal did not flush cleanly. MERGE ORDER MATTERS: restarting
-    # multipathd on a node mid-repair can disturb the iSCSI session of the volume
-    # being fsck'd, so merge this only AFTER the offline e2fsck/restore of the
-    # postgres volume is finished and the volume is attached normally again.
-    #
-    # fuze-core-1 (apiserver endpoint) goes LAST, only after that.
-    # STEADY STATE: rolloutNodes is EMPTY, i.e. every node. The DaemonSet runs on
-    # each node as it joins, so new core-N / runner-N / elastic-* nodes (whatever
-    # their generated names) get the blacklist automatically -- no PR per node. The
-    # staged list (ci-runner-1, core-2, core-3) was proven; staging is over.
+    # Empty means all nodes, including future nodes. fuze-core-2 and fuze-core-3
+    # already have the current versioned config marker, so the init container skips
+    # restarting multipathd there. fuze-core-1 is the only node missing the rule.
     rolloutNodes: []
-    # The one deliberate exception, TEMPORARY: fuze-core-1 is the apiserver endpoint
-    # and an etcd member. Remove this entry (one-line PR) once the postgres volume
-    # repair is done and a clean attach/format is seen on fuze-core-3. NOTE: matched
-    # by name, so if core-1 is ever renamed this silently stops excluding it.
-    excludeNodes:
-      - fuze-core-1
+    excludeNodes: []
   # ENABLED. Gives etcd a 10:1 disk share over all pod I/O, via the cgroup-v2
   # iocost controller. Direct fix for the 2026-09-06 outage: pod I/O (Prometheus
   # TSDB compaction, Loki chunk flushes, Longhorn replica traffic) starved etcd on
