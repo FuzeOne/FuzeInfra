@@ -88,7 +88,7 @@ services:
     # via GET http://localhost:${TEST_CHROMADB_PORT}/api/v2/heartbeat from CI.
 
   mailhog:
-    image: ${MAILHOG_IMAGE:-mailhog/mailhog:v1.0.1}
+    image: ${MAILHOG_IMAGE:-ghcr.io/axllent/mailpit:v1.21.4}
     ports:
       - "${TEST_MAILHOG_SMTP_PORT:-1025}:1025"  # SMTP
       - "${TEST_MAILHOG_HTTP_PORT:-8025}:8025"  # Web UI / API
