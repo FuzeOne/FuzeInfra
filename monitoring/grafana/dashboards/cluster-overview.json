@@ -261,7 +261,9 @@
         {"id": "merge", "options": {}},
         {"id": "organize", "options": {"renameByName": {"namespace": "Namespace", "statefulset": "StatefulSet", "Value #A": "Ready", "Value #B": "Desired"}, "excludeByName": {"Time": true, "__name__": true, "job": true}}}
       ]
-    }
+    },
+    {"id": 12, "title": "Related logs", "type": "logs", "datasource": {"type": "loki", "uid": "fuzeinfra-loki"}, "gridPos": {"x": 0, "y": 28, "w": 24, "h": 9}, "targets": [{"refId": "A", "expr": "{namespace=~\".+\"}"}]},
+    {"id": 13, "title": "Recent traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "gridPos": {"x": 0, "y": 37, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name != \"\" }", "limit": 30}]}
   ],
   "refresh": "30s",
   "schemaVersion": 39,

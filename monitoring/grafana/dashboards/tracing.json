@@ -100,7 +100,8 @@
         "limit": 50,
         "tableType": "traces"
       }]
-    }
+    },
+    {"id": 32, "title": "Cluster logs", "type": "logs", "datasource": {"type": "loki", "uid": "fuzeinfra-loki"}, "gridPos": {"x": 0, "y": 39, "w": 24, "h": 9}, "targets": [{"refId": "A", "expr": "{namespace=~\".+\"}"}]}
   ],
   "refresh": "30s",
   "schemaVersion": 39,

@@ -195,7 +195,9 @@
           "legendFormat": ""
         }
       ]
-    }
+    },
+    {"id": 10, "title": "Related logs", "type": "logs", "datasource": {"type": "loki", "uid": "fuzeinfra-loki"}, "gridPos": {"x": 0, "y": 30, "w": 24, "h": 9}, "targets": [{"refId": "A", "expr": "{namespace=\"fuzeinfra\",pod=~\"fuzeinfra-selfheal-metrics-.*\"}"}]},
+    {"id": 11, "title": "Recent traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "gridPos": {"x": 0, "y": 39, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name = \"selfheal-metrics\" }", "limit": 30}]}
   ],
   "refresh": "5m",
   "schemaVersion": 39,

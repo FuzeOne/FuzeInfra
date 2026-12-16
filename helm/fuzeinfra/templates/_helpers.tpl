@@ -171,3 +171,25 @@ Usage: {{- include "fuzeinfra.durableTolerationItem" $ | nindent 8 }}
   effect: NoSchedule
 {{- end -}}
 {{- end -}}
+
+{{- /* Dashboard paths carry the folder name; keep object names stable across moves. */ -}}
+{{- define "fuzeinfra.grafanaDashboardName" -}}
+{{- printf "fuzeinfra-grafana-dashboard-%s" (base . | trimSuffix ".json") -}}
+{{- end -}}
+
+{{- define "fuzeinfra.grafanaDashboardFolders" -}}
+overview:
+  source: dashboards/*.json
+cluster-observability:
+  source: dashboards/Cluster Observability/*.json
+  title: Cluster Observability
+  uid: fuzeinfra-cluster-observability
+fuzeinfra:
+  source: dashboards/FuzeInfra/*.json
+  title: FuzeInfra
+  uid: fuzeinfra-folder
+github-operations:
+  source: dashboards/GitHub Operations/*.json
+  title: GitHub Operations
+  uid: fuzeinfra-github-operations
+{{- end -}}

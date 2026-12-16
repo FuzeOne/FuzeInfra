@@ -11,11 +11,7 @@ breaks in this chart are both mechanical:
    up until someone flips the base default and turns a prod-only feature on
    across kind and EKS.
 
-2. A dashboard JSON is added under helm/fuzeinfra/dashboards/ and never wired
-   into the `range $name := list ...` in templates/grafana-dashboards.yaml. The
-   file then sits in git looking deployed while Grafana never sees it, because
-   the chart only renders a ConfigMap per NAME in that list. Nothing else in CI
-   notices: helm lint passes, kubeconform passes, the chart installs.
+2. A dashboard must be discovered and mounted by the chart.
 
 Everything here is offline (helm template only, no cluster, no network).
 """
@@ -23,7 +19,6 @@ Everything here is offline (helm template only, no cluster, no network).
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -34,7 +29,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHART = REPO_ROOT / "helm" / "fuzeinfra"
 DASHBOARD_TEMPLATE = CHART / "templates" / "grafana-dashboards.yaml"
-DASHBOARD_JSON = CHART / "dashboards" / "selfheal-loop.json"
+DASHBOARD_JSON = CHART / "dashboards" / "FuzeInfra" / "selfheal-loop.json"
 
 #: overlay -> expected selfHealMetrics.enabled. Prod is the only cluster whose
 #: alerts open the autofix issues, and the counts come from one shared GitHub
@@ -111,17 +106,16 @@ def test_dashboard_json_is_valid_and_migrated():
             )
 
 
-def test_dashboard_is_wired_into_the_configmap_range():
-    """A dashboard JSON not named in the range list is never rendered at all."""
-    template = DASHBOARD_TEMPLATE.read_text(encoding="utf-8")
-    match = re.search(r"range \$name := list ([^}]+)\}\}", template)
-    assert match, "could not find the dashboard `range $name := list ...` line"
-    listed = set(re.findall(r'"([^"]+)"', match.group(1)))
-    assert "selfheal-loop" in listed, (
-        "helm/fuzeinfra/dashboards/selfheal-loop.json exists but is not in the "
-        f"range list {sorted(listed)}, so no ConfigMap is rendered for it and "
-        "Grafana never sees the dashboard."
-    )
+@needs_helm
+def test_dashboard_is_discovered_and_mounted():
+    docs = _render("values-contabo.yaml")
+    assert "fuzeinfra-grafana-dashboard-selfheal-loop" in _names(docs, "ConfigMap")
+    grafana = next(d for d in docs if d.get("kind") == "StatefulSet"
+                   and d["metadata"]["name"] == "fuzeinfra-grafana")
+    volumes = grafana["spec"]["template"]["spec"]["volumes"]
+    services = next(v for v in volumes if v["name"] == "dashboards-fuzeinfra")
+    assert any(source["configMap"]["name"] == "fuzeinfra-grafana-dashboard-selfheal-loop"
+               for source in services["projected"]["sources"])
 
 
 @needs_helm

@@ -629,7 +629,7 @@ spec:
         # Loki-crit alerting for days. Hashing the config templates rolls the pod
         # whenever they change, so a provisioning edit reloads automatically.
         checksum/monitoring-config: {{ include (print $.Template.BasePath "/configmaps-monitoring.yaml") $ | sha256sum }}
-        checksum/dashboards: {{ include (print $.Template.BasePath "/grafana-dashboards.yaml") $ | sha256sum }}
+        checksum/dashboard-provisioning: {{ include (print $.Template.BasePath "/grafana-dashboard-provisioning.yaml") $ | sha256sum }}
         # Roll when the admin-credential wiring changes, including a reseal.
         # Kubernetes does not restart a pod when a Secret changes (env is read
         # once at start), and the chart cannot hash a SealedSecret's ciphertext
@@ -779,17 +779,15 @@ spec:
               mountPath: /etc/grafana/provisioning/datasources
             - name: dashboard-provisioning
               mountPath: /etc/grafana/provisioning/dashboards
-            - name: dashboards
-              mountPath: /var/lib/grafana/dashboards
+            {{- range $id, $_ := (include "fuzeinfra.grafanaDashboardFolders" . | fromYaml) }}
+            - name: dashboards-{{ $id }}
+              mountPath: /var/lib/grafana/dashboards/{{ $id }}
+            {{- end }}
             - name: alerting
               mountPath: /etc/grafana/provisioning/alerting
             {{- if .Values.grafana.dashboardSidecar.enabled }}
             - name: sidecar-dashboards
               mountPath: /var/lib/grafana/dashboards-discovered
-            {{- end }}
-            {{- if $.Files.Glob "dashboards/community/*.json" }}
-            - name: community-dashboards
-              mountPath: /var/lib/grafana/dashboards-community
             {{- end }}
           readinessProbe:
             httpGet:
@@ -809,7 +807,7 @@ spec:
             - name: LABEL_VALUE
               value: {{ .Values.grafana.dashboardSidecar.labelValue | quote }}
             - name: FOLDER
-              value: /var/lib/grafana/dashboards-discovered
+              value: {{ printf "/var/lib/grafana/dashboards-discovered/%s" (.Values.grafana.dashboardSidecar.folderName | default "Discovered") | quote }}
             - name: RESOURCE
               value: configmap
             - name: NAMESPACE
@@ -818,6 +816,8 @@ spec:
               value: WATCH
             - name: FOLDER_ANNOTATION
               value: grafana_dashboard_folder
+            - name: UNIQUE_FILENAMES
+              value: "true"
           resources:
             {{- toYaml .Values.grafana.dashboardSidecar.resources | nindent 12 }}
           volumeMounts:
@@ -838,44 +838,26 @@ spec:
         - name: dashboard-provisioning
           configMap:
             name: fuzeinfra-grafana-dashboard-provisioning
-        - name: dashboards
+        {{- /* Each mount is flat: Kubernetes projects top-level directories as
+               symlinks, which Grafana's directory walk does not descend into. */}}
+        {{- range $id, $folder := (include "fuzeinfra.grafanaDashboardFolders" . | fromYaml) }}
+        - name: dashboards-{{ $id }}
           projected:
             sources:
+              {{- range $path, $_ := $.Files.Glob $folder.source }}
               - configMap:
-                  name: fuzeinfra-grafana-dashboard-cluster-overview
+                  name: {{ include "fuzeinfra.grafanaDashboardName" $path }}
+              {{- end }}
+              {{- if eq $id "fuzeinfra" }}
+              {{- range $name, $_ := $.Values.grafana.serviceDashboards }}
               - configMap:
-                  name: fuzeinfra-grafana-dashboard-kubernetes-nodes
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-kubernetes-pods
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-fuzeinfra-services
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-logs-explorer
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-selfheal-loop
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-observability-stack
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-tracing
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-runner-observability
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-pr-operations
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-fuzeone-overview
+                  name: fuzeinfra-grafana-dashboard-service-{{ $name }}
+              {{- end }}
+              {{- end }}
+        {{- end }}
         - name: alerting
           configMap:
             name: fuzeinfra-grafana-alerting
-        {{- if $.Files.Glob "dashboards/community/*.json" }}
-        - name: community-dashboards
-          projected:
-            sources:
-              {{- range $path, $_ := $.Files.Glob "dashboards/community/*.json" }}
-              {{- $name := base $path | trimSuffix ".json" }}
-              - configMap:
-                  name: fuzeinfra-grafana-dashboard-community-{{ $name }}
-              {{- end }}
-        {{- end }}
         {{- if .Values.grafana.dashboardSidecar.enabled }}
         - name: sidecar-dashboards
           emptyDir: {}

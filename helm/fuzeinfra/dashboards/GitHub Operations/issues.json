@@ -1,0 +1,257 @@
+{
+  "uid": "github-issues-operations",
+  "title": "GitHub Issues and Pull Requests",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "description": "Issue counts are estimates from repository metadata minus open PRs. PR state is ready or draft. Select All for organization totals.",
+  "tags": [
+    "github",
+    "fuzeone"
+  ],
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "org",
+        "label": "Organization",
+        "type": "custom",
+        "query": "FuzeOne",
+        "current": {
+          "text": "FuzeOne",
+          "value": "FuzeOne"
+        }
+      },
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "fuzeinfra-prometheus"
+        },
+        "query": "label_values(fuze_runner_repository_info{org=~\"$org\"}, repository)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": ".*"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Estimated open issues",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "Repository open_issues_count includes PRs. Open PRs are subtracted. Collection spans multiple API requests.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_github_estimated_open_issues{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Repositories with issue estimates",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "Repositories with disabled issues or inconsistent counts are excluded.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_github_issue_estimates_available{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Estimated open issues by repository",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_github_estimated_open_issues{org=~\"$org\",repository=~\"$repository\"} and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Open PRs by state",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (state) (fuze_runner_pr_open_by_state{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Open PRs by repository",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository) (fuze_runner_pr_open_count{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Merged and closed PRs (30d)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository) (fuze_runner_pr_merged_count{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)",
+          "legendFormat": "Merged {{repository}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (repository) (fuze_runner_pr_closed_count{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)",
+          "legendFormat": "Closed {{repository}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Time to merge by repository",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_pr_average_time_to_merge_seconds{org=~\"$org\",repository=~\"$repository\"} and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Exporter logs",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "fuzeinfra-loki"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{namespace=\"fuzeinfra\",pod=~\"fuzeinfra-runner-observability-.*\"}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Exporter traces",
+      "type": "traces",
+      "datasource": {
+        "type": "tempo",
+        "uid": "fuzeinfra-tempo"
+      },
+      "description": "Available when the exporter emits spans.",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"runner-observability\" }",
+          "limit": 30
+        }
+      ]
+    }
+  ]
+}

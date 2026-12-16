@@ -707,6 +707,7 @@ prometheus:
     labelValue: "1"
     # ALL = watch every namespace. Set to a specific namespace to scope it.
     searchNamespace: ALL
+    folderName: Discovered
     resources:
       requests: { cpu: 10m, memory: 32Mi }
       limits:   { cpu: 100m, memory: 128Mi }
@@ -821,6 +822,10 @@ grafana:
     # read access to every dashboard. Without the fallback, no matching group
     # yields no role and strict mode denies the login outright.
     roleAttributePath: "contains(groups[*], 'fuzeinfra-admins') && 'Admin'"
+  # Generate per-service dashboards from a shared model using the workload
+  # namespace, exact pod-name pattern, and optional Prometheus job and OTel name.
+  serviceDashboards: {}
+
   # Discover dashboards from labeled ConfigMaps in ANY namespace.
   # Opt-in: runs a k8s-sidecar that watches ConfigMaps with the configured label
   # and writes their JSON into a Grafana provisioning folder. Consumers ship
@@ -833,8 +838,6 @@ grafana:
     labelValue: "1"
     # ALL = watch every namespace. Set to a specific namespace to scope it.
     searchNamespace: ALL
-    # Grafana folder discovered dashboards are filed under.
-    folderName: "Discovered"
     resources:
       requests: { cpu: 10m, memory: 32Mi }
       limits:   { cpu: 100m, memory: 128Mi }

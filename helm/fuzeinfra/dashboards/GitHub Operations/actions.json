@@ -1,0 +1,273 @@
+{
+  "uid": "github-actions-operations",
+  "title": "GitHub Actions",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "description": "Completed runs use the bounded rolling history window. Select a repository or All for organization totals.",
+  "tags": [
+    "github",
+    "fuzeone"
+  ],
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "org",
+        "label": "Organization",
+        "type": "custom",
+        "query": "FuzeOne",
+        "current": {
+          "text": "FuzeOne",
+          "value": "FuzeOne"
+        }
+      },
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "fuzeinfra-prometheus"
+        },
+        "query": "label_values(fuze_runner_repository_info{org=~\"$org\"}, repository)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": ".*"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Completed runs by conclusion (30d)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (conclusion) (fuze_runner_actions_completed_runs{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Completed runs by repository (30d)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository) (fuze_runner_actions_completed_runs{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Queued jobs",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository,workflow) (fuze_runner_queued_jobs{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_observability_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Running jobs",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (repository,workflow) (fuze_runner_running_jobs{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_observability_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Workflow duration by repository and workflow",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_workflow_average_duration_seconds{org=~\"$org\",repository=~\"$repository\"} and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Workflow queue time",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fuze_runner_workflow_average_queue_seconds{org=~\"$org\",repository=~\"$repository\"} and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Repositories at history sample limit",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "A value above zero indicates at least one repository reached the configured scan limit.",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fuze_runner_actions_history_sample_limit{org=~\"$org\",repository=~\"$repository\"}) and on() (max(fuze_runner_history_poll_ok) == 1)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "History age",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fuzeinfra-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - fuze_runner_history_last_success_timestamp_seconds"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Exporter logs",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "fuzeinfra-loki"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{namespace=\"fuzeinfra\",pod=~\"fuzeinfra-runner-observability-.*\"}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Exporter traces",
+      "type": "traces",
+      "datasource": {
+        "type": "tempo",
+        "uid": "fuzeinfra-tempo"
+      },
+      "description": "Available when the exporter emits spans.",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"runner-observability\" }",
+          "limit": 30
+        }
+      ]
+    }
+  ]
+}
