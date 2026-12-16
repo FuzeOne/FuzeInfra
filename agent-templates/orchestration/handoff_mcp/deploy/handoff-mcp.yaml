@@ -52,7 +52,7 @@ spec:
     spec:
       containers:
         - name: handoff-mcp
-          image: ghcr.io/izzywdev/fuzeinfra/agent-handoff:dev # bump via CI/release
+          image: ghcr.io/izzywdev/fuzeinfra/agent-handoff:sha-65c7b24 # bump via CI/release
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000

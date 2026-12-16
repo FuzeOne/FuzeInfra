@@ -126,6 +126,10 @@ spec:
       targetRevision: main
       path: deploy/vault-bootstrap
       directory: {}
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      path: deploy/vault-storage
+      directory: {}
   destination:
     server: https://kubernetes.default.svc
     namespace: vault

@@ -10,7 +10,7 @@ services:
 
   # PostgreSQL
   postgres:
-    image: postgres:15
+    image: postgres:15.20
     container_name: test-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -31,7 +31,7 @@ services:
 
   # MongoDB
   mongodb:
-    image: mongo:7
+    image: mongo:7.0.50
     container_name: test-mongodb
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
@@ -46,7 +46,7 @@ services:
 
   # MongoDB Express (Web Interface)
   mongo-express:
-    image: mongo-express:latest
+    image: mongo-express:1.0.2-18
     container_name: test-mongo-express
     environment:
       ME_CONFIG_MONGODB_ADMINUSERNAME: admin
@@ -64,7 +64,7 @@ services:
 
   # Redis
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine3.22
     container_name: test-redis
     ports:
       - "${REDIS_PORT}:6379"
@@ -82,7 +82,7 @@ services:
 
   # Neo4j
   neo4j:
-    image: neo4j:5
+    image: neo4j:5.26.35
     container_name: test-neo4j
     environment:
       NEO4J_AUTH: neo4j/password123
@@ -155,7 +155,7 @@ services:
 
   # Kafka UI
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: test-kafka-ui
     environment:
       KAFKA_CLUSTERS_0_NAME: local
@@ -172,7 +172,7 @@ services:
 
   # RabbitMQ (alternative to Kafka)
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:3.13.7-management
     container_name: test-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: admin
@@ -192,7 +192,7 @@ services:
 
   # Prometheus
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     container_name: test-prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -212,7 +212,7 @@ services:
 
   # Node Exporter
   node-exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter:v1.13.1
     container_name: test-node-exporter
     command:
       - '--path.procfs=/host/proc'
@@ -231,7 +231,7 @@ services:
 
   # Alertmanager
   alertmanager:
-    image: prom/alertmanager:latest
+    image: prom/alertmanager:v0.35.1
     container_name: test-alertmanager
     ports:
       - "${ALERTMANAGER_PORT}:9093"
@@ -244,7 +244,7 @@ services:
 
   # Grafana
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.0
     container_name: test-grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: admin

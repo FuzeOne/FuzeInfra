@@ -55,7 +55,7 @@ referenced via $(VAR) interpolation to build the SQLAlchemy/Celery URLs.
 */ -}}
 {{- define "fuzeinfra.dagInitContainer" -}}
 - name: dag-sync
-  image: busybox
+  image: busybox:1.36.1
   command: ["sh", "-c", "cp /configmap-dags/*.py /dags/ 2>/dev/null || true"]
   volumeMounts:
     - name: dags-cm

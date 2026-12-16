@@ -155,7 +155,7 @@ create_pre_rollback_backup() {
         # Backup current Docker volumes
         docker volume ls --filter 'name=fuzeinfra_' -q | while read volume; do
             echo \"Backing up current volume: \$volume\"
-            docker run --rm -v \$volume:/data -v \$BACKUP_DIR:/backup alpine \
+            docker run --rm -v \$volume:/data -v \$BACKUP_DIR:/backup alpine:3.25.0 \
                 tar czf /backup/\${volume}.tar.gz -C /data .
         done
         
@@ -215,7 +215,7 @@ restore_volumes() {
             docker volume create \$volume_name
             
             # Restore data
-            docker run --rm -v \$volume_name:/data -v \$BACKUP_DIR:/backup alpine \
+            docker run --rm -v \$volume_name:/data -v \$BACKUP_DIR:/backup alpine:3.25.0 \
                 tar xzf /backup/\${volume_name}.tar.gz -C /data
         done
         

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # --- Build stage -------------------------------------------------------
-FROM golang:1.26 AS build
+FROM golang:1.26.12 AS build
 
 WORKDIR /src
 
@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /out/server ./cmd/server
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/reaper ./cmd/reaper
 
 # --- Runtime stage -------------------------------------------------------
-FROM gcr.io/distroless/static:nonroot
+FROM gcr.io/distroless/static:nonroot-130048d94000cec18d16cc44cc561e1e81052304
 
 COPY --from=build /out/server /server
 COPY --from=build /out/reaper /reaper

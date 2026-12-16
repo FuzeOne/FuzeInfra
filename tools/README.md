@@ -168,13 +168,13 @@ services:
       POSTGRES_DB: myapp
       
   redis:
-    image: redis:alpine
+    image: redis:7.4.12-alpine3.22
     ports:
       - "${REDIS_PORT}:6379"
     
   # Services with multiple ports
   monitoring:
-    image: prometheus:latest
+    image: prom/prometheus:v3.17.0
     ports:
       - "${PROMETHEUS_PORT}:9090"
       - "${PROMETHEUS_METRICS_PORT}:9100"

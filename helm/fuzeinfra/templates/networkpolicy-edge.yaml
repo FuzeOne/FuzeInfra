@@ -140,7 +140,7 @@ spec:
       {{- include "fuzeinfra.durableToleration" $root | nindent 6 }}
       containers:
         - name: probe
-          image: {{ .Values.networkPolicy.probe.image | default "busybox:1.36" }}
+          image: {{ .Values.networkPolicy.probe.image | default "busybox:1.36.1" }}
           command: ["/bin/sh", "-c"]
           args:
             - |

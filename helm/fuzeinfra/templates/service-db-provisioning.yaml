@@ -21,7 +21,7 @@ Design notes:
   - Idempotent: re-runs on every sync must not fail. Role create is guarded by
     a DO block; the password is re-applied with ALTER ROLE every run; database
     create uses `\gexec` (CREATE DATABASE cannot run inside a txn/DO block).
-  - Uses `postgres:15` (matches the server) which ships `psql`.
+  - Uses `postgres:15.20` (matches the server) which ships `psql`.
 */ -}}
 {{- if .Values.serviceDatabases }}
 {{- $enabled := list -}}
@@ -65,7 +65,7 @@ spec:
       {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
       containers:
         - name: provision
-          image: {{ .Values.serviceDbProvisioning.image | default "postgres:15" }}
+          image: {{ .Values.serviceDbProvisioning.image | default "postgres:15.20" }}
           imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
           env:
             # --- Postgres superuser (admin) — local to the fuzeinfra namespace ---

@@ -10,7 +10,7 @@ services:
   
   # PostgreSQL
   postgres:
-    image: postgres:15
+    image: postgres:15.20
     container_name: fuzeinfra-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -33,7 +33,7 @@ services:
 
   # pgAdmin - Web-based PostgreSQL administration
   pgadmin:
-    image: dpage/pgadmin4:latest
+    image: dpage/pgadmin4:9.20.0
     container_name: fuzeinfra-pgadmin
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@fuzeinfra.local}
@@ -52,7 +52,7 @@ services:
 
   # MongoDB
   mongodb:
-    image: mongo:7
+    image: mongo:7.0.50
     container_name: fuzeinfra-mongodb
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
@@ -67,7 +67,7 @@ services:
 
   # MongoDB Express (Web Interface)
   mongo-express:
-    image: mongo-express:latest
+    image: mongo-express:1.0.2-18
     container_name: fuzeinfra-mongo-express
     environment:
       ME_CONFIG_MONGODB_ADMINUSERNAME: admin
@@ -85,7 +85,7 @@ services:
 
   # Redis
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine3.22
     container_name: fuzeinfra-redis
     ports:
       - "${REDIS_PORT}:6379"
@@ -105,7 +105,7 @@ services:
   # consumers. Compose half of the dual-delivery model; the Helm half is
   # helm/fuzeinfra/templates/databases.yaml (mariadb.enabled).
   mariadb:
-    image: mariadb:11.4
+    image: mariadb:11.4.14
     container_name: fuzeinfra-mariadb
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
@@ -131,7 +131,7 @@ services:
 
   # Neo4j
   neo4j:
-    image: neo4j:5
+    image: neo4j:5.26.35
     container_name: fuzeinfra-neo4j
     environment:
       NEO4J_AUTH: neo4j/password123
@@ -182,7 +182,7 @@ services:
 
   # ChromaDB
   chromadb:
-    image: chromadb/chroma:latest
+    image: chromadb/chroma:1.5.9
     container_name: fuzeinfra-chromadb
     environment:
       - CHROMA_HOST=0.0.0.0
@@ -253,7 +253,7 @@ services:
 
   # Kafka UI
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: fuzeinfra-kafka-ui
     environment:
       KAFKA_CLUSTERS_0_NAME: local
@@ -271,7 +271,7 @@ services:
 
   # RabbitMQ (alternative to Kafka)
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:3.13.7-management
     container_name: fuzeinfra-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: admin
@@ -291,7 +291,7 @@ services:
 
   # dnsmasq - Local DNS server for *.dev.local domains
   dnsmasq:
-    image: jpillora/dnsmasq:latest
+    image: jpillora/dnsmasq:1.1.0
     container_name: fuzeinfra-dnsmasq
     ports:
       - "53:53/udp"   # DNS port
@@ -309,7 +309,7 @@ services:
 
   # Consul - Service discovery and configuration management
   consul:
-    image: hashicorp/consul:1.19
+    image: hashicorp/consul:1.19.2
     container_name: fuzeinfra-consul
     command: >
       consul agent
@@ -344,7 +344,7 @@ services:
 
   # Cloudflare Tunnel - Secure tunneling for webhooks and external access
   cloudflare-tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.0
     container_name: fuzeinfra-cloudflare-tunnel
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
     volumes:
@@ -367,7 +367,7 @@ services:
 
   # Prometheus
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.17.0
     container_name: fuzeinfra-prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -392,7 +392,7 @@ services:
 
   # Node Exporter
   node-exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter:v1.13.1
     container_name: fuzeinfra-node-exporter
     command:
       - '--path.procfs=/host/proc'
@@ -411,7 +411,7 @@ services:
 
   # Alertmanager
   alertmanager:
-    image: prom/alertmanager:latest
+    image: prom/alertmanager:v0.35.1
     container_name: fuzeinfra-alertmanager
     ports:
       - "9093:9093"
@@ -424,7 +424,7 @@ services:
 
   # Grafana
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.0
     container_name: fuzeinfra-grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: admin
@@ -526,7 +526,7 @@ services:
 
   # Nginx reverse proxy for all projects
   nginx:
-    image: nginx:alpine
+    image: nginx:1.31.11-alpine3.24
     container_name: fuzeinfra-nginx
     ports:
       - "80:80"

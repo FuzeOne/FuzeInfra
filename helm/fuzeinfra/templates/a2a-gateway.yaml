@@ -69,7 +69,7 @@ spec:
       {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
       containers:
         - name: a2a-gateway
-          image: {{ .Values.a2aGateway.image | default "node:20-slim" }}
+          image: {{ .Values.a2aGateway.image | default "node:20.20.2-bookworm-slim" }}
           imagePullPolicy: {{ .Values.a2aGateway.imagePullPolicy | default .Values.global.imagePullPolicy | default "IfNotPresent" }}
           command: ["/bin/sh", "-c"]
           args:

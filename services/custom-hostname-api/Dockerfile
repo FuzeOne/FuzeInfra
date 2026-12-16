@@ -5,7 +5,7 @@
 #
 # Runtime configuration is entirely environment-driven (see app/config.py) so
 # the same image serves kind (PROVIDER=stub) and prod (PROVIDER=cloudflare).
-FROM python:3.12-slim
+FROM python:3.12.16-slim-trixie
 
 WORKDIR /app
 

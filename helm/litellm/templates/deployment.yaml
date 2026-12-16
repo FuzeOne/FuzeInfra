@@ -45,7 +45,7 @@ spec:
       # rollout, and does nothing when the database already exists.
       initContainers:
         - name: ensure-database
-          image: {{ .Values.database.provisionImage | default "postgres:15" }}
+          image: {{ .Values.database.provisionImage | default "postgres:15.20" }}
           imagePullPolicy: {{ .Values.imagePullPolicy | default "IfNotPresent" }}
           command: ["/bin/sh", "-c"]
           args:

@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-storage-settings
+  namespace: vault
+data:
+  storage.py: |
+    import json
+    import ssl
+    import time
+    import urllib.error
+    import urllib.request
+
+    BASE = "https://kubernetes.default.svc"
+    ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
+    TLS = ssl.create_default_context(cafile=ACCOUNT + "/ca.crt")
+    CLAIMS = [f"{kind}-vault-{index}" for kind in ("data", "audit") for index in range(3)]
+    CLAIMS.append("data-vault-transit-0")
+
+
+    def api(path, patch=None):
+        with open(ACCOUNT + "/token") as handle:
+            headers = {"Authorization": "Bearer " + handle.read().strip()}
+        if patch is not None:
+            headers["Content-Type"] = "application/merge-patch+json"
+        req = urllib.request.Request(BASE + path, headers=headers,
+                                     data=json.dumps(patch).encode() if patch is not None else None,
+                                     method="PATCH" if patch is not None else "GET")
+        with urllib.request.urlopen(req, context=TLS, timeout=20) as response:
+            return json.load(response)
+
+
+    def reconcile():
+        for claim in CLAIMS:
+            pvc = api(f"/api/v1/namespaces/vault/persistentvolumeclaims/{claim}")
+            volume = pvc["spec"].get("volumeName")
+            if not volume:
+                return False
+            path = f"/apis/longhorn.io/v1beta2/namespaces/longhorn-system/volumes/{volume}"
+            obj = api(path)
+            identity = obj["status"].get("kubernetesStatus", {})
+            if identity.get("namespace") != "vault" or identity.get("pvcName") != claim:
+                raise RuntimeError("Volume ownership mismatch")
+            if obj["spec"]["numberOfReplicas"] == 2:
+                continue
+            scheduling = any(c["type"] == "Scheduled" and c["status"] == "False"
+                             and c.get("reason") == "ReplicaSchedulingFailure"
+                             for c in obj["status"].get("conditions", []))
+            if obj["status"]["state"] != "detached" or not scheduling:
+                raise RuntimeError("Volume is not a detached, unscheduled demo volume")
+            api(path, {"spec": {"numberOfReplicas": 2}})
+            print(f"Set two replicas for {claim}", flush=True)
+        return True
+
+
+    for attempt in range(120):
+        try:
+            if reconcile():
+                print("Vault demo volume replica settings reconciled.", flush=True)
+                break
+        except urllib.error.HTTPError as error:
+            if error.code != 404 and error.code < 500 and error.code != 429:
+                raise
+        except (OSError, urllib.error.URLError):
+            pass
+        time.sleep(5)
+    else:
+        raise RuntimeError("Timed out waiting for Vault volumes")

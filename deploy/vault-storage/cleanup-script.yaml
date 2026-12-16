@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-replica-cleanup
+  namespace: vault
+data:
+  cleanup.py: |
+    import json
+    import ssl
+    import urllib.request
+
+    BASE = "https://kubernetes.default.svc"
+    ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
+    TLS = ssl.create_default_context(cafile=ACCOUNT + "/ca.crt")
+    LONGHORN = "/apis/longhorn.io/v1beta2/namespaces/longhorn-system"
+    REPLICAS = [
+        "pvc-132fe84e-fea2-4040-a27d-9fe7dfc7ccd3-r-3d3ede03",
+        "pvc-172a5da1-dbfc-40ff-832b-532cbb420b44-r-b9418c7b",
+        "pvc-60f6f57f-47e5-4054-a46d-7625870bb55d-r-00c84664",
+        "pvc-8755f7ab-b746-4d66-9376-44271e829479-r-55f6c215",
+        "pvc-a677624a-8d33-46e2-ab8d-43d9b0a9c7f8-r-0cdcf370",
+        "pvc-b3df4bac-2350-463a-91af-f340fe7007ad-r-56fee953",
+        "pvc-db3b773d-593e-447f-a782-8e7784683baf-r-23b1f2b0",
+    ]
+    CLAIMS = {f"{kind}-vault-{index}" for kind in ("data", "audit") for index in range(3)}
+    CLAIMS.add("data-vault-transit-0")
+
+
+    def api(path, body=None):
+        with open(ACCOUNT + "/token") as handle:
+            headers = {"Authorization": "Bearer " + handle.read().strip()}
+        if body:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(BASE + path, headers=headers,
+            method="DELETE" if body else "GET", data=json.dumps(body).encode() if body else None)
+        with urllib.request.urlopen(request, context=TLS, timeout=20) as response:
+            return json.load(response)
+
+
+    for name in REPLICAS:
+        path = f"{LONGHORN}/replicas/{name}"
+        try:
+            replica = api(path)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                continue
+            raise
+        spec = replica["spec"]
+        if spec.get("nodeID") or spec.get("diskID") or spec.get("healthyAt"):
+            raise RuntimeError("Replica has placement or data; refusing cleanup")
+        if replica.get("status", {}).get("currentState") != "stopped":
+            raise RuntimeError("Replica is not stopped")
+        volume = api(f"{LONGHORN}/volumes/{spec['volumeName']}")
+        owner = volume["status"].get("kubernetesStatus", {})
+        if (owner.get("namespace") != "vault" or owner.get("pvcName") not in CLAIMS
+                or volume["status"]["state"] != "detached" or volume["spec"]["numberOfReplicas"] != 2):
+            raise RuntimeError("Volume ownership or state changed; refusing cleanup")
+        metadata = replica["metadata"]
+        api(path, {"apiVersion": "v1", "kind": "DeleteOptions",
+                   "preconditions": {"uid": metadata["uid"], "resourceVersion": metadata["resourceVersion"]}})
+        print(f"Removed unassigned replica {name}", flush=True)

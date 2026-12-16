@@ -122,7 +122,7 @@ credentials:
 # Off by default (base/local/aws): the referenced per-service Secrets only
 # exist on prod. Enable per env in the overlay (see values-contabo.yaml).
 serviceDbProvisioning:
-  image: postgres:15          # matches the server; ships psql/pg_isready
+  image: postgres:15.20          # matches the server; ships psql/pg_isready
   host: fuzeinfra-postgres    # in-namespace DNS of the shared Postgres Service
   # Superuser used to create roles/dbs. Defaults to the chart-managed admin
   # secret (fuzeinfra-secrets). Never referenced by value — only by key.
@@ -324,7 +324,7 @@ coreDnsSplitHorizon:
 
 postgres:
   enabled: true
-  image: postgres:15
+  image: postgres:15.20
   port: 5432
   storage: 5Gi
   # Optional node pin. Empty by default (kind/AWS unaffected). On overlays with
@@ -340,7 +340,7 @@ mongodb:
   # durable Longhorn node pool). See postgres.nodeSelector.
   nodeSelector: {}
   enabled: true
-  image: mongo:7
+  image: mongo:7.0.50
   port: 27017
   storage: 5Gi
   resources:
@@ -349,7 +349,7 @@ mongodb:
 
 mongoExpress:
   enabled: true
-  image: mongo-express:latest
+  image: mongo-express:1.0.2-18
   port: 8081
 
 # Shared MariaDB engine (MySQL protocol). OFF in the base defaults and opted
@@ -361,10 +361,8 @@ mongoExpress:
 # users/databases are provisioned declaratively via `serviceMariadbDatabases`.
 mariadb:
   enabled: false
-  # 11.4 is the current MariaDB LTS. Pinned to a minor series (not `latest`) so
-  # an unattended pull can never move the server across a major version under a
-  # live datadir.
-  image: mariadb:11.4
+  # Pin the MariaDB LTS patch version for reproducible pulls.
+  image: mariadb:11.4.14
   port: 3306
   storage: 5Gi
   # Optional durable-node pin (empty by default; set on overlays with a durable
@@ -385,7 +383,7 @@ redis:
   # durable Longhorn node pool). See postgres.nodeSelector.
   nodeSelector: {}
   enabled: true
-  image: redis:7-alpine
+  image: redis:7.4.12-alpine3.22
   port: 6379
   storage: 2Gi
   # Per-app ACL persistence. When enabled, redis runs with `--aclfile
@@ -404,7 +402,7 @@ redis:
 
 neo4j:
   enabled: true
-  image: neo4j:5
+  image: neo4j:5.26.35
   httpPort: 7474
   boltPort: 7687
   storage: 5Gi
@@ -661,7 +659,7 @@ rabbitmq:
     name: ""
     key: RABBITMQ_PASSWORD
   enabled: true
-  image: rabbitmq:3-management
+  image: rabbitmq:3.13.7-management
   amqpPort: 5672
   managementPort: 15672
   storage: 2Gi
@@ -679,7 +677,7 @@ prometheus:
   # durable Longhorn node pool). See postgres.nodeSelector.
   nodeSelector: {}
   enabled: true
-  image: prom/prometheus:latest
+  image: prom/prometheus:v3.17.0
   port: 9090
   storage: 20Gi
   # TSDB claim. Bump the suffix to move to a fresh Longhorn volume (see the
@@ -722,7 +720,7 @@ volumeFsck:
   enabled: false
   # Needs e2fsprogs (e2fsck). Ubuntu's base image ships it; the `diagnose` run is
   # what proves that on a given cluster, before anything is ever written.
-  image: ubuntu:24.04
+  image: ubuntu:noble-20261120.1
   # Same image the other kubectl-using templates use (bitnami/kubectl was removed).
   kubectlImage: bitnamilegacy/kubectl:1.31.4
   nodeSelector: {}
@@ -754,7 +752,7 @@ volumeFsck:
 
 grafana:
   enabled: true
-  image: grafana/grafana:latest
+  image: grafana/grafana:13.4.0
   port: 3000
   # Datasources (Prometheus, Loki), dashboards and alerting are all provisioned
   # from ConfigMaps, so Grafana is stateless by default and can be rescheduled
@@ -849,7 +847,7 @@ alertmanager:
   # durable Longhorn node pool). See postgres.nodeSelector.
   nodeSelector: {}
   enabled: true
-  image: prom/alertmanager:latest
+  image: prom/alertmanager:v0.35.1
   port: 9093
   # Off: data (silences + notification log) lives in an emptyDir. On: a standalone
   # PVC `fuzeinfra-alertmanager-data` of `storage`. See templates/monitoring.yaml
@@ -978,7 +976,7 @@ backups:
   pvc:
     storageClass: longhorn
     size: 20Gi
-    image: busybox:1.36     # sh + cp/ls/xargs for copy + in-pod rotation
+    image: busybox:1.36.1     # sh + cp/ls/xargs for copy + in-pod rotation
     keep: 7                 # keep newest N dumps per DB on the PVC
   # aws-cli image used by the upload sidecar step of every CronJob.
   awsCliImage: amazon/aws-cli:2.17.0
@@ -1027,13 +1025,13 @@ backups:
     enabled: true
     # "" -> inherits backups.schedule
     schedule: ""
-    image: postgres:15          # ships pg_dumpall
+    image: postgres:15.20          # ships pg_dumpall
     host: fuzeinfra-postgres
     port: 5432
   mongodb:
     enabled: true
     schedule: ""
-    image: mongo:7              # ships mongodump
+    image: mongo:7.0.50              # ships mongodump
     host: fuzeinfra-mongodb
     port: 27017
   # Tracks the mariadb engine gate: off wherever mariadb.enabled is false, on
@@ -1041,14 +1039,14 @@ backups:
   mariadb:
     enabled: false
     schedule: ""
-    image: mariadb:11.4         # ships mariadb-dump
+    image: mariadb:11.4.14         # ships mariadb-dump
     host: fuzeinfra-mariadb
     port: 3306
     user: root
   neo4j:
     enabled: true
     schedule: ""
-    image: neo4j:5             # ships cypher-shell; APOC stream export (online)
+    image: neo4j:5.26.35             # ships cypher-shell; APOC stream export (online)
     host: fuzeinfra-neo4j
     boltPort: 7687
     # cypher-shell emits its column header plus an empty/null value when APOC
@@ -1210,7 +1208,7 @@ otelCollector:
 
 nodeExporter:
   enabled: true
-  image: prom/node-exporter:latest
+  image: prom/node-exporter:v1.13.1
   port: 9100
 
 # Node Configurator DaemonSet — writes /etc/gai.conf on every node.
@@ -1251,7 +1249,7 @@ apiVip:
     # config renderer and notify.sh (Contabo reassignment at failover) need them.
     # A stock keepalived image does NOT; build a small one or add curl/jq. See the
     # runbook's Preconditions.
-    image: "ghcr.io/izzywdev/fuzeinfra-keepalived:latest"
+    image: "ghcr.io/izzywdev/fuzeinfra-keepalived:sha-a721688"
     imagePullPolicy: IfNotPresent
   # Contabo API credentials for the failover reassignment. A SealedSecret in the
   # fuzeinfra namespace (deploy/sealed-secrets/contabo-api-credentials.yaml).
@@ -1570,7 +1568,7 @@ airflow:
 # you want *.dev.local resolution served from the cluster.
 dnsmasq:
   enabled: false
-  image: jpillora/dnsmasq:latest
+  image: jpillora/dnsmasq:1.1.0
   dnsPort: 53
   webPort: 8080
   # Where *.<global.domain> resolves to. For host-side resolution keep 127.0.0.1;
@@ -1596,7 +1594,7 @@ dnsmasq:
 #     fetches routing from the Cloudflare Zero Trust dashboard.
 cloudflareTunnel:
   enabled: false
-  image: cloudflare/cloudflared:latest
+  image: cloudflare/cloudflared:2026.12.0
   metricsPort: 2000
   # ALL app ingress (every product family) multiplexes through this tunnel, so a
   # single replica is a shared-fate bottleneck: a broken backend's long-polling /
@@ -1770,7 +1768,7 @@ networkPolicy:
     # A Job that proves the policy is actually ENFORCED rather than merely
     # applied, by asserting a blocked destination AND an allowed one.
     enabled: false
-    image: busybox:1.36
+    image: busybox:1.36.1
     blockedHost: fuzeinfra-postgres
     blockedPort: 5432
     # How long to keep retrying the BLOCKED target before calling it unenforced.
@@ -1809,7 +1807,7 @@ a2aRelay:
   # (agent-templates/orchestration/a2a_relay). Off by default; on in values-contabo.
   enabled: false
   # v0: no image build — a stock python image pip-installs websockets at start.
-  image: python:3.12-slim
+  image: python:3.12.16-slim-trixie
   replicas: 1
   # Bump to force a pod roll after resealing a2a-relay-secret (see the template).
   secretRotation: "0"
@@ -1821,7 +1819,7 @@ a2aGateway:
   # Claude.ai account `.credentials.json`) is landed — enable in the SAME change that
   # seals the credential, like handoffMcp.
   enabled: false
-  image: node:20-slim
+  image: node:20.20.2-bookworm-slim
   # Bump to roll the pod after resealing a2a-gateway-secret.
   secretRotation: "0"
   resources: {}
@@ -1829,12 +1827,10 @@ a2aGateway:
 handoffMcp:
   enabled: false
   image: ghcr.io/izzywdev/fuzeinfra/agent-handoff
-  tag: latest
+  tag: sha-65c7b24
   replicas: 1
   imagePullSecrets: []
-  # Empty = inherit global.imagePullPolicy. Set to Always in any overlay that
-  # still runs the floating `latest` tag, otherwise a node that cached `latest`
-  # never sees a rebuild.
+  # Empty = inherit global.imagePullPolicy.
   imagePullPolicy: ""
   # Bump on EVERY reseal of deploy/sealed-secrets/handoff-mcp-secret.yaml, in the
   # SAME commit. It feeds checksum/handoff-secret, which is the only thing that
@@ -1881,7 +1877,7 @@ consumerRegistrationRbac:
 customHostnameApi:
   enabled: false
   image: ghcr.io/izzywdev/fuzeinfra/custom-hostname-api
-  tag: latest
+  tag: sha-d83944d
   replicas: 1
   port: 8080
   imagePullSecrets: []
@@ -2001,7 +1997,7 @@ alertSessionDispatcher:
   paused: false
   # First enable runs dry: decisions are logged, nothing is spawned.
   dryRun: true
-  image: python:3.12-slim
+  image: python:3.12.16-slim-trixie
   imagePullPolicy: ""
   # Bump on every reseal of the sealed secret, in the same commit (#589).
   secretRotation: "0"
@@ -2083,10 +2079,9 @@ longhorn:
 selfHealMetrics:
   enabled: false
   image: ghcr.io/izzywdev/fuzeinfra/selfheal-metrics-exporter
-  tag: latest
+  tag: sha-a29397f
   imagePullSecrets: []
-  # Empty = inherit global.imagePullPolicy. Set Always in any overlay still on
-  # the floating `latest` tag, or a node that cached it never sees a rebuild.
+  # Empty = inherit global.imagePullPolicy.
   imagePullPolicy: ""
   port: 9109
 
@@ -2122,7 +2117,7 @@ selfHealMetrics:
 runnerObservability:
   enabled: false
   image: ghcr.io/fuzeone/fuzeinfra/runner-observability-exporter
-  tag: latest
+  tag: sha-5893209
   imagePullPolicy: Always
   imagePullSecrets: []
   port: 9120

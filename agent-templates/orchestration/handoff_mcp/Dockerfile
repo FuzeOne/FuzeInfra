@@ -7,7 +7,7 @@
 # secrets). See deploy/handoff-mcp.yaml.
 #
 #   docker build -f orchestration/handoff_mcp/Dockerfile -t <registry>/agent-handoff:dev .   # context = agent-templates/
-FROM python:3.12-slim
+FROM python:3.12.16-slim-trixie
 
 WORKDIR /app
 COPY orchestration/handoff_mcp/requirements.txt ./requirements.txt
