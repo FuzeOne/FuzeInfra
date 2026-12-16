@@ -242,6 +242,8 @@ prometheus:
   # retained by this chart; the cleanup workflow removes them from the cluster.
   pvcName: fuzeinfra-prometheus-data-v3
   activeVolumeName: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
+  # Bootstrap size only. Longhorn updates the PV capacity after a PVC expansion.
+  pvCapacity: 40Gi
   # Let downstream apps ship Prometheus alert/recording rules from their own
   # namespaces via ConfigMaps labeled `prometheus_rule: "1"`.
   ruleSidecar:
