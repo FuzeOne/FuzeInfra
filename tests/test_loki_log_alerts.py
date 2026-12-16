@@ -219,7 +219,7 @@ def test_own_namespace_selectors_name_real_workloads(prod):
 
 
 def test_journal_job_and_mounts_move_together(prod):
-    alloy = _by(prod, "DaemonSet", "fuzeinfra-promtail")["spec"]["template"]["spec"]
+    alloy = _by(prod, "DaemonSet", "fuzeinfra-alloy")["spec"]["template"]["spec"]
     mounts = {m["mountPath"] for c in alloy["containers"] for m in c["volumeMounts"]}
     assert {"/var/log/journal", "/run/log/journal", "/etc/machine-id"} <= mounts
     assert "/var/lib/alloy" in mounts
@@ -228,7 +228,7 @@ def test_journal_job_and_mounts_move_together(prod):
     off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "alloy.journal.enabled=false")
     cfg = _by(off, "ConfigMap", "fuzeinfra-alloy-config")["data"]["config.alloy"]
     assert 'loki.source.journal "journal"' not in cfg
-    ds = _by(off, "DaemonSet", "fuzeinfra-promtail")["spec"]["template"]["spec"]
+    ds = _by(off, "DaemonSet", "fuzeinfra-alloy")["spec"]["template"]["spec"]
     assert "/var/log/journal" not in {m["mountPath"] for c in ds["containers"] for m in c["volumeMounts"]}
 
 
