@@ -34,7 +34,8 @@ SUCCESS = '{"status":"success","data":{"name":"20261004T032000Z-abc"}}'
 def _snapshot_script(extra=()):
     out = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-         "-f", str(CHART / "values-contabo.yaml"), *extra],
+         "-f", str(CHART / "values-contabo.yaml"),
+         "--set", "backups.volumes.prometheus.enabled=true", *extra],
         capture_output=True, text=True, check=True).stdout
     job = next(d for d in yaml.safe_load_all(out)
                if d and d["metadata"]["name"] == "fuzeinfra-backup-prometheus")
