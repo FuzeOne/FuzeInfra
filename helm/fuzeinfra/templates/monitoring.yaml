@@ -94,7 +94,7 @@ metadata:
     argocd.argoproj.io/sync-options: Prune=false
 spec:
   capacity:
-    storage: {{ $.Values.prometheus.storage | quote }}
+    storage: {{ $.Values.prometheus.pvCapacity | default $.Values.prometheus.storage | quote }}
   accessModes: ["ReadWriteOnce"]
   volumeMode: Filesystem
   persistentVolumeReclaimPolicy: Retain
