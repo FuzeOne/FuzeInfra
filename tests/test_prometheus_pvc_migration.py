@@ -51,6 +51,7 @@ def test_only_one_prometheus_claim_and_longhorn_volume_are_declared(rendered_cha
     ]
     pv = _by(rendered_chart, "PersistentVolume", prometheus_values["activeVolumeName"])
     assert pv["spec"]["csi"]["volumeHandle"] == prometheus_values["activeVolumeName"]
+    assert pv["spec"]["capacity"]["storage"] == prometheus_values["pvCapacity"]
     assert pv["spec"]["claimRef"]["name"] == prometheus_values["pvcName"]
     assert not {"fuzeinfra-prometheus-data-v2", "fuzeinfra-prometheus-data"} & {
         d["metadata"]["name"] for d in rendered_chart if d["kind"] == "PersistentVolumeClaim"
