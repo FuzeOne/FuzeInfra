@@ -17,7 +17,10 @@
 # WHAT IT SYNCS (deploy/longhorn-system/):
 #   * longhorn-s3-credentials.yaml  — the SealedSecret `longhorn-s3` (produced
 #     OFFLINE by a human from the *.template; absent until then — see the README).
-#   * recurringjob-daily-backup.yaml — nightly backup of every Longhorn volume.
+#   * recurringjob-daily-backup.yaml and recurringjob-hourly-incremental.yaml
+#     — nightly and hourly incremental backups.
+#   * observability-replica-settings.yaml — keep active observability PVCs at
+#     two Longhorn replicas.
 #   (`*.template` files are ignored by Argo's directory reader.)
 #
 # PREREQUISITES — do in this order:

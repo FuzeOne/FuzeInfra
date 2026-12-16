@@ -11,8 +11,7 @@
 # all-replicas-lost event (the 2026-09-07 class), not just single-node loss.
 #
 # Scheduling: 04:40 UTC, deliberately clear of the logical DB-dump window
-# (02:00–03:00) and the Prometheus TSDB snapshot (03:20) in
-# helm/fuzeinfra/values-contabo.yaml, so backup I/O does not pile onto the
+# (02:00–03:00), so backup I/O does not pile onto the
 # durable nodes' disks all at once (those three nodes also serve etcd + the
 # monitoring stack; disk starvation there has caused cluster-wide outages —
 # see docs/runbooks/api-floating-vip.md and the Longhorn over-provisioning note
