@@ -33,6 +33,12 @@ spec:
   # (immutable VCT) can drop a fresh blank local-path PVC + prune the Longhorn one,
   # destroying the DB data. Ignoring the VCT keeps Argo from ever touching storage.
   ignoreDifferences:
+    - group: ""
+      kind: PersistentVolume
+      name: pvc-91eba7c4-b0d2-45e6-837c-000d717b39b9
+      jsonPointers:
+        # Longhorn's CSI external-resizer owns the PV capacity after claim growth.
+        - /spec/capacity/storage
     - group: apps
       kind: StatefulSet
       # jsonPointers, NOT jqPathExpressions: RespectIgnoreDifferences reliably
