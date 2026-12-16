@@ -30,3 +30,10 @@ services:
   # nginx directly, so skip it in CI.
   nginx:
     profiles: ["reverse-proxy"]
+
+  # provectuslabs/kafka-ui on Docker Hub is rate-limited for unauthenticated
+  # pulls (429 Too Many Requests), causing docker-compose up to exit non-zero
+  # and aborting the entire CI service-start step.  Skip it in CI; Kafka
+  # broker connectivity is tested without the UI.
+  kafka-ui:
+    profiles: ["kafka-management-ui"]
