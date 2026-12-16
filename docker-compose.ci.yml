@@ -30,3 +30,10 @@ services:
   # nginx directly, so skip it in CI.
   nginx:
     profiles: ["reverse-proxy"]
+
+  # alloy (grafana/alloy) is not exercised by any CI test and Docker Hub
+  # rate-limits unauthenticated pulls from GitHub Actions shared runners,
+  # causing the pull to fail with "429 Too Many Requests" and aborting the
+  # entire docker-compose up.  Skip it in CI.
+  alloy:
+    profiles: ["log-collector"]
