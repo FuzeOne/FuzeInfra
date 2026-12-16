@@ -60,78 +60,10 @@ spec:
       targetPort: 9090
 ---
 {{- /*
-     Prometheus' TSDB volume is a STANDALONE PersistentVolumeClaim, deliberately NOT a
-     StatefulSet volumeClaimTemplate. This mirrors the Loki conversion (#773), for the
-     same two reasons plus one that was specific to this outage.
-
-     WHY NOT A StatefulSet:
-       1. Nothing here needs one. `replicas` is 1, the volume is ReadWriteOnce, the
-          Service is a plain ClusterIP (the `serviceName` headless governance was never
-          used), and single-binary Prometheus has no peers, no ordinals and no stable
-          network identity requirement. A StatefulSet bought this workload nothing.
-       2. A StatefulSet's .spec.volumeClaimTemplates is immutable, AND this chart's Argo
-          Application hides that field from the sync entirely (ignoreDifferences +
-          RespectIgnoreDifferences, argocd/applications/fuzeinfra-prod.yaml). That made
-          `prometheus.storage` INERT — exactly as it had made `loki.storage` inert. A
-          standalone PVC's spec.resources.requests.storage IS mutable (the `longhorn`
-          class sets allowVolumeExpansion: true), so `prometheus.storage` below is now
-          the real, enforced size: change it in Git, Argo applies it, Longhorn expands.
-
-     That STS ignoreDifferences rule is NOT Prometheus-specific — it is keyed on
-     `kind: StatefulSet` with no name, and postgres/mongodb/neo4j/kafka/elasticsearch/
-     redis/rabbitmq/chromadb/alertmanager all depend on it to protect real data
-     (2026-07-24 incident, in which Neo4j was LOST). It is left exactly as-is;
-     Prometheus simply stops being a StatefulSet and therefore stops being in its scope.
-
-     MIGRATION (2026-09-01) — WHY A FRESH VOLUME, NOT AN ADOPTION:
-     `fuzeinfra-prometheus-0` sat in ContainerCreating for NINE DAYS. The Longhorn
-     volume behind `data-fuzeinfra-prometheus-0` was itself healthy the whole time
-     (state=attached, robustness=healthy, 3 running replicas) — the failure was one
-     level down, a stale kernel mount on the attach node that pinned the block device:
-
-       MountVolume.MountDevice failed for volume "pvc-b9657c07-9224-4a82-bf9a-9dc28c8e543a":
-       rpc error: code = Internal desc = mount failed: exit status 32
-       mount: .../globalmount: /dev/longhorn/pvc-b9657c07-9224-4a82-bf9a-9dc28c8e543a
-       already mounted or mount point busy.      (x4458 over 6d7h)
-
-     A leaked mount is a property of THAT device on THAT node, so it cannot be fixed
-     from inside the chart and it does not clear on its own. For Loki, force-detaching
-     the volume, restarting the CSI plugin and deleting the pod all failed; declaring a
-     new claim — a different Longhorn volume, therefore a different device with no
-     leaked mount — is what actually worked, and that pod has run since with 0 restarts.
-
-     The cost is bounded and was worth paying: retention is 15d and the TSDB had already
-     been frozen for 9 of those days, so most of what the old volume holds has aged out
-     anyway, and the alternative is leaving the ENTIRE monitoring layer dark — with
-     Prometheus down there are no endpoints, so every rule in helm/fuzeinfra/rules/ is
-     inert, PVCFillingUp included.
-
-     Declaring a fresh PVC also means Git and the cluster can never disagree on a PVC's
-     IMMUTABLE fields (storageClassName, accessModes) — Argo creates it from exactly this
-     spec, whereas adopting a live claim whose spec differs would wedge the sync
-     permanently. The old claim is NOT deleted by this chart and must not be
-     auto-deleted: `data-fuzeinfra-prometheus-0` stays Bound (the `longhorn` class is
-     reclaimPolicy: Retain) so a human can mount it read-only to recover history, and
-     remove it plus its Longhorn volume once the new one is confirmed healthy.
-
-     MIGRATION 2 (2026-10-14) — ext4 CORRUPTION ON `fuzeinfra-prometheus-data`:
-     after the unclean reboot of fuze-core-2/3 (~2026-10-13 14:00) kubelet's mount-time
-     fsck of pvc-88752815 failed ("extent block passes checks, but checksum does not
-     match extent", inode 1179654, "RUN fsck MANUALLY") on every one of ~400 attempts
-     over 16h, while Longhorn reported attached/healthy with 3 running replicas — all
-     three carry the same damaged filesystem, so a replica rebuild cannot help, and the
-     Longhorn backup target is unconfigured (AVAILABLE=false), so there is no Longhorn
-     backup to revert to. The wedged pod held Argo's sync operation in "waiting for
-     healthy state of Deployment/fuzeinfra-prometheus" since 2026-10-05, which blocked
-     every later deploy. Same cure as above: declare a fresh claim (`prometheus.pvcName`)
-     and list the damaged one under `prometheus.retiredPvcs` so it is kept, not pruned.
-     The cost is the TSDB history on the old volume (<=15d retention); the nightly S3
-     snapshot (docs/backups-and-blobs.md §4) is the restore source if history matters.
-
-     Deletion protection: `helm.sh/resource-policy: keep` stops a Helm uninstall from
-     removing this claim, and Argo's `Prune=false` stops an Argo prune from removing it.
-     A chart change can disable Prometheus without destroying its volume. Shrinking
-     `storage` is rejected by the API server (expansion only) — that is intended.
+     Prometheus is a single-replica workload with one standalone TSDB PVC. Its
+     active PVC is pinned to the one Longhorn volume named in
+     prometheus.activeVolumeName. Older recovery volumes are not rendered by this
+     chart; this manifest defines only the active volume and claim.
 */}}
 apiVersion: v1
 kind: PersistentVolumeClaim
