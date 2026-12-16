@@ -152,49 +152,17 @@ spec:
   resources:
     requests:
       storage: {{ .Values.prometheus.storage }}
-{{- /*
-     RETIRED CLAIMS stay DECLARED (never mounted by any pod) instead of being dropped
-     from Git. Dropping one would leave Argo holding a live, Prune=false claim that
-     is in no manifest — a permanent "requires pruning" OutOfSync, which is exactly
-     what `deploy-prod`'s per-app Synced wait fails on. Declared + Prune=false +
-     Retain keeps the old Longhorn volume intact for e2fsck / forensics / S3 compare
-     until a human removes the entry (and then the claim and volume) on purpose.
-     The spec must match what the claim was created with (storageClassName and
-     accessModes are immutable), so these render through the same helper.
-*/}}
-{{- range .Values.prometheus.retiredPvcs }}
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ . }}
-  labels:
-    {{- include "fuzeinfra.labels" $ | nindent 4 }}
-    {{- include "fuzeinfra.selectorLabels" (dict "component" "prometheus" "root" $) | nindent 4 }}
-    fuzeinfra.io/retired: "true"
-  annotations:
-    helm.sh/resource-policy: keep
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  accessModes: ["ReadWriteOnce"]
-  {{- include "fuzeinfra.storageClass" $ | nindent 2 }}
-  resources:
-    requests:
-      # NOT prometheus.storage: growing the active volume must not also grow a
-      # retired one nobody mounts (and that may hold a damaged filesystem).
-      storage: {{ $.Values.prometheus.retiredPvcStorage | default "20Gi" }}
-{{- end }}
-{{- with .Values.prometheus.recoveryVolume }}
+{{- with .Values.prometheus.activeVolumeName }}
 ---
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: {{ $.Values.prometheus.activeVolumeName | quote }}
+  name: {{ . | quote }}
   annotations:
     argocd.argoproj.io/sync-options: Prune=false
 spec:
   capacity:
-    storage: {{ .size | quote }}
+    storage: {{ $.Values.prometheus.storage | quote }}
   accessModes: ["ReadWriteOnce"]
   volumeMode: Filesystem
   persistentVolumeReclaimPolicy: Retain
@@ -205,23 +173,7 @@ spec:
   csi:
     driver: driver.longhorn.io
     fsType: ext4
-    volumeHandle: {{ $.Values.prometheus.activeVolumeName | quote }}
----
-# Preserve the original claim and its data after switching to fresh storage.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ .originalClaim | quote }}
-  annotations:
-    helm.sh/resource-policy: keep
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  accessModes: ["ReadWriteOnce"]
-  storageClassName: longhorn
-  volumeName: {{ .originalVolume | quote }}
-  resources:
-    requests:
-      storage: {{ .size | quote }}
+    volumeHandle: {{ . | quote }}
 {{- end }}
 ---
 apiVersion: apps/v1
