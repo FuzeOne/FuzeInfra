@@ -1,8 +1,7 @@
-"""Prometheus' TSDB claim: one source of truth, retired claims kept, backup follows.
+"""Prometheus has exactly one managed TSDB claim and one active Longhorn volume.
 
-2026-10-14: fuzeinfra-prometheus-data had a corrupt ext4 that kubelet's mount-time
-fsck could not repair, wedging the pod and Argo's sync. The fix is a fresh claim
-(`prometheus.pvcName`) with the damaged one kept in `prometheus.retiredPvcs`.
+The fresh v3 claim is pinned to the active Longhorn volume. Older recovery data is
+removed through the approved cleanup workflow, not rendered as additional claims.
 Offline: helm template only.
 """
 
@@ -45,26 +44,17 @@ def test_deployment_mounts_the_active_claim(rendered_chart, prometheus_values):
     _by(rendered_chart, "PersistentVolumeClaim", claim)
 
 
-def test_previous_claims_are_kept_and_never_mounted(rendered_chart, prometheus_values):
-    previous_claims = set(prometheus_values["retiredPvcs"])
-    recovery = prometheus_values.get("recoveryVolume")
-    if recovery:
-        previous_claims.add(recovery["originalClaim"])
-
-    for name in previous_claims:
-        pvc = _by(rendered_chart, "PersistentVolumeClaim", name)
-        ann = pvc["metadata"]["annotations"]
-        assert ann["argocd.argoproj.io/sync-options"] == "Prune=false"
-        assert ann["helm.sh/resource-policy"] == "keep"
-
-    for doc in rendered_chart:
-        spec = doc.get("spec", {})
-        if doc["kind"] == "CronJob":
-            spec = spec["jobTemplate"]["spec"]
-        pod_spec = spec.get("template", {}).get("spec", {})
-        for volume in pod_spec.get("volumes", []):
-            claim = volume.get("persistentVolumeClaim", {}).get("claimName")
-            assert claim not in previous_claims, f"{doc['metadata']['name']} mounts {claim}"
+def test_only_one_prometheus_claim_and_longhorn_volume_are_declared(rendered_chart, prometheus_values):
+    assert [d for d in rendered_chart if d["kind"] == "PersistentVolumeClaim"
+            and d["metadata"]["name"].startswith("fuzeinfra-prometheus-data")] == [
+        _by(rendered_chart, "PersistentVolumeClaim", prometheus_values["pvcName"])
+    ]
+    pv = _by(rendered_chart, "PersistentVolume", prometheus_values["activeVolumeName"])
+    assert pv["spec"]["csi"]["volumeHandle"] == prometheus_values["activeVolumeName"]
+    assert pv["spec"]["claimRef"]["name"] == prometheus_values["pvcName"]
+    assert not {"fuzeinfra-prometheus-data-v2", "fuzeinfra-prometheus-data"} & {
+        d["metadata"]["name"] for d in rendered_chart if d["kind"] == "PersistentVolumeClaim"
+    }
 
 
 def test_backup_cronjob_follows_the_active_claim(rendered_chart, prometheus_values):
@@ -72,12 +62,3 @@ def test_backup_cronjob_follows_the_active_claim(rendered_chart, prometheus_valu
     vols = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["volumes"]
     claims = {v["persistentVolumeClaim"]["claimName"] for v in vols if "persistentVolumeClaim" in v}
     assert claims == {prometheus_values["pvcName"]}
-
-
-def test_retired_claims_do_not_follow_the_active_size(rendered_chart, prometheus_values):
-    """Increasing the active TSDB capacity must not expand the retired claims."""
-    active = _by(rendered_chart, "PersistentVolumeClaim", prometheus_values["pvcName"])
-    assert active["spec"]["resources"]["requests"]["storage"] == prometheus_values["storage"]
-    for name in prometheus_values["retiredPvcs"]:
-        retired = _by(rendered_chart, "PersistentVolumeClaim", name)
-        assert retired["spec"]["resources"]["requests"]["storage"] == "20Gi"
