@@ -272,11 +272,6 @@ volumeFsck:
   watchdog:
     enabled: true
     dryRun: true
-alloy:
-  # Keep the retired object for one GitOps sync to drain the immutable legacy selector.
-  legacyDaemonSet:
-    enabled: true
-
 grafana:
   serviceDashboards:
     api-vip-keepalived:

@@ -136,7 +136,17 @@
         }
       ]
     },
-    {"id": 6, "title": "Recent cluster traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "gridPos": {"x": 0, "y": 30, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name != \"\" }", "limit": 30}]}
+    {"id": 6, "title": "Recent cluster traces", "type": "traces", "datasource": {"type": "tempo", "uid": "fuzeinfra-tempo"}, "gridPos": {"x": 0, "y": 30, "w": 24, "h": 9}, "targets": [{"refId": "A", "queryType": "traceql", "query": "{ resource.service.name != \"\" }", "limit": 30}]},
+    {
+      "datasource": {"type": "prometheus", "uid": "${prometheus_datasource}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"fillOpacity": 8, "lineWidth": 1}, "unit": "short"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 39},
+      "id": 7,
+      "options": {"legend": {"calcs": [], "displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "title": "Ready Pods by Namespace",
+      "type": "timeseries",
+      "targets": [{"datasource": {"type": "prometheus", "uid": "${prometheus_datasource}"}, "expr": "sum by (namespace) (kube_pod_status_ready{namespace=~\"$namespace\",condition=\"true\"})", "legendFormat": "{{ namespace }}", "refId": "A"}]
+    }
   ],
   "refresh": "30s",
   "schemaVersion": 39,
@@ -150,6 +160,16 @@
         "multi": false,
         "name": "loki_datasource",
         "query": "loki",
+        "refresh": 1,
+        "type": "datasource"
+      },
+      {
+        "current": {},
+        "hide": 0,
+        "label": "Prometheus",
+        "multi": false,
+        "name": "prometheus_datasource",
+        "query": "prometheus",
         "refresh": 1,
         "type": "datasource"
       },
@@ -210,5 +230,5 @@
   "timezone": "browser",
   "title": "Logs Explorer",
   "uid": "fuzeinfra-logs",
-  "version": 2
+  "version": 3
 }
