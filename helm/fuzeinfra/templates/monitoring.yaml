@@ -951,6 +951,48 @@ spec:
 {{- $identities = append $identities (dict "name" "fuzeinfra-promtail" "component" "promtail" "wave" "-2" "retired" true) -}}
 {{- end -}}
 {{- $identities = append $identities (dict "name" "fuzeinfra-alloy" "component" "alloy" "wave" "0" "retired" false) -}}
+{{- if .Values.alloy.legacyDaemonSet.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fuzeinfra-alloy-legacy-drain
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: HookSucceeded,BeforeHookCreation
+  labels:
+    {{- include "fuzeinfra.labels" $root | nindent 4 }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "fuzeinfra.labels" $root | nindent 8 }}
+    spec:
+      serviceAccountName: fuzeinfra-monitoring
+      restartPolicy: Never
+      containers:
+        - name: wait-for-legacy-pods
+          image: {{ .Values.alloy.legacyDaemonSet.kubectlImage }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" $root }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              while :; do
+                pods="$(kubectl -n "$POD_NAMESPACE" get pods -l 'app.kubernetes.io/name=promtail,app.kubernetes.io/instance={{ $root.Release.Name }}' -o name)"
+                [ -n "$pods" ] || break
+                echo "Waiting for legacy Alloy pods to terminate: $pods"
+                sleep 2
+              done
+{{- end }}
 {{- range $identity := $identities }}
 ---
 apiVersion: apps/v1
