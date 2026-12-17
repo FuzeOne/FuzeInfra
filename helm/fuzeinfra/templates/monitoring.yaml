@@ -945,7 +945,7 @@ spec:
 
 {{- /* ===================== Grafana Alloy (DaemonSet) ===================== */ -}}
 {{- if .Values.alloy.enabled }}
-{{- $root := . -}}
+{{- $root := . }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
