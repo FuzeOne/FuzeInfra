@@ -945,26 +945,38 @@ spec:
 
 {{- /* ===================== Grafana Alloy (DaemonSet) ===================== */ -}}
 {{- if .Values.alloy.enabled }}
+{{- $root := . -}}
+{{- $identities := list -}}
+{{- if .Values.alloy.legacyDaemonSet.enabled -}}
+{{- $identities = append $identities (dict "name" "fuzeinfra-promtail" "component" "promtail" "wave" "-2" "retired" true) -}}
+{{- end -}}
+{{- $identities = append $identities (dict "name" "fuzeinfra-alloy" "component" "alloy" "wave" "0" "retired" false) -}}
+{{- range $identity := $identities }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  # Keep this resource name and selector for the initial in-place migration:
-  # DaemonSet selectors are immutable, and replacing the identity would briefly
-  # run both collectors on each node (duplicate log ingestion).
-  name: fuzeinfra-promtail
+  name: {{ $identity.name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $identity.wave | quote }}
   labels:
-    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.labels" $root | nindent 4 }}
 spec:
   selector:
     matchLabels:
-      {{- include "fuzeinfra.selectorLabels" (dict "component" "promtail" "root" $) | nindent 6 }}
+      {{- include "fuzeinfra.selectorLabels" (dict "component" $identity.component "root" $root) | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "fuzeinfra.labels" . | nindent 8 }}
-        {{- include "fuzeinfra.selectorLabels" (dict "component" "promtail" "root" $) | nindent 8 }}
+        {{- include "fuzeinfra.labels" $root | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" $identity.component "root" $root) | nindent 8 }}
     spec:
+      {{- if $identity.retired }}
+      # Stop the old DaemonSet in wave -2 before Alloy starts in wave 0.
+      # No node carries this label. Remove this temporary identity after rollout.
+      nodeSelector:
+        fuzeinfra.io/promtail-retired: "true"
+      {{- end }}
       serviceAccountName: fuzeinfra-monitoring
       # Alloy is a per-node log-collection agent, not chart workload: it must
       # run on EVERY node regardless of what else that node is dedicated to.
@@ -980,8 +992,8 @@ spec:
       # copies before the main container starts to preserve both cursors.
       initContainers:
         - name: split-legacy-positions
-          image: {{ .Values.alloy.image }}
-          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          image: {{ $root.Values.alloy.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" $root }}
           command:
             - /bin/sh
             - -ec
@@ -996,8 +1008,8 @@ spec:
               mountPath: /run/promtail
       containers:
         - name: alloy
-          image: {{ .Values.alloy.image }}
-          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          image: {{ $root.Values.alloy.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" $root }}
           args: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
           env:
             - name: HOSTNAME
@@ -1017,7 +1029,7 @@ spec:
             - name: containers
               mountPath: /var/lib/docker/containers
               readOnly: true
-            {{- if .Values.alloy.journal.enabled }}
+            {{- if $root.Values.alloy.journal.enabled }}
             # Read by the `journal` source (configmaps-monitoring.yaml). Both
             # journald locations are mounted because which one holds the journal
             # depends on the node's Storage= setting.
@@ -1048,7 +1060,7 @@ spec:
         - name: containers
           hostPath:
             path: /var/lib/docker/containers
-        {{- if .Values.alloy.journal.enabled }}
+        {{- if $root.Values.alloy.journal.enabled }}
         # No hostPath `type` on journal and machine-id mounts, so nothing is
         # nothing is created or type-checked on the host. machine-id is needed
         # because with `path` unset the journal reader opens LOCAL journals only,
@@ -1063,6 +1075,7 @@ spec:
           hostPath:
             path: /etc/machine-id
         {{- end }}
+{{- end }}
 {{- end }}
 
 {{- /* ===================== Node Exporter (DaemonSet) ===================== */ -}}

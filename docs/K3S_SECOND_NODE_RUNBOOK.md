@@ -261,6 +261,11 @@ nodes automatically the moment they join.
 | **Grafana dashboards** | `kubernetes-nodes.json`, `cluster-overview.json` | Built-in dashboards use aggregate queries that scale to any number of nodes. New node appears automatically. |
 | **ArgoCD** | No per-node registration needed | ArgoCD manages apps, not nodes. The existing `fuzeinfra-prod.yaml` Application syncs the Helm chart cluster-wide; DaemonSets land on new nodes on the next sync (within minutes). |
 
+During the Promtail-to-Alloy resource rename, the old DaemonSet is first
+unscheduled in Argo CD wave `-2`. Alloy starts in wave `0` after the old pods
+are gone. Keep the retired DaemonSet entry until Alloy is healthy on every node,
+then remove that entry in a follow-up GitOps change.
+
 ### 5a. Post-join monitoring verification
 
 Run these after a new node joins to confirm the monitoring stack picked it up.
@@ -268,7 +273,7 @@ Replace `<node-name>` with the actual node name (e.g. `mendys-worker-1`).
 
 ```bash
 # 1. Alloy pod scheduled on the new node
-kubectl get pods -n fuzeinfra -l app.kubernetes.io/instance=fuzeinfra,app.kubernetes.io/name=promtail -o wide
+kubectl get pods -n fuzeinfra -l app.kubernetes.io/instance=fuzeinfra,app.kubernetes.io/name=alloy -o wide
 # Expect: one Running pod per node, including <node-name>
 
 # 2. node-exporter pod scheduled on the new node
@@ -310,7 +315,7 @@ and Prometheus alerting rules without editing FuzeInfra:
 - [ ] Stateless services prefer/land on `node2`.
 - [ ] Firewall allows only the required ports, sourced to the other node's IP.
 - [ ] (If public-IP nodes) WireGuard backend active (`ip link show flannel-wg`).
-- [ ] Alloy pod running on new node (`kubectl get pods -n fuzeinfra -l app.kubernetes.io/instance=fuzeinfra,app.kubernetes.io/name=promtail -o wide`).
+- [ ] Alloy pod running on new node (`kubectl get pods -n fuzeinfra -l app.kubernetes.io/instance=fuzeinfra,app.kubernetes.io/name=alloy -o wide`).
 - [ ] node-exporter pod running on new node (`kubectl get pods -n fuzeinfra -l component=node-exporter -o wide`).
 - [ ] New node visible in Grafana "Kubernetes Nodes" dashboard.
 - [ ] New node's logs queryable in Grafana Loki (`{node_name="<node-name>"}`).
