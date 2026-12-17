@@ -15,7 +15,7 @@
 #      modules/contabo-k3s-node enable_longhorn_prereqs=true; Longhorn's
 #      iscsi/nfs installation DaemonSets for LIVE nodes).
 #   2. Run longhorn-environment-check.sh (read-only) — confirm all nodes pass.
-#   3. Confirm ≥3 DURABLE (non-elastic) schedulable nodes for 3-replica anti-affinity.
+#   3. Confirm ≥2 DURABLE (non-elastic) schedulable nodes for two-replica anti-affinity.
 #
 # Turn on `automated{prune,selfHeal}` only AFTER a proven-stable manual install
 # (a deliberate follow-up PR) — auto-syncing a privileged CSI DaemonSet before the
@@ -61,8 +61,10 @@ spec:
         # --- Node data dir (must match the prereq mkdir in cloud-init) ---
         defaultSettings:
           defaultDataPath: /var/lib/longhorn
-          # 3 replicas across DISTINCT nodes. Soft anti-affinity OFF = hard spread.
-          defaultReplicaCount: 3
+          # Two replicas across DISTINCT nodes. Soft anti-affinity OFF = hard spread.
+          defaultReplicaCount: 2
+          # Hard ceiling for each new volume; GitOps volume policy updates existing volumes.
+          snapshotMaxCount: 2
           replicaSoftAntiAffinity: false
           # Keep disk-level soft anti-affinity enabled. Longhorn's replica
           # scheduling bug after node outages (issue #10210) was backported
@@ -89,10 +91,8 @@ spec:
           # storageMinimalAvailablePercentage below, which is unchanged and still
           # halts scheduling on genuine disk pressure.
           #
-          # This is a ceiling, not a target. The structural fix is a third healthy
-          # durable node (mendys-worker-1 has been NotReady since 2026-09-02, so
-          # only two disks are usable and replicaSoftAntiAffinity=false means a
-          # 3-replica volume is unsatisfiable). Revisit once it is back.
+          # This is a ceiling, not a target. Two-replica volumes require two
+          # healthy durable nodes with Longhorn disks and hard anti-affinity.
           #
           # !! defaultSettings ONLY APPLIES ON FIRST INSTALL. Longhorn keeps live
           # values in settings.longhorn.io CRDs and the chart does NOT overwrite
@@ -142,7 +142,7 @@ spec:
           #     replica-auto-balance --type=merge -p '{"value":"least-effort"}'
           replicaAutoBalance: least-effort
         # --- S3 backupstore (Contabo Object Storage) ------------------------
-        # Replication (defaultReplicaCount: 3 above) protects against NODE loss.
+        # Replication (defaultReplicaCount: 2 above) protects against NODE loss.
         # It does NOT protect against volume corruption or an all-replicas-lost
         # event (the 2026-09-07 class, when fuzeinfra-prometheus-data went
         # faulted with zero recoverable replicas). `defaultBackupStore` wires the
@@ -210,7 +210,7 @@ spec:
         # is skipped on the server nodes (see that file).
         persistence:
           defaultClass: true
-          defaultClassReplicaCount: 3
+          defaultClassReplicaCount: 2
           reclaimPolicy: Retain
         # Trim footprint on the memory-constrained control-plane.
         csi:

@@ -19,8 +19,9 @@
 #     OFFLINE by a human from the *.template; absent until then — see the README).
 #   * recurringjob-daily-backup.yaml and recurringjob-hourly-incremental.yaml
 #     — nightly and hourly incremental backups.
-#   * observability-replica-settings.yaml — keep active observability PVCs at
-#     two Longhorn replicas.
+#   * observability-replica-settings.yaml — enforce two replicas and a two
+#     snapshot limit for every Longhorn volume, and clean confirmed orphan data.
+#   * recurringjob-snapshots.yaml — daily snapshots with a two-snapshot rotation.
 #   (`*.template` files are ignored by Argo's directory reader.)
 #
 # PREREQUISITES — do in this order:
