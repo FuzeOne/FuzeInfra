@@ -945,80 +945,26 @@ spec:
 
 {{- /* ===================== Grafana Alloy (DaemonSet) ===================== */ -}}
 {{- if .Values.alloy.enabled }}
-{{- $root := . -}}
-{{- $identities := list -}}
-{{- if .Values.alloy.legacyDaemonSet.enabled -}}
-{{- $identities = append $identities (dict "name" "fuzeinfra-promtail" "component" "promtail" "wave" "-2" "retired" true) -}}
-{{- end -}}
-{{- $identities = append $identities (dict "name" "fuzeinfra-alloy" "component" "alloy" "wave" "0" "retired" false) -}}
-{{- if .Values.alloy.legacyDaemonSet.enabled }}
----
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: fuzeinfra-alloy-legacy-drain
-  annotations:
-    argocd.argoproj.io/hook: Sync
-    argocd.argoproj.io/sync-wave: "-1"
-    argocd.argoproj.io/hook-delete-policy: HookSucceeded,BeforeHookCreation
-  labels:
-    {{- include "fuzeinfra.labels" $root | nindent 4 }}
-spec:
-  backoffLimit: 0
-  activeDeadlineSeconds: 600
-  template:
-    metadata:
-      labels:
-        {{- include "fuzeinfra.labels" $root | nindent 8 }}
-    spec:
-      serviceAccountName: fuzeinfra-monitoring
-      restartPolicy: Never
-      containers:
-        - name: wait-for-legacy-pods
-          image: {{ .Values.alloy.legacyDaemonSet.kubectlImage }}
-          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" $root }}
-          env:
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.namespace
-          command:
-            - /bin/sh
-            - -ec
-            - |
-              while :; do
-                pods="$(kubectl -n "$POD_NAMESPACE" get pods -l 'app.kubernetes.io/name=promtail,app.kubernetes.io/instance={{ $root.Release.Name }}' -o name)"
-                [ -n "$pods" ] || break
-                echo "Waiting for legacy Alloy pods to terminate: $pods"
-                sleep 2
-              done
-{{- end }}
-{{- range $identity := $identities }}
+{{- $root := . }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: {{ $identity.name }}
+  name: fuzeinfra-alloy
   annotations:
-    argocd.argoproj.io/sync-wave: {{ $identity.wave | quote }}
+    argocd.argoproj.io/sync-wave: "0"
   labels:
     {{- include "fuzeinfra.labels" $root | nindent 4 }}
 spec:
   selector:
     matchLabels:
-      {{- include "fuzeinfra.selectorLabels" (dict "component" $identity.component "root" $root) | nindent 6 }}
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "alloy" "root" $root) | nindent 6 }}
   template:
     metadata:
       labels:
         {{- include "fuzeinfra.labels" $root | nindent 8 }}
-        {{- include "fuzeinfra.selectorLabels" (dict "component" $identity.component "root" $root) | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "alloy" "root" $root) | nindent 8 }}
     spec:
-      {{- if $identity.retired }}
-      # Stop the old DaemonSet in wave -2 before Alloy starts in wave 0.
-      # No node carries this label. Remove this temporary identity after rollout.
-      nodeSelector:
-        fuzeinfra.io/promtail-retired: "true"
-      {{- end }}
       serviceAccountName: fuzeinfra-monitoring
       # Alloy is a per-node log-collection agent, not chart workload: it must
       # run on EVERY node regardless of what else that node is dedicated to.
@@ -1117,7 +1063,6 @@ spec:
           hostPath:
             path: /etc/machine-id
         {{- end }}
-{{- end }}
 {{- end }}
 
 {{- /* ===================== Node Exporter (DaemonSet) ===================== */ -}}

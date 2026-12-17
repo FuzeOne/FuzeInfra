@@ -261,10 +261,10 @@ nodes automatically the moment they join.
 | **Grafana dashboards** | `kubernetes-nodes.json`, `cluster-overview.json` | Built-in dashboards use aggregate queries that scale to any number of nodes. New node appears automatically. |
 | **ArgoCD** | No per-node registration needed | ArgoCD manages apps, not nodes. The existing `fuzeinfra-prod.yaml` Application syncs the Helm chart cluster-wide; DaemonSets land on new nodes on the next sync (within minutes). |
 
-During the Promtail-to-Alloy resource rename, the old DaemonSet is first
-unscheduled in Argo CD wave `-2`. Alloy starts in wave `0` after the old pods
-are gone. Keep the retired DaemonSet entry until Alloy is healthy on every node,
-then remove that entry in a follow-up GitOps change.
+The production Promtail-to-Alloy migration is complete. `fuzeinfra-alloy` is the
+only active log-collector DaemonSet and should have one ready pod on each node.
+The `/run/promtail` host path remains mounted only so Alloy can import any
+leftover Promtail cursor file on a node; there is no Promtail workload.
 
 ### 5a. Post-join monitoring verification
 
