@@ -272,16 +272,21 @@ volumeFsck:
   watchdog:
     enabled: true
     dryRun: true
+alloy:
+  # Keep the retired object for one GitOps sync to drain the immutable legacy selector.
+  legacyDaemonSet:
+    enabled: true
+
 grafana:
   serviceDashboards:
     api-vip-keepalived:
       namespace: fuzeinfra
       podRegex: "fuzeinfra-api-vip-keepalived(-[a-z0-9]+)*"
       otelName: "api-vip-keepalived"
-    promtail:
+    alloy:
       namespace: fuzeinfra
-      podRegex: "fuzeinfra-promtail(-[a-z0-9]+)*"
-      otelName: "promtail"
+      podRegex: "fuzeinfra-alloy(-[a-z0-9]+)*"
+      otelName: "alloy"
     node-exporter:
       namespace: fuzeinfra
       podRegex: "fuzeinfra-node-exporter(-[a-z0-9]+)*"
