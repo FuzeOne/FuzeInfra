@@ -554,19 +554,44 @@ kafkaUi:
 #      commit it, let Argo sync.
 #   3. Flip loki.s3.enabled -> true here, commit, let Argo sync.
 loki:
-  # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
-  # durable nodes, so Longhorn registers node.longhorn.io objects only there;
-  # a stateful pod scheduled onto an ephemeral elastic node can NEVER attach
-  # its volume (FailedAttachVolume: node.longhorn.io "..." not found).
-  # ALSO pinned to the monitoring node (fuzeinfra.io/role=monitoring, applied by
-  # scripts/label-durable-nodes.sh). That node is designated the LOWEST-priority
-  # holder of the API floating VIP, so heavy TSDB/chunk I/O never shares a disk
-  # with the etcd that is actively serving the API. On 2026-09-06 Loki sat on the
-  # API node, starved etcd ("apply request took too long ... read-only range"),
-  # and the apiserver refused connections cluster-wide.
-  nodeSelector:
-    node.longhorn.io/create-default-disk: "true"
-    fuzeinfra.io/role: monitoring
+  # These elastic workers already mount v1 Longhorn volumes for Tempo. New
+  # elastic workers do not install iSCSI by default. Fall back to the existing
+  # monitoring core so Loki's write load stays off the primary API nodes.
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: fuzeinfra.io/pool
+              operator: In
+              values: [elastic]
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - fuzeinfra-prod-elastic-v2-89a375a8
+                - fuzeinfra-prod-elastic-v2-c056a22a
+        - matchExpressions:
+            - key: fuzeinfra.io/role
+              operator: In
+              values: [monitoring]
+            - key: node.longhorn.io/create-default-disk
+              operator: In
+              values: ["true"]
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - key: fuzeinfra.io/pool
+              operator: In
+              values: [elastic]
+  tolerations:
+    - key: fuzeinfra.io/elastic
+      operator: Equal
+      value: "true"
+      effect: PreferNoSchedule
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
   # 20Gi, not the 5Gi base default — and as of the Deployment conversion this
   # value is ENFORCED rather than aspirational.
   #
@@ -660,6 +685,28 @@ tempo:
 otelCollector:
   # The chart prefers separate nodes and keeps one receiver available during drains.
   replicas: 2
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: fuzeinfra.io/pool
+              operator: In
+              values: [elastic]
+        - matchExpressions:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Exists
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - key: fuzeinfra.io/pool
+              operator: In
+              values: [elastic]
+  tolerations:
+    - key: fuzeinfra.io/elastic
+      operator: Equal
+      value: "true"
+      effect: PreferNoSchedule
 
 # Scheduled DB backups → S3 (Contabo Object Storage). Bucket/endpoint wired for
 # prod; kept OFF until the `fuzeinfra-backups-s3` SealedSecret is committed.
