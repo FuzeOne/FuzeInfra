@@ -1,0 +1,28 @@
+{{- if .Values.observability.nestedApplications.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeinfra-monitoring
+  # Intentionally no resources finalizer: deleting this App-of-Apps must not
+  # cascade through child Application finalizers and delete workload data.
+  namespace: argocd
+spec:
+  project: fuzeinfra
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeInfra.git
+    targetRevision: main
+    path: helm/fuzeinfra-monitoring
+    helm:
+      valuesObject:
+        children:
+          automated: {{ .Values.observability.nestedApplications.childrenAutomated }}
+          prune: {{ .Values.observability.nestedApplications.childrenPrune }}
+          selfHeal: {{ .Values.observability.nestedApplications.childrenSelfHeal }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  # Keep this parent manual during the Application ownership handoff.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+{{- end }}

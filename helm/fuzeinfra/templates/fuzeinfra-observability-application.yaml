@@ -3,8 +3,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: fuzeinfra-observability
-  # Intentionally no resources finalizer: deleting this App-of-Apps must not
-  # cascade through child Application finalizers and delete workload data.
+  # Kept only for the staged handoff; no finalizer prevents cascading child deletion.
   namespace: argocd
 spec:
   project: fuzeinfra
@@ -21,10 +20,8 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
+  # Freeze the old parent so it cannot compete with the new parent during adoption.
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - ServerSideApply=true
 {{- end }}

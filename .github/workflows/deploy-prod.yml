@@ -99,7 +99,7 @@ jobs:
             -f helm/fuzeinfra/values-contabo.yaml \
             --namespace fuzeinfra \
             | kubeconform -strict -ignore-missing-schemas
-          helm template fuzeinfra helm/fuzeinfra-observability \
+          helm template fuzeinfra helm/fuzeinfra-monitoring \
             --namespace argocd \
             | kubeconform -strict -ignore-missing-schemas
           helm template fuzeinfra helm/fuzeinfra \
