@@ -87,7 +87,8 @@ def _render(values: str) -> list:
         # into Helm's "default" fallback (messaging.yaml guards Kafka's
         # advertised.listeners against it).
         ["helm", "template", "fuzeinfra", str(CHART),
-         "--namespace", "fuzeinfra", "-f", str(CHART / values)],
+         "--namespace", "fuzeinfra", "-f", str(CHART / values),
+         "--set", "observability.nestedApplications.renderLegacyComponents=true"],
         capture_output=True, text=True, check=True,
     ).stdout
     return [d for d in yaml.safe_load_all(out) if d]
