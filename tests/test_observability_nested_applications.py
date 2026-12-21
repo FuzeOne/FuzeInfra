@@ -155,10 +155,12 @@ def test_four_child_applications_and_workload_assignments() -> None:
 
 
 def test_root_application_creates_nested_parent_only_when_enabled() -> None:
+    # Render with base defaults only (no overlay values file) so that the
+    # children-automation defaults (false/false/false) are authoritative here.
+    # The CONTABO-overlay scenario (automated=true) is covered separately by
+    # test_production_values_create_tree_and_restore_child_automation.
     docs = _render(
         str(ROOT_CHART),
-        "-f",
-        str(CONTABO_VALUES),
         "--set",
         "observability.nestedApplications.enabled=true",
         "--namespace",
