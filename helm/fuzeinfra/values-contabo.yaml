@@ -1,8 +1,8 @@
-# Create the nested Application tree while legacy workloads remain rendered.
+# Keep the staged Application tree while child Applications adopt the workloads.
 observability:
   nestedApplications:
     enabled: true
-    renderLegacyComponents: true
+    renderLegacyComponents: false
     childrenAutomated: false
     childrenPrune: false
     childrenSelfHeal: false
