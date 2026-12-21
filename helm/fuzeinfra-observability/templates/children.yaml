@@ -32,15 +32,15 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: fuzeinfra
-{{- if $.Values.children.automated }}
   syncPolicy:
+{{- if $.Values.children.automated }}
     automated:
       prune: {{ $.Values.children.prune }}
       selfHeal: {{ $.Values.children.selfHeal }}
+{{- end }}
     syncOptions:
       - ServerSideApply=true
       - RespectIgnoreDifferences=true
-{{- end }}
 {{- if eq $group.values "core" }}
   ignoreDifferences:
     - group: ""

@@ -69,7 +69,15 @@ def _child(group: str) -> list[dict]:
 
 
 def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
-    legacy = _render(str(ROOT_CHART), "-f", str(CONTABO_VALUES), "--namespace", "fuzeinfra")
+    legacy = _render(
+        str(ROOT_CHART),
+        "-f",
+        str(CONTABO_VALUES),
+        "--set",
+        "observability.nestedApplications.enabled=false",
+        "--namespace",
+        "fuzeinfra",
+    )
     root = _render(
         str(ROOT_CHART),
         "-f",
@@ -113,7 +121,11 @@ def test_four_child_applications_and_workload_assignments() -> None:
         assert spec["sources"][0]["helm"]["valueFiles"][-1] == (
             f"$fuzeinfra/helm/fuzeinfra-observability/values/{group}.yaml"
         )
-        assert "syncPolicy" not in spec  # Safe until migration stage 3.
+        assert "automated" not in spec["syncPolicy"]
+        assert spec["syncPolicy"]["syncOptions"] == [
+            "ServerSideApply=true",
+            "RespectIgnoreDifferences=true",
+        ]
 
     expected_names = {
         "core": {
@@ -187,9 +199,21 @@ def test_root_application_creates_nested_parent_only_when_enabled() -> None:
     )
 
 
-def test_default_production_values_keep_the_legacy_owner() -> None:
+def test_production_values_create_tree_without_changing_legacy_workloads() -> None:
     docs = _render(str(ROOT_CHART), "-f", str(CONTABO_VALUES), "--namespace", "fuzeinfra")
     names = {_key(doc)[3] for doc in docs}
     assert "fuzeinfra-prometheus" in names
     assert "fuzeinfra-alloy" in names
-    assert "fuzeinfra-observability" not in names
+    parent = next(
+        doc for doc in docs
+        if doc.get("kind") == "Application"
+        and doc.get("metadata", {}).get("name") == "fuzeinfra-observability"
+    )
+    assert parent["spec"]["source"]["path"] == "helm/fuzeinfra-observability"
+    assert parent["spec"]["source"]["helm"]["valuesObject"]["children"] == {
+        "automated": False,
+        "prune": False,
+        "selfHeal": False,
+    }
+    assert "fuzeinfra-prometheus" in names
+    assert "fuzeinfra-alloy" in names
