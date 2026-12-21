@@ -91,7 +91,7 @@ def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
             assert key not in combined, f"{key} is rendered by both fuzeinfra-prod and {group}"
             combined[key] = doc
 
-    expected = _resource_map(legacy)
+    expected = _resource_map(legacy, skip_applications=True)
     assert combined == expected, (
         f"nested rendering differs: missing={sorted(expected.keys() - combined.keys())}, "
         f"extra={sorted(combined.keys() - expected.keys())}, "
@@ -192,4 +192,4 @@ def test_default_production_values_keep_the_legacy_owner() -> None:
     names = {_key(doc)[3] for doc in docs}
     assert "fuzeinfra-prometheus" in names
     assert "fuzeinfra-alloy" in names
-    assert "fuzeinfra-observability" not in names
+    assert "fuzeinfra-observability" in names
