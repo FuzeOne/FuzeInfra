@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  template:
+    metadata:
+      annotations:
+        fuzeone.io/application-forest-sha256: "f50f37ec1b05607c1682676116ee44cbde6bd98f533f7fc32f8da0b3a6355c70"
+    spec:
+      volumes:
+        - name: application-forest-extension
+          configMap:
+            name: argocd-application-forest
+      containers:
+        - name: argocd-server
+          volumeMounts:
+            - name: application-forest-extension
+              mountPath: /tmp/extensions
+              readOnly: true

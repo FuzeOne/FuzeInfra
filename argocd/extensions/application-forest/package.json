@@ -1,0 +1,19 @@
+{
+  "name": "fuzeinfra-application-forest",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Read-only system-level Argo CD Application topology extension",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "dagre": "0.8.5",
+    "react-flow-renderer": "9.7.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "react": "16.14.0",
+    "react-dom": "16.14.0"
+  }
+}

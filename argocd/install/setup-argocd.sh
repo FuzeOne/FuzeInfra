@@ -14,15 +14,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ARGOCD_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ENVIRONMENT="${1:-local}"
-# Pin Argo CD for reproducibility; bump deliberately.
-ARGOCD_VERSION="${ARGOCD_VERSION:-v2.13.3}"
+# Pin Argo CD for reproducibility; the extension bundle and install overlay are
+# built and verified against the live Contabo version.
+ARGOCD_VERSION="v3.4.4"
 
 command -v kubectl >/dev/null || { echo "kubectl not found"; exit 1; }
 
 echo "==> Installing Argo CD ${ARGOCD_VERSION} into namespace 'argocd'"
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -n argocd \
-  -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+kubectl apply -k "$ARGOCD_DIR/install/application-forest"
 
 echo "==> Waiting for Argo CD server to be ready"
 kubectl -n argocd rollout status deploy/argocd-server --timeout=300s

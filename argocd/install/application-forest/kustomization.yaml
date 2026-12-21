@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Argo CD currently runs v3.4.4 in Contabo production. Pin this upstream base
+# so a clean install and the live extension use the same React/API surface.
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.4.4/manifests/install.yaml
+
+configMapGenerator:
+  - name: argocd-application-forest
+    namespace: argocd
+    files:
+      - extension-application-forest.js
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+patches:
+  - path: argocd-server-extension-patch.yaml
+    target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: argocd-server
