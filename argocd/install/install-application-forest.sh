@@ -17,7 +17,7 @@ if [[ "$actual_image" != "$EXPECTED_IMAGE" ]]; then
   exit 1
 fi
 
-kubectl apply -k "$INSTALL_DIR"
+kubectl apply --server-side -k "$INSTALL_DIR"
 kubectl -n argocd patch deployment argocd-server --type=strategic \
   --patch-file "$INSTALL_DIR/argocd-server-extension-patch.yaml"
 kubectl -n argocd rollout status deployment/argocd-server --timeout=300s
