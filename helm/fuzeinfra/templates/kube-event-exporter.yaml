@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- /* =================== kube-event-exporter =================== */}}
 {{- /*
   Ships Kubernetes Events into Loki as {job="kube-events"} JSON lines.
@@ -150,4 +151,5 @@ spec:
         - name: config
           configMap:
             name: fuzeinfra-kube-event-exporter-config
+{{- end }}
 {{- end }}

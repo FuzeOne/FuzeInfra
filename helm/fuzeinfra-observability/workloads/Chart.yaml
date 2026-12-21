@@ -1,0 +1,7 @@
+apiVersion: v2
+name: fuzeinfra
+description: FuzeInfra observability workloads managed by nested Argo CD Applications
+# Keep the original chart name and release name so Helm helpers and resource labels stay unchanged.
+type: application
+version: 0.1.1
+appVersion: "0.3.0"

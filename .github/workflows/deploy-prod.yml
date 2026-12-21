@@ -72,6 +72,17 @@ jobs:
       - name: Helm lint (contabo values)
         run: helm lint helm/fuzeinfra -f helm/fuzeinfra/values-contabo.yaml
 
+      - name: Helm lint nested observability charts
+        run: |
+          set -euo pipefail
+          helm lint helm/fuzeinfra-observability
+          for group in core collectors exporters misc; do
+            helm lint helm/fuzeinfra-observability/workloads \
+              -f helm/fuzeinfra/values.yaml \
+              -f helm/fuzeinfra/values-contabo.yaml \
+              -f "helm/fuzeinfra-observability/values/${group}.yaml"
+          done
+
       - name: Install kubeconform
         run: |
           if ! command -v kubeconform &>/dev/null; then
@@ -83,10 +94,28 @@ jobs:
 
       - name: Helm template + kubeconform
         run: |
+          set -euo pipefail
           helm template fuzeinfra helm/fuzeinfra \
             -f helm/fuzeinfra/values-contabo.yaml \
             --namespace fuzeinfra \
             | kubeconform -strict -ignore-missing-schemas
+          helm template fuzeinfra helm/fuzeinfra-observability \
+            --namespace argocd \
+            | kubeconform -strict -ignore-missing-schemas
+          helm template fuzeinfra helm/fuzeinfra \
+            -f helm/fuzeinfra/values-contabo.yaml \
+            --set observability.nestedApplications.enabled=true \
+            --set observability.nestedApplications.renderLegacyComponents=false \
+            --namespace fuzeinfra \
+            | kubeconform -strict -ignore-missing-schemas
+          for group in core collectors exporters misc; do
+            helm template fuzeinfra helm/fuzeinfra-observability/workloads \
+              -f helm/fuzeinfra/values.yaml \
+              -f helm/fuzeinfra/values-contabo.yaml \
+              -f "helm/fuzeinfra-observability/values/${group}.yaml" \
+              --namespace fuzeinfra \
+              | kubeconform -strict -ignore-missing-schemas
+          done
 
       # Trigger an immediate ArgoCD sync via kubectl patch.
       # Requires KUBE_CONFIG secret (set by `terraform apply` in terraform/contabo/).

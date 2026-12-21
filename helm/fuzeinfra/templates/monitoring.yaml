@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- /* ===================== RBAC for Prometheus, Alloy SD, and dashboard sidecars ===================== */ -}}
 {{- if or .Values.prometheus.enabled .Values.alloy.enabled (and .Values.grafana.enabled .Values.grafana.dashboardSidecar.enabled) }}
 apiVersion: v1
@@ -1143,4 +1144,5 @@ spec:
         - name: root
           hostPath:
             path: /
+{{- end }}
 {{- end }}

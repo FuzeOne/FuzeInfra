@@ -1,0 +1,19 @@
+{{- $obsOwner := .Values.observability.owner | default "legacy" -}}
+{{- if and .Values.prometheus.enabled (or (eq $obsOwner "legacy") (eq $obsOwner "core")) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuzeinfra-prometheus-rules
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+data:
+  nodes.yml: |
+{{ .Files.Get "rules/nodes.yml" | indent 4 }}
+  kubernetes.yml: |
+{{ .Files.Get "rules/kubernetes.yml" | indent 4 }}
+  services.yml: |
+{{ .Files.Get "rules/services.yml" | indent 4 }}
+  storage.yml: |
+{{ .Files.Get "rules/storage.yml" | indent 4 }}
+{{- end }}

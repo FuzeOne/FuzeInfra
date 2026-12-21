@@ -1,0 +1,27 @@
+{{- $obsOwner := .Values.observability.owner | default "legacy" -}}
+{{- if and .Values.grafana.enabled (or (eq $obsOwner "legacy") (eq $obsOwner "core")) }}
+{{- range $path, $_ := $.Files.Glob "dashboards/**.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fuzeinfra.grafanaDashboardName" $path }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+data:
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- range $name, $service := .Values.grafana.serviceDashboards }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuzeinfra-grafana-dashboard-service-{{ $name }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+data:
+  {{ $name }}.json: |
+{{ tpl ($.Files.Get "dashboard-templates/service.json.tpl") (dict "name" $name "service" $service "namespace" $.Release.Namespace) | indent 4 }}
+{{- end }}
+{{- end }}

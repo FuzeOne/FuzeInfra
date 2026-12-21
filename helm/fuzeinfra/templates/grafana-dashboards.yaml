@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- if .Values.grafana.enabled }}
 {{- range $path, $_ := $.Files.Glob "dashboards/**.json" }}
 ---
@@ -22,5 +23,6 @@ metadata:
 data:
   {{ $name }}.json: |
 {{ tpl ($.Files.Get "dashboard-templates/service.json.tpl") (dict "name" $name "service" $service "namespace" $.Release.Namespace) | indent 4 }}
+{{- end }}
 {{- end }}
 {{- end }}

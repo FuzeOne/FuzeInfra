@@ -1,0 +1,7 @@
+apiVersion: v2
+name: fuzeinfra-observability
+description: Nested Argo CD Applications for the FuzeInfra observability workloads
+# This chart renders Application CRs only; workload charts are reconciled by the children.
+type: application
+version: 0.1.0
+appVersion: "0.3.0"

@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- /* =================== kube-state-metrics =================== */}}
 {{- if .Values.kubeStateMetrics.enabled }}
 ---
@@ -266,4 +267,5 @@ spec:
       {{- else }}
       {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
       {{- end }}
+{{- end }}
 {{- end }}

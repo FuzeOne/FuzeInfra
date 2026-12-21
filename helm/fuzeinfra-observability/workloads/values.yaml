@@ -1,0 +1,3 @@
+# Child Applications select exactly one owner group through their final values file.
+observability:
+  owner: none

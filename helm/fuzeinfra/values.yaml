@@ -667,6 +667,16 @@ rabbitmq:
 # -----------------------------------------------------------------------------
 # Monitoring & logging
 # -----------------------------------------------------------------------------
+# Nested App of Apps is opt-in. Until the staged migration is approved, the
+# existing fuzeinfra-prod Application remains the sole observability owner.
+observability:
+  nestedApplications:
+    enabled: false
+    renderLegacyComponents: true
+    childrenAutomated: false
+    childrenPrune: false
+    childrenSelfHeal: false
+
 prometheus:
   openCostScrape:
     enabled: false
