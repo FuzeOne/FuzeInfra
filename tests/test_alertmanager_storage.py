@@ -25,7 +25,9 @@ pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not i
 def _render(*args):
     out = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-         "-f", str(CHART / "values-contabo.yaml"), *args],
+         "-f", str(CHART / "values-contabo.yaml"),
+         "--set", "observability.nestedApplications.renderLegacyComponents=true",
+         *args],
         capture_output=True, text=True, check=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 

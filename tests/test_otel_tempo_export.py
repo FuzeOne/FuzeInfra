@@ -37,7 +37,9 @@ def render_prod_chart():
     def render(*options):
         out = subprocess.run(
             ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-             "-f", str(CHART / "values-contabo.yaml"), *options],
+             "-f", str(CHART / "values-contabo.yaml"),
+             "--set", "observability.nestedApplications.renderLegacyComponents=true",
+             *options],
             check=True, capture_output=True, text=True,
         ).stdout
         return {(doc["kind"], doc["metadata"]["name"]): doc

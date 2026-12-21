@@ -46,7 +46,8 @@ needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not i
 
 def _render(values_file: str, *set_args: str) -> list[dict]:
     cmd = ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-           "-f", str(CHART / values_file)]
+           "-f", str(CHART / values_file),
+           "--set", "observability.nestedApplications.renderLegacyComponents=true"]
     for arg in set_args:
         cmd += ["--set", arg]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
