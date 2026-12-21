@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  template:
+    metadata:
+      annotations:
+        fuzeone.io/application-forest-sha256: "dcafe0604152a8cf2be13c4bb2be64b76fecda9c2d03039f771a7c82ccee30d0"
+    spec:
+      volumes:
+        - name: application-forest-extension
+          configMap:
+            name: argocd-application-forest
+      containers:
+        - name: argocd-server
+          # Preserve the upstream v3.4.4 server hardening; the extension patch
+          # only adds a read-only static file mount.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: application-forest-extension
+              mountPath: /tmp/extensions
+              readOnly: true

@@ -1,0 +1,54 @@
+name: Application Forest extension
+
+on:
+  pull_request:
+    paths:
+      - "argocd/extensions/application-forest/**"
+      - "argocd/install/application-forest/**"
+      - "argocd/install/setup-argocd.sh"
+      - "argocd/install/install-application-forest.sh"
+      - ".github/workflows/application-forest.yml"
+  push:
+    branches: [main]
+    paths:
+      - "argocd/extensions/application-forest/**"
+      - "argocd/install/application-forest/**"
+      - "argocd/install/setup-argocd.sh"
+      - "argocd/install/install-application-forest.sh"
+      - ".github/workflows/application-forest.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-forest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: argocd/extensions/application-forest/package-lock.json
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.31.4
+      - name: Test and build extension
+        working-directory: argocd/extensions/application-forest
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Validate installer render and bundle checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          kubectl kustomize argocd/install/application-forest > "$RUNNER_TEMP/application-forest.yaml"
+          grep -q 'name: argocd-application-forest' "$RUNNER_TEMP/application-forest.yaml"
+          grep -q 'mountPath: /tmp/extensions' argocd/install/application-forest/argocd-server-extension-patch.yaml
+          bundle_sha="$(sha256sum argocd/install/application-forest/extension-application-forest.js | cut -d' ' -f1)"
+          grep -q "fuzeone.io/application-forest-sha256: \"${bundle_sha}\"" argocd/install/application-forest/argocd-server-extension-patch.yaml

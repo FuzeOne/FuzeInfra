@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+
+# Keep the extension artifact declarative and separate from Argo CD's own
+# installation. The installer patches only argocd-server so existing cluster
+# customization is preserved.
+
+configMapGenerator:
+  - name: argocd-application-forest
+    namespace: argocd
+    files:
+      - extension-application-forest.js
+
+generatorOptions:
+  disableNameSuffixHash: true

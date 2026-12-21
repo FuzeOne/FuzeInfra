@@ -14,8 +14,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ARGOCD_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ENVIRONMENT="${1:-local}"
-# Pin Argo CD for reproducibility; bump deliberately.
-ARGOCD_VERSION="${ARGOCD_VERSION:-v2.13.3}"
+# Pin Argo CD for reproducibility; the extension bundle and install overlay are
+# built and verified against the live Contabo version.
+ARGOCD_VERSION="v3.4.4"
 
 command -v kubectl >/dev/null || { echo "kubectl not found"; exit 1; }
 
@@ -26,6 +27,8 @@ kubectl apply -n argocd \
 
 echo "==> Waiting for Argo CD server to be ready"
 kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+
+"$SCRIPT_DIR/install-application-forest.sh"
 
 # -----------------------------------------------------------------------------
 # Tolerate the durable-node taint (fuzeinfra.io/durable=true:NoSchedule).
