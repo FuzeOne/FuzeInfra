@@ -1,5 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: argocd
 
 # Argo CD currently runs v3.4.4 in Contabo production. Pin this upstream base
 # so a clean install and the live extension use the same React/API surface.

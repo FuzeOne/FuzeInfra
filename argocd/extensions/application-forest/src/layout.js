@@ -11,7 +11,16 @@ function layoutForest(forest, options = {}) {
   const visibleKeys = new Set(allAppKeys.filter(key => !hidden.has(key)));
   const ownershipEdges = forest.edges.filter(edge => edge.type === "ownership" && edge.source.startsWith("app:") && edge.target.startsWith("app:"));
   const hierarchyEdges = forest.edges.filter(edge => edge.type === "hierarchy" && edge.source.startsWith("app:") && edge.target.startsWith("app:"));
-  const groups = focusKey ? [focusKey] : forest.roots;
+  const groups = focusKey ? [focusKey] : [...forest.roots];
+  if (!focusKey) {
+    const groupedKeys = new Set();
+    for (const root of groups) for (const key of selectSubtree(forest, root)) groupedKeys.add(key);
+    for (const key of allAppKeys) {
+      if (groupedKeys.has(key)) continue;
+      groups.push(key);
+      for (const member of selectSubtree(forest, key)) groupedKeys.add(member);
+    }
+  }
   const nodes = [];
   const edges = [];
   const renderedAppKeys = new Set();
@@ -42,7 +51,7 @@ function layoutForest(forest, options = {}) {
         position: { x: point.x - 113 + xOffset, y: point.y - 44 + 180 },
         sourcePosition: direction === "horizontal" ? "right" : "bottom",
         targetPosition: direction === "horizontal" ? "left" : "top",
-        data: { node, selected: key === selectedKey, collapsed: collapsed.has(key), searchMatch: !!searchQuery && node.name.toLowerCase().includes(searchQuery.toLowerCase()), isRoot: !node.parentKeys.some(parent => forest.apps.has(parent)) },
+        data: { node, direction, selected: key === selectedKey, collapsed: collapsed.has(key), searchMatch: !!searchQuery && node.name.toLowerCase().includes(searchQuery.toLowerCase()), isRoot: !node.parentKeys.some(parent => forest.apps.has(parent)) },
       });
     }
     for (const edge of ownershipEdges) {
@@ -56,7 +65,7 @@ function layoutForest(forest, options = {}) {
 
   if (showProjects) {
     const visibleProjects = [...forest.projects.values()].filter(project => [...forest.apps.values()].some(app => visibleKeys.has(app.key) && app.project === project.name));
-    visibleProjects.forEach((project, index) => nodes.push({ id: project.id, type: "project", position: { x: index * 244 + 18, y: 8 }, data: { project } }));
+    visibleProjects.forEach((project, index) => nodes.push({ id: project.id, type: "project", position: { x: index * 244 + 18, y: 8 }, data: { project, direction } }));
     for (const edge of forest.edges.filter(item => item.type === "project")) {
       const appKey = edge.target.slice(4);
       if (visibleKeys.has(appKey) && visibleProjects.some(project => project.id === edge.source)) edges.push({ id: edge.id, source: edge.source, target: edge.target, type: "smoothstep", style: { stroke: "#8b949e", strokeDasharray: "5 5" }, data: { relation: "project" } });
@@ -84,7 +93,7 @@ function layoutForest(forest, options = {}) {
     const childNode = childEdge ? nodes.find(node => node.id === childEdge.target) : null;
     const x = parentNode && childNode ? (parentNode.position.x + childNode.position.x) / 2 : (parentNode || childNode)?.position.x || 0;
     const y = parentNode && childNode ? (parentNode.position.y + childNode.position.y) / 2 : Math.max(90, (parentNode || childNode)?.position.y - 112 || 90);
-    nodes.push({ id: setNode.id, type: "applicationset", position: { x, y }, data: { set: setNode } });
+    nodes.push({ id: setNode.id, type: "applicationset", position: { x, y }, data: { set: setNode, direction } });
     for (const ownerEdge of parentEdges) {
       if (nodes.some(node => node.id === ownerEdge.source)) edges.push({ id: ownerEdge.id, source: ownerEdge.source, target: setNode.id, type: "smoothstep", arrowHeadType: "arrowclosed", style: { stroke: "#8250df" }, data: { relation: "applicationset" } });
     }

@@ -1,5 +1,5 @@
 import React from "react";
-import ReactFlow, { Background, Controls, MiniMap } from "react-flow-renderer";
+import ReactFlow, { Background, Controls, Handle, MiniMap, Position } from "react-flow-renderer";
 import { ancestry, buildApplicationForest } from "./graph.js";
 import { layoutForest } from "./layout.js";
 import ownCss from "./style.css";
@@ -40,10 +40,20 @@ function statusColor(health, sync) {
   return "#8c959f";
 }
 
+function NodeHandles({ direction = "vertical" }) {
+  const target = direction === "horizontal" ? Position.Left : Position.Top;
+  const source = direction === "horizontal" ? Position.Right : Position.Bottom;
+  const style = { opacity: 0, pointerEvents: "none" };
+  return h(React.Fragment, null,
+    h(Handle, { id: "target", type: "target", position: target, style }),
+    h(Handle, { id: "source", type: "source", position: source, style }));
+}
+
 function ApplicationNode({ data }) {
   const node = data.node;
   const color = statusColor(node.health, node.sync);
   return h("div", { className: `forest-app-node${data.selected ? " selected" : ""}${data.searchMatch ? " search-match" : ""}${data.isRoot ? " root" : ""}`, style: { borderLeftColor: color } },
+    h(NodeHandles, { direction: data.direction }),
     h("div", { className: "forest-node-title" }, node.name),
     h("div", { className: "forest-node-status" },
       h("span", { className: "forest-status-dot", style: { backgroundColor: color } }), `${node.health} · ${node.sync}`),
@@ -53,12 +63,13 @@ function ApplicationNode({ data }) {
 }
 
 function ApplicationSetNode({ data }) {
-  return h("div", { className: "forest-appset-node" }, h("span", { className: "forest-appset-icon" }, "▤"), h("span", null, data.set.name), h("small", null, "ApplicationSet"));
+  return h("div", { className: "forest-appset-node" }, h(NodeHandles, { direction: data.direction }), h("span", { className: "forest-appset-icon" }, "▤"), h("span", null, data.set.name), h("small", null, "ApplicationSet"));
 }
 
 function ProjectNode({ data }) {
   const project = data.project;
   return h("div", { className: `forest-project-node${project.visible ? "" : " unverified"}` },
+    h(NodeHandles, { direction: data.direction }),
     h("span", { className: "forest-project-icon" }, "◇"),
     h("span", null, project.name),
     project.visible ? null : h("small", null, "not visible"));
@@ -123,8 +134,7 @@ function DetailPanel({ forest, selectedKey, selectedProjectName, selectedSetKey,
       h("button", { onClick: () => onFocus(selectedKey) }, "Focus branch"),
       h("button", { onClick: () => onCollapse(selectedKey) }, forest.apps.get(selectedKey).children.length ? "Toggle subtree" : "No children")),
     violations.length ? h("div", { className: "forest-detail-violations" }, violations.map((item, index) => h("div", { key: `${item.type}-${index}`, className: "forest-violation" }, item.message))) : null,
-    node.children.length ? h("div", { className: "forest-child-list" }, h("h3", null, "Direct children"), node.children.map(key => h("button", { key, onClick: () => onFocus(key) }, forest.apps.get(key)?.name || key))) : null,
-    onNavigate ? null : null);
+    node.children.length ? h("div", { className: "forest-child-list" }, h("h3", null, "Direct children"), node.children.map(key => h("button", { key, onClick: () => onFocus(key) }, forest.apps.get(key)?.name || key))) : null);
 }
 
 function ApplicationForest() {

@@ -44,3 +44,22 @@ test("renders ApplicationSet nodes between parent and generated Applications", (
   assert.ok(layout.edges.some(edge => edge.source === "app:argocd/root" && edge.target === "appset:argocd/generator"));
   assert.ok(layout.edges.some(edge => edge.source === "appset:argocd/generator" && edge.target === "app:argocd/generated"));
 });
+
+test("renders Applications in rootless ownership cycles", () => {
+  const a = app("cycle-a", ["cycle-b"]);
+  const b = app("cycle-b", ["cycle-a"]);
+  const forest = buildApplicationForest([a, b]);
+  assert.deepEqual(forest.roots, []);
+  const layout = layoutForest(forest);
+  assert.deepEqual(new Set(layout.nodes.filter(node => node.type === "application").map(node => node.id)),
+    new Set(["app:argocd/cycle-a", "app:argocd/cycle-b"]));
+  assert.equal(layout.edges.filter(edge => edge.data.relation === "ownership").length, 2);
+});
+
+test("custom graph nodes expose handles in both layout directions", () => {
+  const forest = buildApplicationForest([app("root", ["leaf"]), app("leaf")]);
+  const vertical = layoutForest(forest);
+  const horizontal = layoutForest(forest, { direction: "horizontal" });
+  assert.ok(vertical.nodes.filter(node => node.type === "application").every(node => node.data.direction === "vertical"));
+  assert.ok(horizontal.nodes.filter(node => node.type === "application").every(node => node.data.direction === "horizontal"));
+});
