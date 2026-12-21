@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The nested observability charts must be a no-op manifest ownership split."""
 from __future__ import annotations
 
