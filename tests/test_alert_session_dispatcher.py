@@ -297,6 +297,7 @@ def render(overlay=None, extra=()):
     cmd = ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra"]
     if overlay:
         cmd += ["-f", str(CHART / overlay)]
+    cmd += ["--set", "observability.nestedApplications.renderLegacyComponents=true"]
     cmd += list(extra)
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 

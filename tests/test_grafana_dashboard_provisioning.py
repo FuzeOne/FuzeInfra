@@ -17,7 +17,8 @@ def rendered():
         pytest.skip("helm is required")
     result = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "-n", "fuzeinfra",
-         "-f", str(CHART / "values-contabo.yaml")],
+         "-f", str(CHART / "values-contabo.yaml"),
+         "--set", "observability.nestedApplications.renderLegacyComponents=true"],
         check=True, capture_output=True, text=True,
     )
     return [doc for doc in yaml.safe_load_all(result.stdout) if doc]

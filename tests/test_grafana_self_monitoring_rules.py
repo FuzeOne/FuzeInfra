@@ -29,6 +29,7 @@ def _rules_doc(overlay):
     cmd = ["helm", "template", "t", str(CHART), "-n", "fuzeinfra"]
     if overlay:
         cmd += ["-f", str(CHART / overlay)]
+    cmd += ["--set", "observability.nestedApplications.renderLegacyComponents=true"]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
     cm = next(
         d for d in yaml.safe_load_all(out)
@@ -103,7 +104,8 @@ def test_loki_rule_uses_loki_datasource_and_routes_critical(doc):
 
 def test_every_datasource_uid_exists_in_provisioning():
     out = subprocess.run(
-        ["helm", "template", "t", str(CHART), "-n", "fuzeinfra", "-f", str(CHART / "values-contabo.yaml")],
+        ["helm", "template", "t", str(CHART), "-n", "fuzeinfra", "-f", str(CHART / "values-contabo.yaml"),
+         "--set", "observability.nestedApplications.renderLegacyComponents=true"],
         capture_output=True, text=True, check=True,
     ).stdout
     cms = {d["metadata"]["name"]: d for d in yaml.safe_load_all(out) if d and d.get("kind") == "ConfigMap"}
@@ -116,7 +118,8 @@ def test_every_datasource_uid_exists_in_provisioning():
 
 def test_critical_alerts_reach_the_webhook_policy():
     out = subprocess.run(
-        ["helm", "template", "t", str(CHART), "-n", "fuzeinfra", "-f", str(CHART / "values-contabo.yaml")],
+        ["helm", "template", "t", str(CHART), "-n", "fuzeinfra", "-f", str(CHART / "values-contabo.yaml"),
+         "--set", "observability.nestedApplications.renderLegacyComponents=true"],
         capture_output=True, text=True, check=True,
     ).stdout
     cm = next(d for d in yaml.safe_load_all(out) if d and d.get("metadata", {}).get("name") == "fuzeinfra-grafana-alerting")

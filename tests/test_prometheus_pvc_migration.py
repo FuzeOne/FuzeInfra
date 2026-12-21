@@ -27,7 +27,8 @@ def prometheus_values():
 def rendered_chart():
     out = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-         "-f", str(CONTABO_VALUES)],
+         "-f", str(CONTABO_VALUES),
+         "--set", "observability.nestedApplications.renderLegacyComponents=true"],
         capture_output=True, text=True, check=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 
