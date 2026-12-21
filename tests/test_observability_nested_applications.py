@@ -121,7 +121,11 @@ def test_four_child_applications_and_workload_assignments() -> None:
         assert spec["sources"][0]["helm"]["valueFiles"][-1] == (
             f"$fuzeinfra/helm/fuzeinfra-observability/values/{group}.yaml"
         )
-        assert "syncPolicy" not in spec  # Safe until migration stage 3.
+        assert "automated" not in spec["syncPolicy"]
+        assert spec["syncPolicy"]["syncOptions"] == [
+            "ServerSideApply=true",
+            "RespectIgnoreDifferences=true",
+        ]
 
     expected_names = {
         "core": {
