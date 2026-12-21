@@ -1,7 +1,7 @@
-# Keep the live single-Application owner until the staged migration is approved.
+# Create the nested Application tree while legacy workloads remain rendered.
 observability:
   nestedApplications:
-    enabled: false
+    enabled: true
     renderLegacyComponents: true
     childrenAutomated: false
     childrenPrune: false
