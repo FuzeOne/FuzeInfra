@@ -19,8 +19,11 @@ sync, patch, or delete operations.
   SHA-256 Pod template annotation. A changed bundle therefore triggers an
   Argo server rollout without a stale ConfigMap reference.
 
-The installation overlay is pinned to the currently installed Argo CD release
-and mounts the extension file read-only at `/tmp/extensions`. Argo CD loads
+The Kustomize overlay manages the extension ConfigMap. The standalone
+`argocd/install/install-application-forest.sh` installer verifies the live
+server is exactly Argo CD v3.4.4, applies that ConfigMap, and strategically
+patches only `argocd-server` to mount the bundle read-only at `/tmp/extensions`.
+It preserves unrelated Argo CD settings and workloads. Argo CD loads
 `extension*.js` files from that directory and exposes the system-level
 registration API. The extension appears in the sidebar as **Application
 Forest**.

@@ -22,10 +22,13 @@ command -v kubectl >/dev/null || { echo "kubectl not found"; exit 1; }
 
 echo "==> Installing Argo CD ${ARGOCD_VERSION} into namespace 'argocd'"
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -k "$ARGOCD_DIR/install/application-forest"
+kubectl apply -n argocd \
+  -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 
 echo "==> Waiting for Argo CD server to be ready"
 kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+
+"$SCRIPT_DIR/install-application-forest.sh"
 
 # -----------------------------------------------------------------------------
 # Tolerate the durable-node taint (fuzeinfra.io/durable=true:NoSchedule).
