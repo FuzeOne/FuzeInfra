@@ -199,11 +199,11 @@ def test_root_application_creates_nested_parent_only_when_enabled() -> None:
     )
 
 
-def test_production_values_create_tree_without_changing_legacy_workloads() -> None:
+def test_production_values_create_tree_and_leave_children_manual() -> None:
     docs = _render(str(ROOT_CHART), "-f", str(CONTABO_VALUES), "--namespace", "fuzeinfra")
     names = {_key(doc)[3] for doc in docs}
-    assert "fuzeinfra-prometheus" in names
-    assert "fuzeinfra-alloy" in names
+    assert "fuzeinfra-prometheus" not in names
+    assert "fuzeinfra-alloy" not in names
     parent = next(
         doc for doc in docs
         if doc.get("kind") == "Application"
@@ -215,5 +215,3 @@ def test_production_values_create_tree_without_changing_legacy_workloads() -> No
         "prune": False,
         "selfHeal": False,
     }
-    assert "fuzeinfra-prometheus" in names
-    assert "fuzeinfra-alloy" in names
