@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           kubectl kustomize argocd/install/application-forest > "$RUNNER_TEMP/application-forest.yaml"
-          rg -q 'mountPath: /tmp/extensions' "$RUNNER_TEMP/application-forest.yaml"
-          rg -q 'name: argocd-application-forest' "$RUNNER_TEMP/application-forest.yaml"
+          grep -q 'mountPath: /tmp/extensions' "$RUNNER_TEMP/application-forest.yaml"
+          grep -q 'name: argocd-application-forest' "$RUNNER_TEMP/application-forest.yaml"
           bundle_sha="$(sha256sum argocd/install/application-forest/extension-application-forest.js | cut -d' ' -f1)"
-          rg -q "fuzeone.io/application-forest-sha256: \"${bundle_sha}\"" argocd/install/application-forest/argocd-server-extension-patch.yaml
+          grep -q "fuzeone.io/application-forest-sha256: \"${bundle_sha}\"" argocd/install/application-forest/argocd-server-extension-patch.yaml
