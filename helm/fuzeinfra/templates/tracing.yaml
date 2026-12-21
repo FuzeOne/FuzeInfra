@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- /*
      ===================== Tracing: Tempo + OTel Collector =====================
      Together these are the piece FuzeInfra's observability stack was missing:
@@ -342,5 +343,6 @@ spec:
                 port:
                   number: {{ $.Values.otelCollector.otlpHttpPort }}
           {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

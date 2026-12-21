@@ -1,0 +1,270 @@
+{{- $obsOwner := .Values.observability.owner | default "legacy" -}}
+{{- /* =================== kube-state-metrics =================== */}}
+{{- if and .Values.kubeStateMetrics.enabled (or (eq $obsOwner "legacy") (eq $obsOwner "exporters")) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fuzeinfra-kube-state-metrics
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-fuzeinfra-kube-state-metrics
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources:
+      - configmaps
+      - secrets
+      - nodes
+      - pods
+      - services
+      - serviceaccounts
+      - resourcequotas
+      - replicationcontrollers
+      - limitranges
+      - persistentvolumeclaims
+      - persistentvolumes
+      - namespaces
+      - endpoints
+    verbs: ["list", "watch"]
+  - apiGroups: ["apps"]
+    resources:
+      - statefulsets
+      - daemonsets
+      - deployments
+      - replicasets
+    verbs: ["list", "watch"]
+  - apiGroups: ["batch"]
+    resources:
+      - cronjobs
+      - jobs
+    verbs: ["list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources:
+      - horizontalpodautoscalers
+    verbs: ["list", "watch"]
+  - apiGroups: ["authentication.k8s.io"]
+    resources:
+      - tokenreviews
+    verbs: ["create"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources:
+      - subjectaccessreviews
+    verbs: ["create"]
+  - apiGroups: ["policy"]
+    resources:
+      - poddisruptionbudgets
+    verbs: ["list", "watch"]
+  # kube-state-metrics v2 collects admission webhook configurations by DEFAULT.
+  # Without these two the collectors are dead and the log fills, once per resync,
+  # forever, with:
+  #   Failed to watch *v1.ValidatingWebhookConfiguration: ... is forbidden:
+  #   User "system:serviceaccount:fuzeinfra:fuzeinfra-kube-state-metrics" cannot
+  #   list resource "validatingwebhookconfigurations" ... at the cluster scope
+  # It is not fatal -- the pod still goes Ready -- which is exactly why it went
+  # unnoticed: the only symptom is missing kube_validatingwebhookconfiguration_*
+  # / kube_mutatingwebhookconfiguration_* series plus permanent error spam.
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources:
+      - validatingwebhookconfigurations
+      - mutatingwebhookconfigurations
+    verbs: ["list", "watch"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources:
+      - certificatesigningrequests
+    verbs: ["list", "watch"]
+  - apiGroups: ["storage.k8s.io"]
+    resources:
+      - storageclasses
+      - volumeattachments
+    verbs: ["list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources:
+      - networkpolicies
+      - ingresses
+    verbs: ["list", "watch"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources:
+      - leases
+    verbs: ["list", "watch"]
+  {{- if .Values.kubeStateMetrics.longhornVolumeMetrics.enabled }}
+  # Longhorn Volume CRs back the LonghornVolumeUnderReplicated and
+  # LonghornVolumeDegradedTooLong rules (rules/storage.yml). spec.numberOfReplicas
+  # exists ONLY on the CR — Longhorn's own /metrics has no replica-count metric of
+  # any kind — so the CustomResourceState collector must be able to watch them.
+  # Without this rule KSM logs a forbidden error once per resync and the
+  # longhorn_crd_* series simply never appear, which is silent: the pod still goes
+  # Ready and both rules load fine while being permanently unable to fire.
+  - apiGroups: ["longhorn.io"]
+    resources:
+      - volumes
+    verbs: ["list", "watch"]
+  # Permission to LIST the CRs above is not permission to read the CRD that
+  # DEFINES them — the CustomResourceState collector resolves the Volume GVK
+  # against the CRD itself before it can watch anything. Without this, KSM
+  # fails cluster-scoped with:
+  #   customresourcedefinitions.apiextensions.k8s.io is forbidden: ...
+  #   cannot list CRDs at cluster scope
+  # and the longhorn_crd_volume_* series never appear — while the pod stays
+  # Ready and the rules above load with health=ok, so nothing surfaces the
+  # gap anywhere a dashboard would show it (#1049). CRDs are cluster-scoped
+  # objects, so this does widen the SA beyond the namespace; that is the
+  # standard requirement for KSM's CRS feature (matches upstream's own
+  # kube-state-metrics Helm chart RBAC for customResourceState), gated behind
+  # the same longhornVolumeMetrics.enabled flag as the grant above.
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources:
+      - customresourcedefinitions
+    verbs: ["list", "watch"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-fuzeinfra-kube-state-metrics
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Namespace }}-fuzeinfra-kube-state-metrics
+subjects:
+  - kind: ServiceAccount
+    name: fuzeinfra-kube-state-metrics
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.kubeStateMetrics.longhornVolumeMetrics.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuzeinfra-kube-state-metrics-crs
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+data:
+  custom-resource-state.yaml: |
+{{ .Files.Get "files/ksm-customresource-state.yaml" | indent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-kube-state-metrics
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "kube-state-metrics" "root" $) | nindent 4 }}
+spec:
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "kube-state-metrics" "root" $) | nindent 4 }}
+  ports:
+    - name: http-metrics
+      port: 8080
+      targetPort: 8080
+    - name: telemetry
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fuzeinfra-kube-state-metrics
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "kube-state-metrics" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "kube-state-metrics" "root" $) | nindent 8 }}
+    spec:
+      serviceAccountName: fuzeinfra-kube-state-metrics
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: kube-state-metrics
+          image: {{ .Values.kubeStateMetrics.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          args:
+            - --port=8080
+            - --telemetry-port=8081
+            {{- with .Values.kubeStateMetrics.nodeLabelsAllowlist }}
+            # kube-state-metrics v2 emits kube_node_labels with NO label_*
+            # dimensions unless the label is allow-listed here. Without this the
+            # CiNodePoolLabelMissing rule in rules/nodes.yml can never fire.
+            - --metric-labels-allowlist=nodes=[{{ join "," . }}]
+            {{- end }}
+            {{- if .Values.kubeStateMetrics.longhornVolumeMetrics.enabled }}
+            # Generates longhorn_crd_volume_{replicas_desired,robustness,state}
+            # from the Longhorn Volume CRs. See files/ksm-customresource-state.yaml
+            # for why this is the only way to observe spec.numberOfReplicas.
+            - --custom-resource-state-config-file=/etc/ksm/custom-resource-state.yaml
+            {{- end }}
+          ports:
+            - name: http-metrics
+              containerPort: 8080
+            - name: telemetry
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.kubeStateMetrics.resources | nindent 12 }}
+          {{- if .Values.kubeStateMetrics.longhornVolumeMetrics.enabled }}
+          volumeMounts:
+            - name: crs-config
+              mountPath: /etc/ksm
+              readOnly: true
+          {{- end }}
+      {{- if .Values.kubeStateMetrics.longhornVolumeMetrics.enabled }}
+      volumes:
+        - name: crs-config
+          configMap:
+            name: fuzeinfra-kube-state-metrics-crs
+      {{- end }}
+      {{- with .Values.kubeStateMetrics.nodeSelector }}
+      # PLACEMENT IS OPERATIONAL, NOT COSMETIC. kube-state-metrics is a monitoring
+      # control-plane component and must not sit on an autoscaler-managed elastic node:
+      #
+      #   1. Elastic nodes are BILLING-REAPED. The reaper releases idle ones, so the
+      #      single KSM replica gets evicted on someone else's schedule and every
+      #      kube_* series the dashboards and rules depend on gaps out with it.
+      #   2. Elastic nodes are OFF-VLAN, which makes KSM UNDEBUGGABLE. The API server
+      #      cannot reach their kubelet, so `kubectl logs` against a pod there returns
+      #      `proxy error ... while dialing <ip>:10250, code 502` and nothing else.
+      #      That is not hypothetical: it is why the current 500+ restart crash-loop
+      #      could not be root-caused from outside the cluster. Deleting the pod does
+      #      not help — the scheduler deterministically re-picked the same elastic
+      #      node four times in a row, because those nodes are the least loaded.
+      #
+      # The selector reuses the durable-node convention already used in
+      # values-contabo.yaml for postgres/mongodb/neo4j (node.longhorn.io/create-default-disk),
+      # which resolves to exactly the VLAN nodes.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.kubeStateMetrics.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+        {{- include "fuzeinfra.durableTolerationItem" $ | nindent 8 }}
+      {{- else }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      {{- end }}
+{{- end }}

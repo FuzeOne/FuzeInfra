@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- if .Values.selfHealMetrics.enabled }}
 {{- /*
   Self-heal loop metrics exporter — turns the autofix-label history on the
@@ -79,4 +80,5 @@ spec:
             periodSeconds: 30
           resources:
             {{- toYaml (.Values.selfHealMetrics.resources | default dict) | nindent 12 }}
+{{- end }}
 {{- end }}

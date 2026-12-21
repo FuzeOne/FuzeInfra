@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- if .Values.runnerObservability.enabled }}
 {{- $arcNamespace := .Values.runnerObservability.arcNamespace | default "arc-runners" }}
 ---
@@ -153,4 +154,5 @@ spec:
             items:
               - key: private-key
                 path: private-key.pem
+{{- end }}
 {{- end }}

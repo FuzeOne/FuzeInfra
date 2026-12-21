@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- if .Values.grafana.enabled }}
 apiVersion: v1
 kind: ConfigMap
@@ -34,4 +35,5 @@ data:
           path: /var/lib/grafana/dashboards-discovered
           foldersFromFilesStructure: true
       {{- end }}
+{{- end }}
 {{- end }}

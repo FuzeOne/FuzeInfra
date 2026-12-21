@@ -59,7 +59,16 @@ def test_only_one_prometheus_claim_and_longhorn_volume_are_declared(rendered_cha
 
 
 def test_backup_cronjob_follows_the_active_claim(rendered_chart, prometheus_values):
-    job = _by(rendered_chart, "CronJob", "fuzeinfra-backup-prometheus")
+    values = yaml.safe_load(CONTABO_VALUES.read_text())
+    enabled = values["backups"]["enabled"] and values["backups"]["volumes"]["prometheus"]["enabled"]
+    jobs = [d for d in rendered_chart if d["kind"] == "CronJob"
+            and d["metadata"]["name"] == "fuzeinfra-backup-prometheus"]
+    if not enabled:
+        # Contabo uses Longhorn RecurringJobs for this PVC; the in-chart
+        # snapshot CronJob is intentionally disabled to avoid a duplicate path.
+        assert jobs == []
+        return
+    job = jobs[0]
     vols = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["volumes"]
     claims = {v["persistentVolumeClaim"]["claimName"] for v in vols if "persistentVolumeClaim" in v}
     assert claims == {prometheus_values["pvcName"]}

@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- if .Values.prometheus.enabled }}
 apiVersion: v1
 kind: ConfigMap
@@ -938,4 +939,5 @@ data:
               summary: "Longhorn volume mount/attach failure"
               description: "longhorn-system logs show a volume mount or attach failure (fsck found errors it could not correct, MountVolume failed, or FailedAttachVolume) in the last 10 minutes. A pod needing that volume is stuck in ContainerCreating; if it is Prometheus, the Argo sync of fuzeinfra-prod is blocked and no Prometheus alert can fire. Read the longhorn-csi-plugin pod logs and the pod events."
             isPaused: false
+{{- end }}
 {{- end }}

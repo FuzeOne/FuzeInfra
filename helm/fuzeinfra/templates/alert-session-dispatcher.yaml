@@ -1,3 +1,4 @@
+{{- if .Values.observability.nestedApplications.renderLegacyComponents }}
 {{- if .Values.alertSessionDispatcher.enabled }}
 {{- $root := . -}}
 {{- $d := .Values.alertSessionDispatcher -}}
@@ -252,4 +253,5 @@ spec:
         - protocol: TCP
           port: 443
     {{- end }}
+{{- end }}
 {{- end }}
