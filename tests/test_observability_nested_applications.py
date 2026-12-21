@@ -173,9 +173,9 @@ def test_root_application_creates_nested_parent_only_when_enabled() -> None:
     )
     assert app["spec"]["source"]["path"] == "helm/fuzeinfra-observability"
     assert app["spec"]["source"]["helm"]["valuesObject"]["children"] == {
-        "automated": True,
-        "prune": True,
-        "selfHeal": True,
+        "automated": False,
+        "prune": False,
+        "selfHeal": False,
     }
 
     automated = _render(
