@@ -46,6 +46,7 @@ def _render(*args, overlay="values-contabo.yaml"):
     cmd = ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra"]
     if overlay:
         cmd += ["-f", str(CHART / overlay)]
+    cmd += ["--set", "observability.nestedApplications.renderLegacyComponents=true"]
     out = subprocess.run(cmd + list(args), capture_output=True, text=True, check=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 
