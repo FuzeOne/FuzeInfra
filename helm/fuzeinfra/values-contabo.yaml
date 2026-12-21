@@ -1,11 +1,11 @@
-# Keep the staged Application tree while child Applications adopt the workloads.
+# Child Applications now own the migrated workloads and resume automation.
 observability:
   nestedApplications:
     enabled: true
     renderLegacyComponents: false
-    childrenAutomated: false
-    childrenPrune: false
-    childrenSelfHeal: false
+    childrenAutomated: true
+    childrenPrune: true
+    childrenSelfHeal: true
 
 # =============================================================================
 # Contabo VPS (k3s single-node) overlay

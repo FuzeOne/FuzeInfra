@@ -201,7 +201,7 @@ def test_root_application_creates_nested_parent_only_when_enabled() -> None:
     )
 
 
-def test_production_values_create_tree_and_leave_children_manual() -> None:
+def test_production_values_create_tree_and_restore_child_automation() -> None:
     docs = _render(str(ROOT_CHART), "-f", str(CONTABO_VALUES), "--namespace", "fuzeinfra")
     names = {_key(doc)[3] for doc in docs}
     assert "fuzeinfra-prometheus" not in names
@@ -213,7 +213,15 @@ def test_production_values_create_tree_and_leave_children_manual() -> None:
     )
     assert parent["spec"]["source"]["path"] == "helm/fuzeinfra-observability"
     assert parent["spec"]["source"]["helm"]["valuesObject"]["children"] == {
-        "automated": False,
-        "prune": False,
-        "selfHeal": False,
+        "automated": True,
+        "prune": True,
+        "selfHeal": True,
+    }
+
+    root_application = yaml.safe_load(
+        (ROOT / "argocd/applications/fuzeinfra-prod.yaml").read_text(encoding="utf-8")
+    )
+    assert root_application["spec"]["syncPolicy"]["automated"] == {
+        "prune": True,
+        "selfHeal": True,
     }
