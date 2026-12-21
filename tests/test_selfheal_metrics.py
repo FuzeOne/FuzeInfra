@@ -108,7 +108,7 @@ def test_dashboard_json_is_valid_and_migrated():
 
 @needs_helm
 def test_dashboard_is_discovered_and_mounted():
-    docs = _render("values-contabo.yaml")
+    docs = _render("values-contabo.yaml", "observability.nestedApplications.renderLegacyComponents=true")
     assert "fuzeinfra-grafana-dashboard-selfheal-loop" in _names(docs, "ConfigMap")
     grafana = next(d for d in docs if d.get("kind") == "StatefulSet"
                    and d["metadata"]["name"] == "fuzeinfra-grafana")
@@ -133,7 +133,7 @@ def test_disabled_overlay_renders_nothing():
 
 @needs_helm
 def test_enabled_overlay_renders_the_full_wiring():
-    docs = _render("values-contabo.yaml")
+    docs = _render("values-contabo.yaml", "observability.nestedApplications.renderLegacyComponents=true")
 
     assert "fuzeinfra-selfheal-metrics" in _names(docs, "Deployment")
     assert "fuzeinfra-selfheal-metrics" in _names(docs, "Service")

@@ -65,7 +65,8 @@ def _rules():
 
 @pytest.fixture(scope="module")
 def prod():
-    return _render("-f", str(CHART / "values-contabo.yaml"))
+    return _render("-f", str(CHART / "values-contabo.yaml"),
+                   "--set", "observability.nestedApplications.renderLegacyComponents=true")
 
 
 def test_rules_exist():
@@ -225,7 +226,7 @@ def test_journal_job_and_mounts_move_together(prod):
     assert "/var/lib/alloy" in mounts
     assert alloy["containers"][0]["image"] == "grafana/alloy:v1.22.1"
 
-    off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "alloy.journal.enabled=false")
+    off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "observability.nestedApplications.renderLegacyComponents=true", "--set", "alloy.journal.enabled=false")
     cfg = _by(off, "ConfigMap", "fuzeinfra-alloy-config")["data"]["config.alloy"]
     assert 'loki.source.journal "journal"' not in cfg
     ds = _by(off, "DaemonSet", "fuzeinfra-alloy")["spec"]["template"]["spec"]
@@ -233,7 +234,7 @@ def test_journal_job_and_mounts_move_together(prod):
 
 
 def test_ruler_gate_removes_rules_and_mount():
-    off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "loki.ruler.enabled=false")
+    off = _render("-f", str(CHART / "values-contabo.yaml"), "--set", "observability.nestedApplications.renderLegacyComponents=true", "--set", "loki.ruler.enabled=false")
     assert _maybe(off, "ConfigMap", "fuzeinfra-loki-rules") is None
     loki = _by(off, "Deployment", "fuzeinfra-loki")["spec"]["template"]["spec"]
     assert "rules" not in {v["name"] for v in loki["volumes"]}

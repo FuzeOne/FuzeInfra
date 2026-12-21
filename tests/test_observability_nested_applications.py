@@ -75,6 +75,8 @@ def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
         str(CONTABO_VALUES),
         "--set",
         "observability.nestedApplications.enabled=false",
+        "--set",
+        "observability.nestedApplications.renderLegacyComponents=true",
         "--namespace",
         "fuzeinfra",
     )
