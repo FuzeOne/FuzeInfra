@@ -4,6 +4,12 @@ kind: Application
 metadata:
   name: fuze-products
   namespace: argocd
+  annotations:
+    # Stage a safe transfer to a top-level registration. If the parent stops
+    # rendering this Application before the new root owns it, Argo must keep
+    # the existing Application CR and ignore it as an extra resource.
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
 spec:
   project: fuzeinfra
   source:
