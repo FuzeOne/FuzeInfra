@@ -43,7 +43,8 @@ _MATCHER = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)\s*(=~|!~|!=|=)\s*"([^"]*)"')
 def _render(*args):
     out = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
-         "--set", "observability.nestedApplications.renderLegacyComponents=true", *args],
+         "--set", "observability.nestedApplications.renderLegacyComponents=true",
+         "--set", "databaseApp.nestedApplication.enabled=false", *args],
         capture_output=True, text=True, check=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 
