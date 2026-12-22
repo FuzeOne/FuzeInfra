@@ -1,0 +1,37 @@
+{{- if .Values.a2aApp.nestedApplication.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeinfra-a2a
+  # Do not cascade workload deletion when this nested Application is retired.
+  namespace: argocd
+spec:
+  project: fuzeinfra
+  sources:
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      path: helm/fuzeinfra-a2a
+      helm:
+        releaseName: fuzeinfra
+        valueFiles:
+          - $fuzeinfra/helm/fuzeinfra/values.yaml
+          - $fuzeinfra/helm/fuzeinfra/values-contabo.yaml
+          - $fuzeinfra/helm/fuzeinfra-a2a/values-contabo.yaml
+        valuesObject:
+          a2aGateway:
+            code: {{ .Files.Get "files/a2a-gateway/gateway.mjs" | toJson }}
+          a2aRelay:
+            code: {{ .Files.Get "files/a2a-relay/relay.py" | toJson }}
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      ref: fuzeinfra
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fuzeinfra
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+{{- end }}

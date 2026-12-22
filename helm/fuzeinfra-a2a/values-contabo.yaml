@@ -1,0 +1,4 @@
+a2aGateway:
+  enabled: true
+a2aRelay:
+  enabled: true
