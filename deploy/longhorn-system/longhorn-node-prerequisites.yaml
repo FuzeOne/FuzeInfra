@@ -1,0 +1,153 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: longhorn-elastic-prerequisites
+  namespace: longhorn-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: longhorn-elastic-prerequisites
+rules:
+- apiGroups: [""]
+  resources: [nodes, nodes/status]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: longhorn-elastic-prerequisites
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: longhorn-elastic-prerequisites
+subjects:
+- kind: ServiceAccount
+  name: longhorn-elastic-prerequisites
+  namespace: longhorn-system
+---
+# Keep the upstream Longhorn v1.13 preflight installer on autoscaler-managed
+# Elastic nodes. It installs the host iSCSI/NFS/crypto prerequisites needed for
+# pods to mount Longhorn volumes. This selector excludes both CI nodes.
+# Elastic nodes have no Longhorn replica disks because the billing reaper can
+# delete them; this DaemonSet only enables volume attachment/mounts there.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: longhorn-elastic-prerequisites
+  namespace: longhorn-system
+  labels:
+    app: longhorn-elastic-prerequisites
+spec:
+  selector:
+    matchLabels:
+      app: longhorn-elastic-prerequisites
+  template:
+    metadata:
+      labels:
+        app: longhorn-elastic-prerequisites
+    spec:
+      serviceAccountName: longhorn-elastic-prerequisites
+      # Non-privileged containers default to a non-root identity. The upstream
+      # preflight init container explicitly overrides this to root below.
+      securityContext:
+        runAsNonRoot: true
+      # These host namespaces and the privileged init container match the
+      # upstream Longhorn v1.13.0 package-manager preflight installer. It runs
+      # systemd tasks and installs host packages/modules through /host. Keep the
+      # privileged execution limited to the init container and Elastic nodes.
+      hostNetwork: true
+      hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        fuzeinfra.io/pool: elastic
+      initContainers:
+      - name: install-longhorn-prerequisites
+        image: longhornio/longhorn-cli:v1.13.0
+        imagePullPolicy: IfNotPresent
+        command: [longhornctl-local, install, preflight]
+        env:
+        - name: LOG_LEVEL
+          value: info
+        - name: OUTPUT_FILE_PATH
+          value: /shared/output.json
+        - name: UPDATE_PACKAGE_LIST
+          value: "true"
+        - name: ENABLE_SPDK
+          value: "false"
+        - name: SPDK_OPTIONS
+          value: ""
+        - name: HUGEMEM
+          value: "2048"
+        - name: PCI_ALLOWED
+          value: none
+        - name: DRIVER_OVERRIDE
+          value: ""
+        - name: RESTART_KUBELET
+          value: "false"
+        - name: RESTART_KUBELET_WINDOW
+          value: 1m
+        - name: CURRENT_NODE_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        securityContext:
+          privileged: true
+          runAsNonRoot: false
+          runAsUser: 0
+          allowPrivilegeEscalation: true
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - name: host-root
+          mountPath: /host
+        - name: shared
+          mountPath: /shared
+      - name: output-longhorn-prerequisites
+        image: longhornio/longhorn-cli:v1.13.0
+        imagePullPolicy: IfNotPresent
+        command: [cat, /shared/output.json]
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 5m
+            memory: 8Mi
+        volumeMounts:
+        - name: shared
+          mountPath: /shared
+      containers:
+      - name: keep-node-ready
+        image: registry.k8s.io/pause:3.1
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65535
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 1m
+            memory: 2Mi
+      volumes:
+      - name: host-root
+        hostPath:
+          path: /
+      - name: shared
+        emptyDir: {}

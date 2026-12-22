@@ -18,17 +18,22 @@ data:
     import urllib.request
 
     BASE = "https://kubernetes.default.svc"
+    NAMESPACE = "longhorn-system"
     ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
     TLS = ssl.create_default_context(cafile=ACCOUNT + "/ca.crt")
-    CLAIMS = [
-        ("fuzeinfra", "fuzeinfra-prometheus-data-v3"),
-        ("fuzeinfra", "fuzeinfra-loki-data"),
-        ("fuzeinfra", "fuzeinfra-tempo-data"),
-        ("fuzeinfra", "data-fuzeinfra-tempo-ha-ingester-0"),
-        ("fuzeinfra", "data-fuzeinfra-tempo-ha-ingester-1"),
-        ("fuzeinfra", "data-fuzeinfra-tempo-ha-ingester-2"),
-        ("fuzeinfra", "data-fuzeinfra-tempo-ha-metrics-generator-0"),
-    ]
+    DESIRED_REPLICAS = 2
+    DESIRED_SNAPSHOT_MAX = 2
+    SETTINGS = {
+        # Longhorn 1.13 stores this per-engine setting as JSON (documented default:
+        # {"v1":"3","v2":"3"}), not as a scalar integer string.
+        "default-replica-count": '{"v1":"2","v2":"2"}',
+        "snapshot-max-count": "2",
+        # Recurring backups require an internal snapshot while copying to S3.
+        # Keep only the most recent backup anchor; no separate snapshot schedule.
+        "auto-cleanup-recurring-job-backup-snapshot": "true",
+        "orphan-resource-auto-deletion": "replica-data",
+        "orphan-resource-auto-deletion-grace-period": "300",
+    }
 
 
     def api(path, patch=None):
@@ -47,36 +52,25 @@ data:
 
 
     def reconcile():
-        for namespace, claim in CLAIMS:
-            try:
-                pvc = api(f"/api/v1/namespaces/{namespace}/persistentvolumeclaims/{claim}")
-            except urllib.error.HTTPError as error:
-                if error.code == 404:
-                    print(f"PVC {namespace}/{claim} is not present; skipping", flush=True)
-                    continue
-                raise
-            volume = pvc["spec"].get("volumeName")
-            if not volume:
-                print(f"PVC {namespace}/{claim} is not bound yet; skipping", flush=True)
-                continue
-            path = f"/apis/longhorn.io/v1beta2/namespaces/longhorn-system/volumes/{volume}"
-            obj = api(path)
-            identity = obj.get("status", {}).get("kubernetesStatus", {})
-            expected_identity = identity.get("namespace") == namespace and identity.get("pvcName") == claim
-            # The Prometheus fsck watchdog temporarily attaches this exact volume
-            # through its static block claim. The PVC identity changes while that
-            # diagnostic/repair pod owns the attachment, although the volume is
-            # still the one bound to fuzeinfra-prometheus-data-v3 above.
-            fsck_identity = (
-                claim == "fuzeinfra-prometheus-data-v3"
-                and identity.get("namespace") == "fuzeinfra"
-                and identity.get("pvcName") == "fuzeinfra-fsck-prom-v3"
-            )
-            if not (expected_identity or fsck_identity):
-                raise RuntimeError(f"Longhorn ownership mismatch for {namespace}/{claim}")
-            if obj["spec"].get("numberOfReplicas") != 2:
-                api(path, {"spec": {"numberOfReplicas": 2}})
-                print(f"Set two Longhorn replicas for {namespace}/{claim}", flush=True)
+        for name, value in SETTINGS.items():
+            path = f"/apis/longhorn.io/v1beta2/namespaces/{NAMESPACE}/settings/{name}"
+            setting = api(path)
+            if setting.get("value") != value:
+                api(path, {"value": value})
+                print(f"Set Longhorn setting {name}={value}", flush=True)
+
+        collection = f"/apis/longhorn.io/v1beta2/namespaces/{NAMESPACE}/volumes"
+        for volume in api(collection).get("items", []):
+            name = volume["metadata"]["name"]
+            current = volume.get("spec", {})
+            desired = {
+                "numberOfReplicas": DESIRED_REPLICAS,
+                "snapshotMaxCount": DESIRED_SNAPSHOT_MAX,
+            }
+            patch = {key: value for key, value in desired.items() if current.get(key) != value}
+            if patch:
+                api(f"{collection}/{name}", {"spec": patch})
+                print(f"Set Longhorn volume {name}: {patch}", flush=True)
 
 
     for attempt in range(12):
@@ -90,39 +84,7 @@ data:
             pass
         time.sleep(5)
     else:
-        raise RuntimeError("Timed out reconciling observability PVC replica settings")
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: observability-replica-settings
-  namespace: fuzeinfra
-rules:
-- apiGroups: [""]
-  resources: [persistentvolumeclaims]
-  resourceNames:
-  - fuzeinfra-prometheus-data-v3
-  - fuzeinfra-loki-data
-  - fuzeinfra-tempo-data
-  - data-fuzeinfra-tempo-ha-ingester-0
-  - data-fuzeinfra-tempo-ha-ingester-1
-  - data-fuzeinfra-tempo-ha-ingester-2
-  - data-fuzeinfra-tempo-ha-metrics-generator-0
-  verbs: [get]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: observability-replica-settings
-  namespace: fuzeinfra
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: observability-replica-settings
-subjects:
-- kind: ServiceAccount
-  name: observability-replica-settings
-  namespace: longhorn-system
+        raise RuntimeError("Timed out reconciling Longhorn volume policy")
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -132,6 +94,15 @@ metadata:
 rules:
 - apiGroups: [longhorn.io]
   resources: [volumes]
+  verbs: [get, list, patch]
+- apiGroups: [longhorn.io]
+  resources: [settings]
+  resourceNames:
+  - default-replica-count
+  - snapshot-max-count
+  - auto-cleanup-recurring-job-backup-snapshot
+  - orphan-resource-auto-deletion
+  - orphan-resource-auto-deletion-grace-period
   verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -161,7 +132,7 @@ spec:
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
-      activeDeadlineSeconds: 120
+      activeDeadlineSeconds: 180
       backoffLimit: 1
       template:
         spec:

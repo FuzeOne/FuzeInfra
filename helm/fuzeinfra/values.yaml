@@ -2064,9 +2064,9 @@ longhorn:
     # Render the opt-in `longhorn` StorageClass. Default OFF → renders nothing.
     enabled: false
     name: longhorn
-    # 3 replicas across distinct DURABLE (baseline) nodes. Keep replicas off
+    # 2 replicas across distinct DURABLE (baseline) nodes. Keep replicas off
     # billing-reaped elastic nodes via diskSelector/nodeSelector (design §4.1).
-    numberOfReplicas: 3
+    numberOfReplicas: 2
     # Never reap the underlying replicated DB volume when a PVC is deleted.
     reclaimPolicy: Retain
     volumeBindingMode: Immediate

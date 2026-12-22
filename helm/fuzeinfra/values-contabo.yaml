@@ -61,7 +61,7 @@ longhorn:
   enabled: false
   storageClass:
     enabled: false
-    numberOfReplicas: 3
+    numberOfReplicas: 2
     reclaimPolicy: Retain
 coreDnsSplitHorizon:
   enabled: true   # k3s prod — rewrites *.prod.fuzefront.com to ClusterIP inside cluster

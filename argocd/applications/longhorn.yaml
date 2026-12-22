@@ -1,25 +1,11 @@
 # =============================================================================
 # ArgoCD Application — Longhorn replicated block storage (cluster infra add-on)
 #
-# GATED OFF BY DESIGN. This Application is NOT applied by any automation and its
-# syncPolicy has NO `automated` block (MANUAL sync). Consequences:
-#   * Merging this file into `main` deploys NOTHING — the Application object does
-#     not exist in the cluster until a human runs:
-#         kubectl apply -f argocd/applications/longhorn.yaml
-#   * Even after it is applied, Argo will NOT sync until a human clicks Sync (or
-#     runs `argocd app sync longhorn`). This is the strongest default-OFF gate.
-#
-# PREREQUISITES (human-gated, see docs/design/longhorn-storage.md §3) — do FIRST:
-#   1. Install open-iscsi + nfs-common and create /var/lib/longhorn on every node
-#      that will host a replica (cloud-init for NEW nodes via
-#      modules/contabo-k3s-node enable_longhorn_prereqs=true; Longhorn's
-#      iscsi/nfs installation DaemonSets for LIVE nodes).
-#   2. Run longhorn-environment-check.sh (read-only) — confirm all nodes pass.
-#   3. Confirm ≥3 DURABLE (non-elastic) schedulable nodes for 3-replica anti-affinity.
-#
-# Turn on `automated{prune,selfHeal}` only AFTER a proven-stable manual install
-# (a deliberate follow-up PR) — auto-syncing a privileged CSI DaemonSet before the
-# node prereqs exist just CrashLoops the engine pods.
+# Source of truth for the production Longhorn installation. deploy-prod.yml
+# registers it from Git and explicitly syncs it after each matching merge. The
+# Application keeps Argo auto-sync disabled as a production rollout gate.
+# The companion longhorn-backup Application installs host prerequisites on the
+# Elastic pool before those nodes can mount Longhorn volumes; CI is excluded.
 # =============================================================================
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -30,10 +16,8 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
   annotations:
     platform.izzywdev/gate: >
-      MANUAL SYNC ONLY. Do not add syncPolicy.automated until the node
-      prerequisites (open-iscsi/nfs-common//var/lib/longhorn) are installed and
-      longhorn-environment-check.sh passes on every node. See
-      docs/design/longhorn-storage.md.
+      Production changes are registered from Git and synced by deploy-prod.yml.
+      Elastic-node mount prerequisites are owned by the companion Argo app.
 spec:
   # Longhorn manager writes CRD conversion webhook config from its CA Secret;
   # the chart CRD templates omit it. Ignore this manager-owned field so Argo
@@ -61,8 +45,12 @@ spec:
         # --- Node data dir (must match the prereq mkdir in cloud-init) ---
         defaultSettings:
           defaultDataPath: /var/lib/longhorn
-          # 3 replicas across DISTINCT nodes. Soft anti-affinity OFF = hard spread.
-          defaultReplicaCount: 3
+          # Two replicas across DISTINCT nodes. Soft anti-affinity OFF = hard spread.
+          defaultReplicaCount: 2
+          # Longhorn requires snapshot headroom for backup operations. Keep this
+          # at two; the recurring backup job retains only its newest local anchor.
+          # No standalone in-cluster snapshot schedule is configured.
+          snapshotMaxCount: 2
           replicaSoftAntiAffinity: false
           # Keep disk-level soft anti-affinity enabled. Longhorn's replica
           # scheduling bug after node outages (issue #10210) was backported
@@ -89,10 +77,8 @@ spec:
           # storageMinimalAvailablePercentage below, which is unchanged and still
           # halts scheduling on genuine disk pressure.
           #
-          # This is a ceiling, not a target. The structural fix is a third healthy
-          # durable node (mendys-worker-1 has been NotReady since 2026-09-02, so
-          # only two disks are usable and replicaSoftAntiAffinity=false means a
-          # 3-replica volume is unsatisfiable). Revisit once it is back.
+          # This is a ceiling, not a target. Two-replica volumes require two
+          # healthy durable nodes with Longhorn disks and hard anti-affinity.
           #
           # !! defaultSettings ONLY APPLIES ON FIRST INSTALL. Longhorn keeps live
           # values in settings.longhorn.io CRDs and the chart does NOT overwrite
@@ -142,14 +128,12 @@ spec:
           #     replica-auto-balance --type=merge -p '{"value":"least-effort"}'
           replicaAutoBalance: least-effort
         # --- S3 backupstore (Contabo Object Storage) ------------------------
-        # Replication (defaultReplicaCount: 3 above) protects against NODE loss.
+        # Replication (defaultReplicaCount: 2 above) protects against NODE loss.
         # It does NOT protect against volume corruption or an all-replicas-lost
         # event (the 2026-09-07 class, when fuzeinfra-prometheus-data went
         # faulted with zero recoverable replicas). `defaultBackupStore` wires the
-        # `default` BackupTarget to the dedicated `fuzeone-longhorn-backup` bucket.
-        # Longhorn system backups always use this default target. The older
-        # `fuzeinfra-backups` target is not used for new backups because its
-        # credential currently fails.
+        # `default` BackupTarget to the dedicated `fuzeone-longhorn-backup` bucket
+        # using the Git-managed `longhorn-s3` SealedSecret refreshed by CI.
         #
         # Unlike `defaultSettings`, `defaultBackupStore` IS reconciled by the
         # chart on upgrade/sync (it manages the backup-target settings), so this
@@ -159,10 +143,10 @@ spec:
         #
         # URL form s3://<bucket>@<region>/<path>: region is a required label only
         # (`default`); the real endpoint and bucket-scoped credential come from
-        # the dedicated Secret in longhorn-system.
+        # the Git-managed `longhorn-s3` Secret in longhorn-system.
         defaultBackupStore:
           backupTarget: s3://fuzeone-longhorn-backup@default/longhorn
-          backupTargetCredentialSecret: longhorn-s3-fuzeone-longhorn-backup
+          backupTargetCredentialSecret: longhorn-s3
           # How often Longhorn re-reads the backupstore (0 = disabled polling).
           pollInterval: 300
         # LONGHORN IS NOW THE CLUSTER DEFAULT. This was `false`, with local-path
@@ -210,7 +194,7 @@ spec:
         # is skipped on the server nodes (see that file).
         persistence:
           defaultClass: true
-          defaultClassReplicaCount: 3
+          defaultClassReplicaCount: 2
           reclaimPolicy: Retain
         # Trim footprint on the memory-constrained control-plane.
         csi:

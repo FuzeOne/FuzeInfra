@@ -55,12 +55,12 @@ Application, and (c) enables the StorageClass.**
 | Prod is Contabo single-control-plane k3s, ns `fuzeinfra`, Argo CD `automated{prune,selfHeal}`, ServerSideApply | `argocd/applications/fuzeinfra-prod.yaml` |
 | Storage is **`local-path` (RWO block) only** — `global.storageClass: "local-path"` | `helm/fuzeinfra/values-contabo.yaml` L15 |
 | Postgres/MongoDB/Neo4j/Redis run as StatefulSets with `local-path` PVCs, effectively pinned to the control-plane node | `helm/fuzeinfra/templates/databases.yaml` |
-| 10 nodes today: 4 baseline + 6 elastic, all Contabo **V92** (4 vCPU / 8 GB) | given / autoscaler config |
+| Current cluster snapshot (2026-12-22): 3 core + 4 Elastic + 2 CI nodes; Longhorn runs on the 7 non-CI nodes | `kubectl get nodes`, `longhorn-system` DaemonSets |
 | Elastic nodes carry `fuzeinfra.io/pool=elastic` + `fuzeinfra.io/elastic=true:PreferNoSchedule` taint | `modules/contabo-k3s-node/cloud-init.tftpl`, `elastic-userdata.template` |
 | Standalone infra add-ons are their own Argo `Application` (e.g. `sealed-secrets`, `arc-runners`) — NOT folded into the umbrella `fuzeinfra` chart | `argocd/applications/*.yaml` |
 | The umbrella chart gates every service behind an `enabled` flag in `values.yaml` and threads overlays | `helm/fuzeinfra/values*.yaml` |
 | ELASTIC-EXCLUSION invariant: `terraform/contabo` manages exactly one node and NEVER enumerates the account inventory | `terraform/contabo/main.tf`, s3-and-private-networking.md |
-| Node cloud-init installs no iSCSI / NFS client packages today | `modules/contabo-k3s-node/cloud-init.tftpl` |
+| Elastic nodes need mount prerequisites but are not replica hosts; CI nodes are excluded | `deploy/longhorn-system/longhorn-node-prerequisites.yaml` |
 
 ---
 
@@ -126,33 +126,28 @@ Missing any of these → the Longhorn engine/manager pod on that node CrashLoops
 `iscsiadm: command not found` / `failed to mount`, and volumes never attach. This
 is the #1 Longhorn install failure and is invisible until you try to attach a PVC.
 
-### 3.1 Two codification paths (both in this design; both gated)
+### 3.1 GitOps provisioning paths
 
-**(a) New nodes — cloud-init.** Codify the packages into the reusable worker module
-`modules/contabo-k3s-node/cloud-init.tftpl`, behind a new
-`enable_longhorn_prereqs` variable (default **false**). When true, cloud-init runs
-`apt-get install -y open-iscsi nfs-common`, `systemctl enable --now iscsid`, and
-`mkdir -p /var/lib/longhorn` on first boot. Mirror the same (commented, opt-in)
-block into the autoscaler's `elastic-userdata.template` so elastic nodes can carry
-the prereqs when Longhorn is enabled. Default-off keeps a merge a no-op.
+**Elastic nodes — Argo CD.** `deploy/longhorn-system/longhorn-node-prerequisites.yaml`
+uses the version-matched Longhorn CLI installer on nodes selected by
+`fuzeinfra.io/pool=elastic`. The DaemonSet is managed by the `longhorn-backup`
+Application and retries host package installation if another apt process holds the
+lock. It installs mount prerequisites only; it does not create replica disks.
+The selector excludes both CI nodes.
+
+**New durable nodes — Terraform cloud-init.** The reusable worker module
+`modules/contabo-k3s-node/cloud-init.tftpl` remains gated by
+`enable_longhorn_prereqs` (default **false**). Terraform enables this for nodes
+that are deliberately provisioned as durable Longhorn replica hosts.
 
 > The prod **control-plane** node's `user_data` in `terraform/contabo/vps.tf` has
 > `ignore_changes = [user_data]` and cloud-init only runs on first boot — so editing
-> it does **not** touch the live node. The live control-plane's prereqs are installed
-> via path (b), not by re-rendering cloud-init.
+> it does **not** touch the live node. The live control-plane already has its
+> prerequisites; Elastic-node changes are reconciled by the Argo-owned DaemonSet.
 
-**(b) Existing/live nodes — Longhorn's official installation DaemonSets.** For the
-already-running control-plane (and any live baseline node), Longhorn ships
-`longhorn-iscsi-installation` and `longhorn-nfs-installation` DaemonSets that
-install the packages in-place, no reboot. These are a **human-gated `kubectl apply`**
-during the maintenance window (they are privileged; not auto-synced). This is the
-correct path for the live control-plane because we never rebuild it just to add a
-package. The environment-check job (`longhorn-environment-check.sh`, upstream) is
-the read-only pre-flight to run first.
-
-> **Read-only pre-flight (no mutation):** upstream `longhorn-environment-check.sh`
-> reports per-node whether `open-iscsi`, `nfs-common`, and multipath state are OK.
-> Run it before enabling anything; it only reads.
+> **Verification:** use the Longhorn node conditions and the prerequisite
+> DaemonSet's init-container results to confirm the packages and modules on each
+> Elastic node. No manual host installation is part of the rollout.
 
 ### 3.2 multipathd caveat
 
@@ -165,25 +160,21 @@ rollout; codify into cloud-init only after confirming the base image's behavior.
 
 ## 4. Sizing, replica count, and the StorageClass
 
-### 4.1 Replica count = 3
+### 4.1 Replica count = 2
 
-With ≥3 schedulable nodes (4 baseline + up to 6 elastic), **3 replicas** is the
-standard HA choice: a volume survives losing any 2 replica nodes and can rebuild.
-Set `defaultReplicaCount: 3` and `replicaSoftAntiAffinity: false` so the 3 replicas
-land on **3 distinct nodes** — anti-affinity is what makes the count meaningful.
+Set `defaultReplicaCount: 2` and `replicaSoftAntiAffinity: false` so the two
+replicas land on **two distinct durable nodes**. This survives one replica-node
+loss while reducing the current replica storage and rebuild load.
 
-**Caveat — elastic nodes are ephemeral.** The 6 elastic nodes are autoscaled and
-**billing-reaped** (released before renewal). Putting a DB replica on a node that
-the autoscaler may delete is dangerous: Longhorn must rebuild the replica elsewhere
-on every reap, causing churn and rebuild traffic. Therefore:
+**Elastic nodes are mount-only.** The four Elastic nodes are autoscaled and
+**billing-reaped** (released before renewal). Pods may mount Longhorn volumes on
+them after the GitOps-managed prerequisite installer completes, but Longhorn does
+not create replica disks there. This avoids replica loss and rebuild churn when
+the autoscaler removes an Elastic node.
 
-- **Pin Longhorn replicas to durable (baseline) nodes.** Use a Longhorn
-  `nodeSelector` / `tags` scheme so replicas schedule only on the 4 baseline nodes,
-  not on `fuzeinfra.io/pool=elastic` nodes. With 4 baseline nodes, 3 replicas fit
-  with one node of headroom. (Implementation: label baseline nodes with a Longhorn
-  disk tag and set the StorageClass `diskSelector`/`nodeSelector` accordingly, OR
-  disable scheduling on elastic Longhorn nodes.) Confirm the exact baseline node
-  count is ≥3 at rollout time (open question O-3).
+- **Pin Longhorn replicas to durable core nodes.** Only the three core nodes have
+  Longhorn data disks. `fuzeinfra.io/pool=elastic` nodes have no Longhorn disks,
+  and CI nodes are excluded from Longhorn DaemonSets and prerequisite installation.
 
 ### 4.2 Disk sizing on V92 (4 vCPU / 8 GB)
 

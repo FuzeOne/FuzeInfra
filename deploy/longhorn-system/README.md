@@ -2,7 +2,7 @@
 
 Off-cluster, incremental backups of **every Longhorn volume** to the Contabo
 `fuzeinfra-backups` bucket. This closes the gap that Longhorn **replication**
-leaves open: 3-replica replication protects against *node* loss, but not against
+leaves open: two-replica replication protects against *node* loss, but not against
 volume corruption or an all-replicas-lost event (the 2026-09-07 incident, when
 `fuzeinfra-prometheus-data` went `faulted` with zero recoverable replicas).
 
@@ -42,35 +42,36 @@ because Longhorn insists on these. See the `.template` for the sealing steps.
 | File | What |
 |------|------|
 | `longhorn-s3-credentials.yaml.template` | Sealing instructions (no secret). The real `longhorn-s3-credentials.yaml` is produced offline and committed next to it. |
-| `recurringjob-daily-backup.yaml` | Nightly `backup` RecurringJob on the `default` group → every volume. |
-| `recurringjob-hourly-incremental.yaml` | Hourly incremental `backup` RecurringJob, retaining 24 backups per volume. |
-| `observability-replica-settings.yaml` | GitOps reconciler keeping active Prometheus, Loki, and Tempo PVCs at two Longhorn replicas. |
+| `recurringjob-hourly-incremental.yaml` | The only recurring volume backup job: hourly incremental backups retained in Contabo S3 for 14 days. |
+| `recurringjob-snapshot-cleanup.yaml` | Hourly cleanup only; it creates no snapshots and retains one newest local backup anchor per volume. |
+| `observability-replica-settings.yaml` | GitOps reconciler keeping every current and future Longhorn volume at two replicas, allowing two internal snapshots for backup headroom, cleaning recurring backup snapshots, and enabling cleanup of Longhorn-confirmed orphan replica data. |
+| `longhorn-node-prerequisites.yaml` | GitOps-managed Longhorn prerequisite installer for Elastic nodes only, enabling volume mounts there without placing replica disks on billing-reaped nodes. |
 
-No user-configured recurring snapshot task is configured. The Prometheus
-chart's former TSDB snapshot upload CronJob is disabled in the Contabo overlay.
-Prometheus, Loki, and Tempo volume recovery uses the Longhorn backup jobs above;
-backup data is sent to the off-cluster S3 target rather than stored on an
-in-cluster backup PVC. Longhorn still creates internal snapshot checkpoints
-for backups and system operations; zero local snapshots is not a supported
-Longhorn operating state. The Prometheus v2 recovery claim remains declared
-but is not mounted by the active Prometheus workload.
+There is no recurring snapshot-creation job. Longhorn must create an internal
+snapshot to make each point-in-time backup; it cannot operate with a literal
+zero-snapshot ceiling. The reconciler sets the ceiling to two and enables
+Longhorn's recurring-backup snapshot cleanup. A separate hourly cleanup job
+retains one local backup anchor per volume and prunes older local snapshots.
+Backups are incremental and stored in Contabo S3, with 14 days of hourly
+recovery points.
+The Prometheus chart's former TSDB snapshot upload CronJob remains disabled in
+the Contabo overlay.
 
 The backup **target** itself is set in `argocd/applications/longhorn.yaml`
 (`defaultBackupStore`), not here, because that is a Longhorn-chart value.
 
-## Enable sequence (human-gated, GitOps)
+## Delivery (GitOps)
 
-1. Longhorn controller installed + healthy (sync `argocd/applications/longhorn.yaml`).
-2. Seal the credential. Either **hands-off** — run the
-   `seal-longhorn-s3.yml` workflow (`gh workflow run seal-longhorn-s3.yml`),
-   which fetches the Contabo Object Storage key pair via the API using the
-   repo's existing Contabo API secrets, seals it offline, and opens an
-   auto-merging PR (no human handles plaintext) — or **manually** offline per
-   `longhorn-s3-credentials.yaml.template`. Either way, commit the encrypted
-   `longhorn-s3-credentials.yaml`.
-3. Merge the `defaultBackupStore` change in `argocd/applications/longhorn.yaml`
-   and sync the Longhorn app.
-4. `kubectl apply -f argocd/applications/longhorn-backup.yaml` and sync it.
+The sealed S3 credential and backup target are declared in Git. On merge,
+`deploy-prod.yml` registers both Argo Applications and syncs the Longhorn
+controller before the backup application. Argo prunes recurring jobs removed
+from this directory. No kubectl apply or manual host package installation is
+part of this flow.
+
+That Argo sync runs the prerequisite installer on nodes labelled
+`fuzeinfra.io/pool=elastic`. The selector excludes both CI runners. Elastic nodes
+can mount Longhorn volumes, while their lack of replica disks keeps volume data
+on durable nodes that are not subject to billing cleanup.
 
 ## Verify
 
@@ -78,8 +79,8 @@ The backup **target** itself is set in `argocd/applications/longhorn.yaml`
 # Target reachable (AVAILABLE must be true):
 kubectl -n longhorn-system get backuptarget default
 # RecurringJob present:
-kubectl -n longhorn-system get recurringjob daily-backup
-# Force one run instead of waiting for 04:40 UTC, then watch backups appear:
+kubectl -n longhorn-system get recurringjob ari-hourly-incremental
+# Watch for the next scheduled off-cluster backup:
 kubectl -n longhorn-system get backups
 ```
 
@@ -88,7 +89,5 @@ Also confirm from the public read path (job log) with `cluster-query.yml`:
 
 ## Rollback
 
-Delete the `longhorn-backup` Application (`kubectl delete -f
-argocd/applications/longhorn-backup.yaml`) and revert `defaultBackupStore` in
-`argocd/applications/longhorn.yaml`. Existing backups in the bucket are retained;
-volumes keep serving from their replicas regardless.
+Revert the relevant manifests in Git and let Argo CD sync the change. Existing
+backups in the bucket are retained; volumes keep serving from their replicas.

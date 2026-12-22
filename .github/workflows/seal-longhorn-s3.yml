@@ -26,9 +26,8 @@
 # Every api.contabo.com call needs an x-request-id header that is a valid UUID.
 #
 # AFTER MERGE: the longhorn-s3 SealedSecret is owned by the `longhorn-backup` Argo
-# app (project: default, longhorn-system), which is MANUAL-sync by design — so a
-# human still runs `argocd app sync longhorn-backup` to land it. This workflow
-# only produces the committed ciphertext; it performs NO prod write.
+# app (project: default, longhorn-system), which self-heals the committed
+# ciphertext from Git. This workflow only opens a PR; it performs NO prod write.
 #
 # Re-running rotates nothing on its own — it re-reads the SAME account pair and
 # re-seals it; the output only changes if the Contabo key pair itself changed.

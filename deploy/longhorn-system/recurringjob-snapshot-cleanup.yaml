@@ -1,0 +1,20 @@
+# Cleanup only: this job never creates snapshots. Run after the hourly backup
+# window and retain the one newest local backup anchor Longhorn needs for the
+# incremental chain. Longhorn's hard maximum of two leaves room for the next
+# backup snapshot while the old anchor is still present.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: snapshot-cleanup
+  namespace: longhorn-system
+spec:
+  name: snapshot-cleanup
+  cron: "55 * * * *"
+  task: snapshot-delete
+  groups:
+    - default
+  retain: 1
+  concurrency: 1
+  labels:
+    fuzeinfra.io/managed-by: longhorn-backup
+    purpose: prune-local-snapshots-after-backup
