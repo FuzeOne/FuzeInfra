@@ -1,6 +1,6 @@
 """Headlamp must stay a READ-ONLY window onto prod.
 
-argocd/applications/headlamp.yaml runs Headlamp with
+helm/fuzeinfra/files/nested-applications/headlamp.yaml runs Headlamp with
 `config.unsafeUseServiceAccountToken: true`, so every viewer who gets past
 Cloudflare Access acts as the pod's ServiceAccount. Whatever that SA can do,
 anyone on the Access allowlist can do from a browser. Prod is GitOps with no
@@ -20,7 +20,7 @@ import pytest
 yaml = pytest.importorskip("yaml")
 
 ROOT = Path(__file__).parents[1]
-APP = ROOT / "argocd" / "applications" / "headlamp.yaml"
+APP = ROOT / "helm" / "fuzeinfra" / "files" / "nested-applications" / "headlamp.yaml"
 CLOUDFLARE_TF = ROOT / "terraform" / "contabo" / "cloudflare.tf"
 
 READ_VERBS = {"get", "list", "watch"}
