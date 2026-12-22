@@ -2,7 +2,8 @@
 # ArgoCD Application — Longhorn replicated block storage (cluster infra add-on)
 #
 # Source of truth for the production Longhorn installation. deploy-prod.yml
-# registers this Application from Git and ArgoCD reconciles it automatically.
+# registers it from Git and explicitly syncs it after each matching merge. The
+# Application keeps Argo auto-sync disabled as a production rollout gate.
 # The companion longhorn-backup Application installs host prerequisites on the
 # Elastic pool before those nodes can mount Longhorn volumes; CI is excluded.
 # =============================================================================
