@@ -1,3 +1,4 @@
+{{- if .Values.a2aRelay.enabled }}
 {{- $root := . -}}
 {{- /*
   A2A WSS relay (agent-templates/orchestration/a2a_relay). Brokers cloud<->cloud
@@ -129,4 +130,5 @@ spec:
                 name: a2a-relay
                 port:
                   number: 8000
+{{- end }}
 {{- end }}

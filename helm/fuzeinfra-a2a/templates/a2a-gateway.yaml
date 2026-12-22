@@ -1,3 +1,4 @@
+{{- if .Values.a2aGateway.enabled }}
 {{- $root := . -}}
 {{- /*
   A2A delivery gateway (agent-templates/orchestration/a2a_gateway). Wakes + delivers
@@ -144,4 +145,5 @@ spec:
                 name: a2a-gateway
                 port:
                   number: 8000
+{{- end }}
 {{- end }}
