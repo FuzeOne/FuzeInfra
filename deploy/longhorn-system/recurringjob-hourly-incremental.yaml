@@ -1,5 +1,6 @@
 # GitOps ownership of the only recurring Longhorn volume backup job.
-# Backups go to the configured Contabo S3 target. There is no recurring
+# Backups go to the configured Contabo S3 target. The four-hour cadence keeps
+# 14 days of history within Longhorn's 100-backup retention limit. No recurring
 # in-cluster snapshot job. A full interval of 0 keeps subsequent backups
 # incremental instead of periodically creating a new full backup chain.
 apiVersion: longhorn.io/v1beta2
@@ -9,14 +10,15 @@ metadata:
   namespace: longhorn-system
 spec:
   name: ari-hourly-incremental
-  cron: "0 * * * *"
+  # Longhorn caps recurring-job retention at 100. Four-hour cadence × 84 = 14 days.
+  cron: "0 */4 * * *"
   task: backup
   groups:
     - default
-  retain: 336
+  retain: 84
   concurrency: 1
   parameters:
     full-backup-interval: "0"
   labels:
     fuzeinfra.io/managed-by: longhorn-backup
-    purpose: hourly-incremental-backup
+    purpose: four-hour-incremental-backup

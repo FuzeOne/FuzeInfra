@@ -14,8 +14,8 @@
 # WHAT IT SYNCS (deploy/longhorn-system/):
 #   * longhorn-s3-credentials.yaml  — the SealedSecret `longhorn-s3` (produced
 #     OFFLINE by a human from the *.template; absent until then — see the README).
-#   * recurringjob-hourly-incremental.yaml — hourly incremental backups, retained
-#     in Contabo S3 for 14 days. It is the only recurring volume backup job.
+#   * recurringjob-hourly-incremental.yaml — incremental backups every four hours,
+#     retained in Contabo S3 for 14 days (84 backups; Longhorn caps at 100). It is the only recurring volume backup job.
 #   * observability-replica-settings.yaml — enforce two replicas and a two
 #     snapshot ceiling for backup headroom, clean backup snapshots, and remove
 #     confirmed orphan data.
