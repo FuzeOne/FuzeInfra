@@ -24,6 +24,8 @@ data:
     DESIRED_REPLICAS = 2
     DESIRED_SNAPSHOT_MAX = 2
     SETTINGS = {
+        # Longhorn 1.13 stores this per-engine setting as JSON (documented default:
+        # {"v1":"3","v2":"3"}), not as a scalar integer string.
         "default-replica-count": '{"v1":"2","v2":"2"}',
         "snapshot-max-count": "2",
         "orphan-resource-auto-deletion": "replica-data",
