@@ -1,0 +1,6 @@
+{{- range $name, $config := .Values.nestedPlatformApplications }}
+{{- if $config.enabled }}
+{{ $.Files.Get (printf "files/nested-applications/%s.yaml" $name) }}
+---
+{{- end }}
+{{- end }}
