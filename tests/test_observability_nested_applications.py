@@ -1,4 +1,4 @@
-"""The nested observability charts must be a no-op manifest ownership split."""
+"""The nested monitoring charts must be a no-op manifest ownership split."""
 from __future__ import annotations
 
 import subprocess
@@ -9,8 +9,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_CHART = ROOT / "helm/fuzeinfra"
-NESTED_CHART = ROOT / "helm/fuzeinfra-observability"
-WORKLOAD_CHART = NESTED_CHART / "workloads"
+NESTED_CHART = ROOT / "helm/fuzeinfra-monitoring"
+WORKLOAD_CHART = ROOT / "helm/fuzeinfra-observability/workloads"
+WORKLOAD_VALUES = ROOT / "helm/fuzeinfra-observability/values"
 BASE_VALUES = ROOT_CHART / "values.yaml"
 CONTABO_VALUES = ROOT_CHART / "values-contabo.yaml"
 GROUPS = ("core", "collectors", "exporters", "misc")
@@ -64,7 +65,7 @@ def _child(group: str) -> list[dict]:
         "-f",
         str(CONTABO_VALUES),
         "-f",
-        str(NESTED_CHART / "values" / f"{group}.yaml"),
+        str(WORKLOAD_VALUES / f"{group}.yaml"),
     )
 
 
@@ -112,7 +113,7 @@ def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
 def test_four_child_applications_and_workload_assignments() -> None:
     parent = _render(str(NESTED_CHART), "--namespace", "argocd")
     apps = {doc["metadata"]["name"]: doc for doc in parent if doc.get("kind") == "Application"}
-    assert set(apps) == set(APPLICATIONS.values())
+    assert set(apps) == set(APPLICATIONS.values()) | {"fuzeinfra-tempo-ha"}
     for group, name in APPLICATIONS.items():
         app = apps[name]
         spec = app["spec"]
@@ -153,6 +154,13 @@ def test_four_child_applications_and_workload_assignments() -> None:
         }
         assert workload_names == expected
 
+    tempo = apps["fuzeinfra-tempo-ha"]
+    assert tempo["spec"]["source"]["chart"] == "tempo-distributed"
+    assert tempo["spec"]["source"]["targetRevision"] == "2.26.2"
+    assert tempo["spec"]["source"]["helm"]["valuesObject"]["fullnameOverride"] == "fuzeinfra-tempo-ha"
+    assert tempo["spec"]["destination"]["namespace"] == "fuzeinfra"
+    assert tempo["spec"]["syncPolicy"]["automated"] == {"prune": True, "selfHeal": True}
+
 
 def test_root_application_creates_nested_parent_only_when_enabled() -> None:
     docs = _render(
@@ -164,13 +172,18 @@ def test_root_application_creates_nested_parent_only_when_enabled() -> None:
         "--namespace",
         "fuzeinfra",
     )
-    app = next(
-        doc for doc in docs
+    apps = {
+        doc["metadata"]["name"]: doc
+        for doc in docs
         if doc.get("kind") == "Application"
-        and doc.get("metadata", {}).get("name") == "fuzeinfra-observability"
-    )
-    assert app["spec"]["source"]["path"] == "helm/fuzeinfra-observability"
-    assert app["spec"]["source"]["helm"]["valuesObject"]["children"] == {
+    }
+    app = apps["fuzeinfra-monitoring"]
+    assert app["spec"]["source"]["path"] == "helm/fuzeinfra-monitoring"
+    assert "automated" not in app["spec"]["syncPolicy"]
+    old_app = apps["fuzeinfra-observability"]
+    assert old_app["spec"]["source"]["path"] == "helm/fuzeinfra-observability"
+    assert "automated" not in old_app["spec"]["syncPolicy"]
+    assert old_app["spec"]["source"]["helm"]["valuesObject"]["children"] == {
         "automated": False,
         "prune": False,
         "selfHeal": False,
@@ -209,9 +222,9 @@ def test_production_values_create_tree_and_leave_children_manual() -> None:
     parent = next(
         doc for doc in docs
         if doc.get("kind") == "Application"
-        and doc.get("metadata", {}).get("name") == "fuzeinfra-observability"
+        and doc.get("metadata", {}).get("name") == "fuzeinfra-monitoring"
     )
-    assert parent["spec"]["source"]["path"] == "helm/fuzeinfra-observability"
+    assert parent["spec"]["source"]["path"] == "helm/fuzeinfra-monitoring"
     assert parent["spec"]["source"]["helm"]["valuesObject"]["children"] == {
         "automated": False,
         "prune": False,
