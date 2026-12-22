@@ -224,7 +224,7 @@ def test_root_application_creates_nested_parent_only_when_enabled() -> None:
     )
 
 
-def test_production_values_stage_nested_a2a_ownership_handoff() -> None:
+def test_production_values_restore_root_pruning_after_nested_ownership() -> None:
     docs = _render(str(ROOT_CHART), "-f", str(CONTABO_VALUES), "--namespace", "fuzeinfra")
     names = {_key(doc)[3] for doc in docs}
     assert "fuzeinfra-prometheus" not in names
@@ -245,6 +245,6 @@ def test_production_values_stage_nested_a2a_ownership_handoff() -> None:
         (ROOT / "argocd/applications/fuzeinfra-prod.yaml").read_text(encoding="utf-8")
     )
     assert root_application["spec"]["syncPolicy"]["automated"] == {
-        "prune": False,
+        "prune": True,
         "selfHeal": True,
     }
