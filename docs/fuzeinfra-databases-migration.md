@@ -22,7 +22,7 @@ fuzeinfra-prod
     └── database backup and provisioning resources
 ```
 
-These entries are workloads, not additional Applications. One `fuzeinfra-databases` Application renders them from `helm/fuzeinfra-databases` using the same `fuzeinfra` Helm release name, original chart metadata, values, resource names, labels, selectors, namespace, and configuration. The split includes the database CronJobs and provisioning Jobs, Neo4j ingress resources, and Chroma authorization/network policy. The shared `fuzeinfra-secrets`, shared ingress and network policies, and Prometheus volume backup remain owned by `fuzeinfra-prod`; database workloads continue to reference those shared resources in the same namespace. `fuzeinfra-tempo-ha` remains separately managed.
+These entries are workloads, not additional Applications. One `fuzeinfra-databases` Application renders them from `helm/fuzeinfra-databases` using the same `fuzeinfra` Helm release name, original chart metadata, values, resource names, labels, selectors, namespace, and configuration. The split includes the database CronJobs and provisioning Jobs, Neo4j ingress resources, and Chroma authorization/network policy. The shared `fuzeinfra-secrets`, shared ingress and network policies, S3 lifecycle provisioning (shared with Prometheus backups), and Prometheus volume backup remain owned by `fuzeinfra-prod`; database workloads continue to reference those shared resources in the same namespace. `fuzeinfra-tempo-ha` remains separately managed.
 
 The database split is enabled only by `values-contabo.yaml`. Local and AWS renders keep database resources under their current root chart ownership. The database child has no cascading resource finalizer.
 
