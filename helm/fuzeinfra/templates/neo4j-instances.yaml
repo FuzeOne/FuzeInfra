@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- /*
 Per-consumer dedicated Neo4j StatefulSets (Community edition).
 
@@ -115,4 +116,6 @@ spec:
           requests:
             storage: 1Gi
 {{- end }}
+{{- end }}
+
 {{- end }}

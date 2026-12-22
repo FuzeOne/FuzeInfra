@@ -1,0 +1,784 @@
+{{- /* ============================ PostgreSQL ============================ */ -}}
+{{- if .Values.postgres.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-postgres
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "postgres" "root" $) | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "postgres" "root" $) | nindent 4 }}
+  ports:
+    - name: postgres
+      port: {{ .Values.postgres.port }}
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-postgres
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "postgres" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "postgres" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.postgres.nodeSelector }}
+      # Pin Postgres to durable (Longhorn-disk) nodes so it never runs on an
+      # ephemeral autoscaled node — the elastic taint is only PreferNoSchedule.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "fuzeinfra.dbSpread" $ | nindent 6 }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          envFrom:
+            - secretRef:
+                name: {{ include "fuzeinfra.secretName" . }}
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+              name: postgres
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+{{- end }}
+
+{{- /* ============================ MongoDB ============================ */ -}}
+{{- if .Values.mongodb.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-mongodb
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "mongodb" "root" $) | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "mongodb" "root" $) | nindent 4 }}
+  ports:
+    - name: mongodb
+      port: {{ .Values.mongodb.port }}
+      targetPort: 27017
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-mongodb
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "mongodb" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "mongodb" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.mongodb.nodeSelector }}
+      # Pin to durable (Longhorn-disk) nodes. Longhorn only registers a
+      # node.longhorn.io object for nodes running longhorn-manager; a pod
+      # scheduled elsewhere can never attach its volume.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "fuzeinfra.dbSpread" $ | nindent 6 }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: mongodb
+          image: {{ .Values.mongodb.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fuzeinfra.secretName" . }}
+                  key: MONGODB_USER
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fuzeinfra.secretName" . }}
+                  key: MONGODB_PASSWORD
+          ports:
+            - containerPort: 27017
+              name: mongodb
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+          readinessProbe:
+            tcpSocket:
+              port: 27017
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.mongodb.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.mongodb.storage }}
+{{- end }}
+
+{{- /* ============================ Redis ============================ */ -}}
+{{- if .Values.redis.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-redis
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "redis" "root" $) | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "redis" "root" $) | nindent 4 }}
+  ports:
+    - name: redis
+      port: {{ .Values.redis.port }}
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-redis
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "redis" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "redis" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.redis.nodeSelector }}
+      # Pin to durable (Longhorn-disk) nodes. Longhorn only registers a
+      # node.longhorn.io object for nodes running longhorn-manager; a pod
+      # scheduled elsewhere can never attach its volume.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.redis.acl.enabled }}
+      initContainers:
+        # Ensure an ACL file exists on the PVC before redis starts, seeded with
+        # the shared no-auth `default` user so existing consumers keep working.
+        # Per-app ACL users (e.g. `fuzekeys`) are added imperatively during
+        # onboarding and written here by `ACL SAVE`; they then survive restarts.
+        # Only the password *hash* ever lands on the PVC — never plaintext, never git.
+        - name: redis-acl-bootstrap
+          image: {{ .Values.redis.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              ACL=/data/users.acl
+              if [ ! -f "$ACL" ]; then
+                echo "seeding $ACL with shared no-auth default user"
+                printf 'user default on nopass sanitize-payload ~* &* +@all\n' > "$ACL"
+              else
+                echo "$ACL already present; leaving persisted ACL users intact"
+              fi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      {{- end }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          args:
+            - "redis-server"
+            - "--appendonly"
+            - "yes"
+            {{- if .Values.redis.acl.enabled }}
+            - "--aclfile"
+            - "/data/users.acl"
+            {{- end }}
+          ports:
+            - containerPort: 6379
+              name: redis
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.redis.storage }}
+{{- end }}
+
+{{- /* ============================ Neo4j ============================ */ -}}
+{{- if .Values.neo4j.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-neo4j
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "neo4j" "root" $) | nindent 4 }}
+spec:
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "neo4j" "root" $) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.neo4j.httpPort }}
+      targetPort: 7474
+    - name: bolt
+      port: {{ .Values.neo4j.boltPort }}
+      targetPort: 7687
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-neo4j
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-neo4j
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "neo4j" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "neo4j" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.neo4j.nodeSelector }}
+      # Pin Neo4j to durable (Longhorn-disk) nodes — same rationale as Postgres.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "fuzeinfra.dbSpread" $ | nindent 6 }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: neo4j
+          image: {{ .Values.neo4j.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          env:
+            - name: NEO4J_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fuzeinfra.secretName" . }}
+                  key: NEO4J_AUTH
+            - name: NEO4J_PLUGINS
+              value: '["apoc"]'
+            - name: NEO4J_server_bolt_advertised__address
+              value: "neo4j-bolt.{{ .Values.global.domain }}:443"
+            - name: NEO4J_server_threads_worker__count
+              value: "64"
+          ports:
+            - containerPort: 7474
+              name: http
+            - containerPort: 7687
+              name: bolt
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: logs
+              mountPath: /logs
+          readinessProbe:
+            tcpSocket:
+              port: 7687
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 12
+          resources:
+            {{- toYaml .Values.neo4j.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.neo4j.storage }}
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: logs
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: 1Gi
+{{- end }}
+
+{{- /* ============================ Elasticsearch ============================ */ -}}
+{{- if .Values.elasticsearch.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-elasticsearch
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "elasticsearch" "root" $) | nindent 4 }}
+spec:
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "elasticsearch" "root" $) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.elasticsearch.port }}
+      targetPort: 9200
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-elasticsearch
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-elasticsearch
+  replicas: {{ dig "replicas" 1 .Values.elasticsearch }}
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "elasticsearch" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "elasticsearch" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.elasticsearch.nodeSelector }}
+      # Pin to durable (Longhorn-disk) nodes. Longhorn only registers a
+      # node.longhorn.io object for nodes running longhorn-manager; a pod
+      # scheduled elsewhere can never attach its volume.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        # Elasticsearch requires vm.max_map_count >= 262144.
+        - name: sysctl
+          image: busybox:1.36.1
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          command: ["sh", "-c", "sysctl -w vm.max_map_count=262144 || true"]
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: elasticsearch
+          image: {{ .Values.elasticsearch.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          env:
+            - name: discovery.type
+              value: single-node
+            - name: xpack.security.enabled
+              value: "false"
+            - name: ES_JAVA_OPTS
+              value: {{ .Values.elasticsearch.javaOpts | quote }}
+          ports:
+            - containerPort: 9200
+              name: http
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health?local=true
+              port: 9200
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 12
+          resources:
+            {{- toYaml .Values.elasticsearch.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.elasticsearch.storage }}
+{{- end }}
+
+{{- /* ============================ ChromaDB ============================ */ -}}
+{{- if .Values.chromadb.enabled }}
+{{- $chromaAdmin := .Values.chromadb.auth.adminSecret }}
+{{- if (dig "devSecret" "enabled" false $chromaAdmin) }}
+{{- if not (dig "devSecret" "token" "" $chromaAdmin) }}
+{{- fail "chromadb.auth.adminSecret.devSecret.enabled=true requires a non-empty devSecret.token" }}
+{{- end }}
+---
+# LOCAL DEVELOPMENT ONLY. Renders the ChromaDB admin token so kind clusters work
+# with no SealedSecret ceremony — the same escape hatch customHostnameApi.devSecret
+# already uses in templates/custom-hostname-api.yaml.
+#
+# Without this the `render-auth-config` init container below fails closed with
+#   Error: secret "chromadb-admin-credentials" not found
+# forever, because the only thing that produces that Secret is
+# deploy/sealed-secrets/chromadb-admin-credentials.yaml — which needs a Sealed
+# Secrets controller and the prod private key. Prod/AWS keep taking it from
+# there; this must stay off in every real overlay.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ required "chromadb.auth.adminSecret.name is required" $chromaAdmin.name }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  {{ required "chromadb.auth.adminSecret.key is required" $chromaAdmin.key }}: {{ $chromaAdmin.devSecret.token | quote }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-chromadb
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "chromadb" "root" $) | nindent 4 }}
+spec:
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "chromadb" "root" $) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.chromadb.port }}
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-chromadb
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-chromadb
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "chromadb" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "chromadb" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.chromadb.nodeSelector }}
+      # Pin to durable (Longhorn-disk) nodes. Longhorn only registers a
+      # node.longhorn.io object for nodes running longhorn-manager; a pod
+      # scheduled elsewhere can never attach its volume.
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: render-auth-config
+          image: {{ .Values.chromadb.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          env:
+            - name: CHROMA_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "chromadb.auth.adminSecret.name is required" .Values.chromadb.auth.adminSecret.name }}
+                  key: {{ required "chromadb.auth.adminSecret.key is required" .Values.chromadb.auth.adminSecret.key }}
+            {{- range .Values.serviceChromaCollections }}
+            {{- if .enabled }}
+            - name: TOKEN_{{ .name | upper | replace "-" "_" }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required (printf "serviceChromaCollections[%s].credentialSecret.name is required" .name) .credentialSecret.name }}
+                  key: {{ required (printf "serviceChromaCollections[%s].credentialSecret.key is required" .name) .credentialSecret.key }}
+            {{- end }}
+            {{- end }}
+          command: [python, -c]
+          args:
+            - |
+              import os
+              import string
+              from pathlib import Path
+
+              def token(name):
+                  value = os.environ[name].strip()
+                  if not value or any(char not in string.printable or char.isspace() for char in value):
+                      raise ValueError(f"{name} must contain printable, non-whitespace ASCII characters only")
+                  return value
+
+              users = [
+                  {"id": "fuzeinfra-chroma-admin", "role": "admin", "tenant": "*", "databases": ["*"], "token": token("CHROMA_ADMIN_TOKEN")},
+              {{- range .Values.serviceChromaCollections }}
+              {{- if .enabled }}
+                  {"id": {{ .name | quote }}, "role": "write", "tenant": {{ required (printf "serviceChromaCollections[%s].tenant is required" .name) .tenant | quote }}, "databases": [{{ required (printf "serviceChromaCollections[%s].database is required" .name) .database | quote }}], "token": token({{ printf "TOKEN_%s" (.name | upper | replace "-" "_") | quote }})},
+              {{- end }}
+              {{- end }}
+              ]
+              def q(value):
+                  return "'" + value.replace("'", "''") + "'"
+              credentials = ["users:"]
+              for user in users:
+                  credentials += [f"  - id: {q(user['id'])}", f"    role: {user['role']}", f"    tenant: {q(user['tenant'])}", "    databases:", *[f"      - {q(db)}" for db in user["databases"]], "    tokens:", f"      - {q(user['token'])}"]
+              Path("/auth/credentials.yaml").write_text("\n".join(credentials) + "\n")
+          volumeMounts:
+            - name: auth
+              mountPath: /auth
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: chromadb
+          image: {{ .Values.chromadb.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          env:
+            - name: IS_PERSISTENT
+              value: "true"
+            - name: PERSIST_DIRECTORY
+              value: /chroma/chroma
+            - name: ALLOW_RESET
+              value: "false"
+            - name: CHROMA_SERVER_AUTHN_PROVIDER
+              value: chromadb.auth.token_authn.TokenAuthenticationServerProvider
+            - name: CHROMA_SERVER_AUTHN_CREDENTIALS_FILE
+              value: /auth/credentials.yaml
+            - name: CHROMA_SERVER_AUTHZ_PROVIDER
+              value: fuzeinfra_chroma_authz.TenantDatabaseAuthorizationProvider
+            - name: PYTHONPATH
+              value: /auth-provider
+            - name: CHROMA_AUTH_TOKEN_TRANSPORT_HEADER
+              value: Authorization
+            - name: CHROMA_OVERWRITE_SINGLETON_TENANT_DATABASE_ACCESS_FROM_AUTH
+              value: "true"
+          ports:
+            - containerPort: 8000
+              name: http
+          volumeMounts:
+            - name: auth
+              mountPath: /auth
+              readOnly: true
+            - name: auth-provider
+              mountPath: /auth-provider
+              readOnly: true
+            - name: data
+              mountPath: /chroma/chroma
+          # chromadb/chroma is distroless; probe externally via TCP.
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 6
+      volumes:
+        - name: auth
+          emptyDir:
+            medium: Memory
+        - name: auth-provider
+          configMap:
+            name: fuzeinfra-chromadb-authz
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.chromadb.storage }}
+{{- end }}
+
+{{- /* ============================ MariaDB ============================ */ -}}
+{{- if .Values.mariadb.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fuzeinfra-mariadb
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "mariadb" "root" $) | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "fuzeinfra.selectorLabels" (dict "component" "mariadb" "root" $) | nindent 4 }}
+  ports:
+    - name: mariadb
+      port: {{ .Values.mariadb.port }}
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fuzeinfra-mariadb
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  serviceName: fuzeinfra-mariadb
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "fuzeinfra.selectorLabels" (dict "component" "mariadb" "root" $) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      labels:
+        {{- include "fuzeinfra.labels" . | nindent 8 }}
+        {{- include "fuzeinfra.selectorLabels" (dict "component" "mariadb" "root" $) | nindent 8 }}
+    spec:
+      {{- with .Values.mariadb.nodeSelector }}
+      # Pin to durable (Longhorn-disk) nodes. Longhorn only registers a
+      # node.longhorn.io object for nodes running longhorn-manager; a pod
+      # scheduled elsewhere can never attach its volume
+      # (FailedAttachVolume: node.longhorn.io "..." not found).
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "fuzeinfra.dbSpread" $ | nindent 6 }}
+      {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      containers:
+        - name: mariadb
+          image: {{ .Values.mariadb.image }}
+          imagePullPolicy: {{ include "fuzeinfra.pullPolicy" . }}
+          env:
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.mariadb.rootSecret.name | default (include "fuzeinfra.secretName" .) }}
+                  key: {{ .Values.mariadb.rootSecret.key | default "MARIADB_ROOT_PASSWORD" }}
+            # Root may connect from other pods (the provisioning Job, admin
+            # tooling). The image otherwise restricts root to localhost.
+            - name: MARIADB_ROOT_HOST
+              value: "%"
+            # Run mariadb-upgrade automatically when the datadir was written by
+            # an older server version, so an image bump is not a manual step.
+            - name: MARIADB_AUTO_UPGRADE
+              value: "1"
+          ports:
+            - containerPort: 3306
+              name: mariadb
+          volumeMounts:
+            # subPath (not the volume root) because a freshly formatted ext4
+            # Longhorn volume contains lost+found, and the MariaDB entrypoint
+            # refuses to initialise a non-empty datadir.
+            - name: data
+              mountPath: /var/lib/mysql
+              subPath: data
+          readinessProbe:
+            exec:
+              # healthcheck.sh ships in the official image; --connect proves the
+              # socket answers and --innodb_initialized proves recovery is done.
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect"]
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.mariadb.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- include "fuzeinfra.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.mariadb.storage }}
+{{- end }}

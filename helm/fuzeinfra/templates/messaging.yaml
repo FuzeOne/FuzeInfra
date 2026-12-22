@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- /* ===================== Kafka (KRaft, no ZooKeeper) ===================== */ -}}
 {{- if .Values.kafka.enabled }}
 apiVersion: v1
@@ -655,4 +656,6 @@ spec:
           ports:
             - containerPort: 8081
               name: http
+{{- end }}
+
 {{- end }}

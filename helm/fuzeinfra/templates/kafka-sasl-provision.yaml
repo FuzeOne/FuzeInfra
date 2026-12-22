@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- /*
 Kafka SASL/SCRAM principals + ACLs. Renders only when kafka.sasl.enabled.
 Design, migration window and cut-over runbook: docs/KAFKA_SASL_ACLS.md.
@@ -186,4 +187,6 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 256Mi }
             limits: { cpu: 500m, memory: 512Mi }
+{{- end }}
+
 {{- end }}

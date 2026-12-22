@@ -1,0 +1,324 @@
+{{- /*
+============================ Scheduled DB backups → S3 ============================
+One CronJob per stateful database. Each dumps a *running* instance (no downtime)
+and uploads the compressed snapshot to the Contabo Object Storage backup bucket.
+
+Structure of every CronJob's pod:
+  * initContainer `dump`  — runs in the DB's own image (so it ships the native
+    dump tool), connects to the in-namespace DB Service, writes a single file to
+    the shared emptyDir at /backup/dump.bin, and records the desired S3 object
+    key in /backup/remote-key.
+  * container    `upload` — runs in the aws-cli image and `aws s3 cp`s that file
+    to s3://<bucket>/<key> against the Contabo S3 endpoint.
+
+Credentials never touch git: DB creds come from `fuzeinfra-secrets` (in-namespace,
+by key only); the S3 key pair comes from an OFFLINE-sealed SealedSecret referenced
+by `backups.s3.existingSecret`. Retention/age-out is an S3 bucket lifecycle policy
+(see docs/backups-and-blobs.md), not this template.
+
+Everything is gated OFF by default (`backups.enabled=false`).
+*/ -}}
+
+{{- /* Reusable pieces shared by every CronJob below (defined at top level). */ -}}
+{{- define "fuzeinfra.backup.s3env" -}}
+- name: AWS_ACCESS_KEY_ID
+  valueFrom:
+    secretKeyRef:
+      name: {{ .b.s3.existingSecret | quote }}
+      key: {{ .b.s3.accessKeyIdKey | quote }}
+- name: AWS_SECRET_ACCESS_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .b.s3.existingSecret | quote }}
+      key: {{ .b.s3.secretAccessKeyKey | quote }}
+- name: AWS_DEFAULT_REGION
+  value: {{ .b.s3.region | quote }}
+- name: S3_ENDPOINT
+  value: {{ .b.s3.endpoint | quote }}
+- name: S3_BUCKET
+  value: {{ .b.s3.bucket | quote }}
+{{- end -}}
+
+{{- define "fuzeinfra.backup.uploadContainer" -}}
+{{- if eq .b.sink "pvc" -}}
+{{- /* PVC sink: copy the dump onto a Longhorn PVC (mounted at /remote) and
+       rotate in-pod. Needs no object storage — the interim tier used until the
+       S3 bucket + backups.s3.existingSecret are provisioned (docs/backups-and-blobs.md). */ -}}
+- name: upload
+  image: {{ .b.pvc.image | quote }}
+  imagePullPolicy: {{ include "fuzeinfra.pullPolicy" .root }}
+  command:
+    - /bin/sh
+    - -c
+    - |
+      set -euo pipefail
+      key="$(cat /backup/remote-key)"
+      dest="/remote/$key"
+      dir="$(dirname "$dest")"
+      mkdir -p "$dir"
+      cp /backup/dump.bin "$dest.partial"
+      mv "$dest.partial" "$dest"
+      echo "Backup written -> $dest ($(wc -c < "$dest") bytes)"
+      keep={{ .b.pvc.keep }}
+      # Rotate: keep the newest $keep dumps in THIS db's dir (each DB has its own).
+      ls -1t "$dir"/* 2>/dev/null | tail -n +$((keep+1)) | xargs -r rm -f || true
+      echo "Retention: kept newest $keep in $dir."
+  volumeMounts:
+    - name: backup
+      mountPath: /backup
+    - name: remote
+      mountPath: /remote
+  resources:
+    {{- toYaml .b.resources | nindent 4 }}
+{{- else -}}
+- name: upload
+  image: {{ .b.awsCliImage | quote }}
+  imagePullPolicy: {{ include "fuzeinfra.pullPolicy" .root }}
+  env:
+    {{- include "fuzeinfra.backup.s3env" . | nindent 4 }}
+  command:
+    - /bin/sh
+    - -c
+    - |
+      set -euo pipefail
+      key="$(cat /backup/remote-key)"
+      echo "Uploading /backup/dump.bin -> s3://$S3_BUCKET/$key"
+      aws --endpoint-url "$S3_ENDPOINT" s3 cp /backup/dump.bin "s3://$S3_BUCKET/$key"
+      echo "Backup upload complete."
+  volumeMounts:
+    - name: backup
+      mountPath: /backup
+  resources:
+    {{- toYaml .b.resources | nindent 4 }}
+{{- end -}}
+{{- end -}}
+
+{{- if .Values.backups.enabled }}
+{{- $b := .Values.backups }}
+{{- if eq $b.sink "s3" }}
+{{- if not $b.s3.existingSecret }}
+{{- fail "backups.s3.existingSecret is required when backups.enabled=true and sink=s3 (offline-sealed SealedSecret with the S3 key pair)" }}
+{{- end }}
+{{- if not $b.s3.endpoint }}
+{{- fail "backups.s3.endpoint is required when backups.enabled=true and sink=s3 (e.g. https://eu2.contabostorage.com)" }}
+{{- end }}
+{{- else if ne $b.sink "pvc" }}
+{{- fail "backups.sink must be either \"s3\" or \"pvc\"" }}
+{{- end }}
+{{- $secretName := include "fuzeinfra.secretName" . }}
+{{- $dbs := list
+    (dict "name" "postgres" "cfg" $b.postgres)
+    (dict "name" "mongodb"  "cfg" $b.mongodb)
+    (dict "name" "mariadb"  "cfg" $b.mariadb)
+    (dict "name" "neo4j"    "cfg" $b.neo4j) -}}
+{{- if eq $b.sink "pvc" }}
+---
+{{- /* Shared destination volume for the PVC sink (one RWO PVC; per-DB CronJob
+       schedules are staggered so they never mount it at the same time). */}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fuzeinfra-db-backups
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ $b.pvc.storageClass | quote }}
+  resources:
+    requests:
+      storage: {{ $b.pvc.size | quote }}
+{{- end }}
+
+{{- range $dbs }}
+{{- if .cfg.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fuzeinfra-backup-{{ .name }}
+  labels:
+    {{- include "fuzeinfra.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .cfg.schedule | default $b.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: {{ $b.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ $b.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ $b.backoffLimit }}
+      activeDeadlineSeconds: {{ $b.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "fuzeinfra.labels" $ | nindent 12 }}
+            {{- include "fuzeinfra.selectorLabels" (dict "component" (printf "backup-%s" .name) "root" $) | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          # Pin backup jobs to the DURABLE nodes. The fuzeinfra-db-backups PVC is
+          # a Longhorn volume whose replicas live only on durable nodes (Longhorn
+          # disks are deliberately scoped to them), so a job scheduled onto an
+          # elastic node cannot attach it:
+          #   FailedAttachVolume ... failed to attach to node fuzeinfra-elastic-*
+          # The pod then sits in Init until activeDeadlineSeconds expires and the
+          # Job dies with DeadlineExceeded. That silently broke the postgres,
+          # mongodb and neo4j backups for ~2 days — they were Complete in ~45s
+          # before, then started failing once they happened to land on elastic.
+          # Durable nodes are identified by the ABSENCE of fuzeinfra.io/pool
+          # (elastic nodes have pool=elastic, the CI node pool=ci); the second
+          # term keeps this working if durable nodes are ever labelled explicitly.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: fuzeinfra.io/pool
+                        operator: DoesNotExist
+                  - matchExpressions:
+                      - key: fuzeinfra.io/pool
+                        operator: NotIn
+                        values: ["elastic", "ci"]
+          volumes:
+            - name: backup
+              emptyDir: {}
+            {{- if eq $b.sink "pvc" }}
+            - name: remote
+              persistentVolumeClaim:
+                claimName: fuzeinfra-db-backups
+            {{- end }}
+          initContainers:
+            - name: dump
+              image: {{ .cfg.image | quote }}
+              imagePullPolicy: {{ include "fuzeinfra.pullPolicy" $ }}
+              env:
+                - name: PREFIX
+                  value: {{ $b.s3.prefix | quote }}
+                {{- if eq .name "postgres" }}
+                - name: PGHOST
+                  value: {{ .cfg.host | quote }}
+                - name: PGPORT
+                  value: {{ .cfg.port | quote }}
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef: { name: {{ $secretName }}, key: POSTGRES_USER }
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: {{ $secretName }}, key: POSTGRES_PASSWORD }
+                {{- else if eq .name "mongodb" }}
+                - name: MONGO_HOST
+                  value: {{ .cfg.host | quote }}
+                - name: MONGO_PORT
+                  value: {{ .cfg.port | quote }}
+                - name: MONGODB_USER
+                  valueFrom:
+                    secretKeyRef: { name: {{ $secretName }}, key: MONGODB_USER }
+                - name: MONGODB_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: {{ $secretName }}, key: MONGODB_PASSWORD }
+                {{- else if eq .name "mariadb" }}
+                - name: DB_HOST
+                  value: {{ .cfg.host | quote }}
+                - name: DB_PORT
+                  value: {{ .cfg.port | quote }}
+                - name: ADMIN_USER
+                  value: {{ .cfg.user | default "root" | quote }}
+                - name: ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.mariadb.rootSecret.name | default $secretName }}
+                      key: {{ $.Values.mariadb.rootSecret.key | default "MARIADB_ROOT_PASSWORD" }}
+                {{- else if eq .name "neo4j" }}
+                - name: NEO4J_HOST
+                  value: {{ .cfg.host | quote }}
+                - name: NEO4J_BOLT_PORT
+                  value: {{ .cfg.boltPort | quote }}
+                - name: NEO4J_AUTH
+                  valueFrom:
+                    secretKeyRef: { name: {{ $secretName }}, key: NEO4J_AUTH }
+                {{- end }}
+              # /bin/bash, NOT /bin/sh. This container runs inside each DATABASE's own
+              # image, and /bin/sh there is whatever that image ships. mongo:7 and
+              # mariadb:11.4 are Ubuntu-jammy based, whose dash predates `pipefail`:
+              # `set -o pipefail` is rejected as an illegal option and the script dies on
+              # its first line, so those backups would fail every night. postgres:15 and
+              # neo4j:5 ship a newer dash that accepts it, which is why a test that only
+              # greps for the string passes. All four images ship bash (verified by
+              # running each), and bash's pipefail is unconditional. The two upload
+              # containers below are unaffected: busybox's ash supports pipefail, and
+              # amazon/aws-cli's /bin/sh is bash.
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  {{- if eq .name "postgres" }}
+                  # Full logical dump of every database + globals (roles/grants).
+                  export PGPASSWORD="$POSTGRES_PASSWORD"
+                  pg_dumpall -h "$PGHOST" -p "$PGPORT" -U "$POSTGRES_USER" \
+                    | gzip -c > /backup/dump.bin
+                  echo "$PREFIX/postgres/fuzeinfra-postgres-$ts.sql.gz" > /backup/remote-key
+                  {{- else if eq .name "mongodb" }}
+                  # Single-file compressed archive of the whole mongod.
+                  mongodump --host "$MONGO_HOST" --port "$MONGO_PORT" \
+                    -u "$MONGODB_USER" -p "$MONGODB_PASSWORD" \
+                    --authenticationDatabase admin --archive --gzip \
+                    > /backup/dump.bin
+                  echo "$PREFIX/mongodb/fuzeinfra-mongodb-$ts.archive.gz" > /backup/remote-key
+                  {{- else if eq .name "mariadb" }}
+                  # Consistent ONLINE logical dump of every database. InnoDB is
+                  # the default engine, so --single-transaction gives a
+                  # point-in-time snapshot without locking writers out.
+                  # The root password goes through a 0600 tmpfs defaults-file,
+                  # never -p<pw> (process table) — same rule as the
+                  # provisioning Job.
+                  CNF=/dev/shm/mariadb-backup.cnf
+                  ( umask 077; printf '[client]\npassword="%s"\n' \
+                      "$(printf '%s' "$ADMIN_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')" > "$CNF" )
+                  mariadb-dump --defaults-extra-file="$CNF" --protocol=TCP \
+                    -h "$DB_HOST" -P "$DB_PORT" -u "$ADMIN_USER" \
+                    --all-databases --single-transaction --routines --triggers \
+                    --events | gzip -c > /backup/dump.bin
+                  rm -f "$CNF"
+                  echo "$PREFIX/mariadb/fuzeinfra-mariadb-$ts.sql.gz" > /backup/remote-key
+                  {{- else if eq .name "neo4j" }}
+                  # ONLINE logical export via APOC streamed over Bolt (community
+                  # edition has no online `neo4j-admin backup`; APOC ships in the
+                  # cluster image via NEO4J_PLUGINS=["apoc"]). Requires apoc.
+                  NEO4J_USER="${NEO4J_AUTH%%/*}"
+                  NEO4J_PASS="${NEO4J_AUTH#*/}"
+                  cypher-shell -a "bolt://$NEO4J_HOST:$NEO4J_BOLT_PORT" \
+                    -u "$NEO4J_USER" -p "$NEO4J_PASS" --non-interactive --format plain \
+                    "CALL apoc.export.cypher.all(null,{stream:true,format:'cypher-shell'}) YIELD cypherStatements RETURN cypherStatements" \
+                    | gzip -c > /backup/dump.bin
+                  echo "$PREFIX/neo4j/fuzeinfra-neo4j-$ts.cypher.gz" > /backup/remote-key
+                  {{- end }}
+                  # A failed dump command still exits the pipeline 0 without
+                  # `pipefail` (fixed above) because `gzip` happily emits a
+                  # ~20-byte header for empty stdin and exits 0 itself — so
+                  # size + integrity are the backstop even with pipefail on.
+                  # Refuse to hand a too-small or corrupt artifact to the
+                  # upload container (see #1051).
+                  min_bytes={{ .cfg.minBytes | default $b.minDumpBytes }}
+                  n=$(wc -c < /backup/dump.bin)
+                  if [ "$n" -lt "$min_bytes" ]; then
+                    echo "dump is $n bytes (< $min_bytes minimum for {{ .name }}) - refusing to upload" >&2
+                    exit 1
+                  fi
+                  gzip -t /backup/dump.bin || { echo "dump.bin failed gzip integrity check (truncated?) - refusing to upload" >&2; exit 1; }
+                  echo "Dump written: $(cat /backup/remote-key) ($n bytes)"
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+          {{- include "fuzeinfra.durableToleration" $ | nindent 10 }}
+          containers:
+            {{- include "fuzeinfra.backup.uploadContainer" (dict "b" $b "root" $) | nindent 12 }}
+{{- end }}
+{{- end }}
+{{- end }}

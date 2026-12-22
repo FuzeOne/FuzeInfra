@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- /* Authenticated per-consumer Chroma tenant/database provisioning and verification. */ -}}
 {{- if and .Values.chromadb.enabled .Values.serviceChromaCollections }}
 {{- $enabled := list -}}
@@ -160,4 +161,6 @@ spec:
     {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
+
 {{- end }}
