@@ -266,7 +266,7 @@ jobs:
       #            make prod deploys red for pre-existing conditions and train
       #            people to ignore the result — the same failure in a new place.
       # Health is still reported, as a warning, so a degraded app stays visible.
-# Sync Longhorn before waiting on unrelated apps: a failed consumer app must not
+      # Sync Longhorn before waiting on unrelated apps: a failed consumer app must not
       # block storage policy rollout. The backup app depends on the controller CRDs.
       - name: Sync Longhorn apps in dependency order
         run: |
