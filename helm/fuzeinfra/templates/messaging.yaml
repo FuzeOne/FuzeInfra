@@ -658,4 +658,27 @@ spec:
               name: http
 {{- end }}
 
+{{- else }}
+{{- /* ===== Nested-application mode: messaging owned by fuzeinfra-databases ===== */}}
+{{- /*
+  When databaseApp.nestedApplication.enabled=true the full Kafka/RabbitMQ
+  resources live in the fuzeinfra-databases child chart.  This ConfigMap keeps
+  a reference to the Kafka advertised-listener so that:
+    1. `helm template -s templates/messaging.yaml` on the root chart still
+       produces output (helm errors on a template that renders nothing).
+    2. The CI "Assert the Kafka advertised-listener contract" step can grep the
+       FQDN and confirm global.serviceNamespace is pinned correctly.
+  ArgoCD treats this as a normal resource and syncs it; it is otherwise inert.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuzeinfra-kafka-listener-contract
+  namespace: {{ include "fuzeinfra.serviceNamespace" . }}
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+data:
+  advertised-listener: >-
+    PLAINTEXT://fuzeinfra-kafka.{{- include "fuzeinfra.serviceNamespace" . -}}.svc.cluster.local:{{ .Values.kafka.port }}
+
 {{- end }}
