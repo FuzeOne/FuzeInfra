@@ -1,9 +1,9 @@
 {{- $repo := "https://github.com/FuzeOne/FuzeInfra.git" -}}
 {{- $groups := list
-  (dict "name" "fuzeinfra-observability-core" "values" "core")
-  (dict "name" "fuzeinfra-observability-collectors" "values" "collectors")
-  (dict "name" "fuzeinfra-observability-exporters" "values" "exporters")
-  (dict "name" "fuzeinfra-observability-misc" "values" "misc")
+  (dict "name" "fuzeinfra-monitoring-core" "values" "core")
+  (dict "name" "fuzeinfra-monitoring-collectors" "values" "collectors")
+  (dict "name" "fuzeinfra-monitoring-exporters" "values" "exporters")
+  (dict "name" "fuzeinfra-monitoring-misc" "values" "misc")
 -}}
 {{- range $group := $groups }}
 ---
@@ -20,13 +20,13 @@ spec:
   sources:
     - repoURL: {{ $repo }}
       targetRevision: main
-      path: helm/fuzeinfra-observability/workloads
+      path: helm/fuzeinfra-monitoring-workloads
       helm:
         releaseName: fuzeinfra
         valueFiles:
           - $fuzeinfra/helm/fuzeinfra/values.yaml
           - $fuzeinfra/helm/fuzeinfra/values-contabo.yaml
-          - $fuzeinfra/helm/fuzeinfra-observability/values/{{ $group.values }}.yaml
+          - $fuzeinfra/helm/fuzeinfra-monitoring-workloads/values/{{ $group.values }}.yaml
     - repoURL: {{ $repo }}
       targetRevision: main
       ref: fuzeinfra

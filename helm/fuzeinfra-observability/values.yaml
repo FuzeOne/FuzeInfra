@@ -1,5 +1,0 @@
-# Safe until the staged ownership transfer is approved and verified.
-children:
-  automated: false
-  prune: false
-  selfHeal: false
