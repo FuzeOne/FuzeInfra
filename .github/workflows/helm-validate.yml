@@ -181,6 +181,7 @@ jobs:
 
           for overlay in values-contabo.yaml values-local.yaml values-aws.yaml; do
             helm template fuzeinfra helm/fuzeinfra -f "helm/fuzeinfra/$overlay" \
+              --set databaseApp.nestedApplication.enabled=false \
               --namespace fuzeinfra -s templates/messaging.yaml > /tmp/kafka-$overlay.yaml
             grep -qF "PLAINTEXT://${fqdn}" "/tmp/kafka-$overlay.yaml" \
               || { echo "::error::$overlay: KAFKA_ADVERTISED_LISTENERS must advertise ${fqdn} — anything else breaks every consumer outside ns fuzeinfra"; exit 1; }
@@ -202,6 +203,7 @@ jobs:
           # namespace could happen to BE fuzeinfra, and then this passes whether or
           # not the pin exists, proving nothing.
           helm template fuzeinfra helm/fuzeinfra -f helm/fuzeinfra/values-contabo.yaml \
+            --set databaseApp.nestedApplication.enabled=false \
             --namespace default -s templates/messaging.yaml > /tmp/kafka-wrong-ns.yaml
           grep -qF "PLAINTEXT://${fqdn}" /tmp/kafka-wrong-ns.yaml \
             || { echo "::error::prod overlay does not advertise ${fqdn} when rendered into the wrong namespace — is global.serviceNamespace still pinned?"; exit 1; }
@@ -217,6 +219,7 @@ jobs:
           # though it does on a workstation. Which is precisely why the advertised
           # address must never be left ambient.
           guard_out=$(helm template fuzeinfra helm/fuzeinfra -f helm/fuzeinfra/values-local.yaml \
+                        --set databaseApp.nestedApplication.enabled=false \
                         --namespace default \
                         -s templates/messaging.yaml 2>&1) && guard_rc=0 || guard_rc=$?
           if [ "$guard_rc" -eq 0 ]; then
