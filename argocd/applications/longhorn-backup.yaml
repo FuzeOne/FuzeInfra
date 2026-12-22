@@ -1,11 +1,8 @@
 # =============================================================================
 # ArgoCD Application — Longhorn S3 backup wiring (credential + RecurringJobs).
 #
-# GATED OFF BY DESIGN, exactly like argocd/applications/longhorn.yaml: NO
-# `automated` block (MANUAL sync), and this Application object is not created by
-# any automation — a human runs `kubectl apply -f argocd/applications/longhorn-backup.yaml`
-# and then `argocd app sync longhorn-backup` (or clicks Sync). Merging this file
-# into main therefore deploys NOTHING on its own.
+# deploy-prod.yml registers this Application from Git and triggers its Argo sync
+# whenever the Longhorn app or deploy/longhorn-system manifests change.
 #
 # WHY SEPARATE from both fuzeinfra-prod and fuzeinfra-sealed-secrets:
 #   These objects live in `longhorn-system`, which is NOT an allowed destination
@@ -22,6 +19,8 @@
 #   * observability-replica-settings.yaml — enforce two replicas and a two
 #     snapshot limit for every Longhorn volume, and clean confirmed orphan data.
 #   * recurringjob-snapshots.yaml — daily snapshots with a two-snapshot rotation.
+#   * longhorn-node-prerequisites.yaml — mount prerequisites on Elastic nodes only;
+#     CI nodes are excluded and replicas remain on durable disks.
 #   (`*.template` files are ignored by Argo's directory reader.)
 #
 # PREREQUISITES — do in this order:
@@ -32,8 +31,8 @@
 #   3. Set `defaultBackupStore` in argocd/applications/longhorn.yaml (same PR) and
 #      sync the Longhorn app so the `default` BackupTarget points at
 #      s3://fuzeinfra-backups@default/longhorn with credentialSecret `longhorn-s3`.
-#   4. Apply + sync THIS app. Verify the BackupTarget is AVAILABLE and a backup
-#      lands (see README verification).
+#   4. Merge the source changes. deploy-prod.yml applies and syncs this app after
+#      the Longhorn chart. Verify the BackupTarget is AVAILABLE and a backup lands.
 # =============================================================================
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -44,9 +43,8 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
   annotations:
     platform.izzywdev/gate: >
-      MANUAL SYNC ONLY. Requires the Longhorn controller installed and the
-      longhorn-s3 SealedSecret sealed + committed first. See
-      deploy/longhorn-system/README.md.
+      Synced from Git by deploy-prod.yml after the Longhorn controller app.
+      Owns off-cluster backups and Elastic-node mount prerequisites.
 spec:
   # project: default so it may write into longhorn-system (the restrictive
   # `fuzeinfra` AppProject does not allow that namespace).
@@ -61,7 +59,7 @@ spec:
     server: https://kubernetes.default.svc
     namespace: longhorn-system
   syncPolicy:
-    # NO `automated:` block on purpose — MANUAL sync is the default-OFF gate.
+    # Production deploy workflow orders this after the Longhorn controller.
     syncOptions:
       - ServerSideApply=true
     retry:

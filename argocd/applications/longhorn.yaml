@@ -1,25 +1,10 @@
 # =============================================================================
 # ArgoCD Application — Longhorn replicated block storage (cluster infra add-on)
 #
-# GATED OFF BY DESIGN. This Application is NOT applied by any automation and its
-# syncPolicy has NO `automated` block (MANUAL sync). Consequences:
-#   * Merging this file into `main` deploys NOTHING — the Application object does
-#     not exist in the cluster until a human runs:
-#         kubectl apply -f argocd/applications/longhorn.yaml
-#   * Even after it is applied, Argo will NOT sync until a human clicks Sync (or
-#     runs `argocd app sync longhorn`). This is the strongest default-OFF gate.
-#
-# PREREQUISITES (human-gated, see docs/design/longhorn-storage.md §3) — do FIRST:
-#   1. Install open-iscsi + nfs-common and create /var/lib/longhorn on every node
-#      that will host a replica (cloud-init for NEW nodes via
-#      modules/contabo-k3s-node enable_longhorn_prereqs=true; Longhorn's
-#      iscsi/nfs installation DaemonSets for LIVE nodes).
-#   2. Run longhorn-environment-check.sh (read-only) — confirm all nodes pass.
-#   3. Confirm ≥2 DURABLE (non-elastic) schedulable nodes for two-replica anti-affinity.
-#
-# Turn on `automated{prune,selfHeal}` only AFTER a proven-stable manual install
-# (a deliberate follow-up PR) — auto-syncing a privileged CSI DaemonSet before the
-# node prereqs exist just CrashLoops the engine pods.
+# Source of truth for the production Longhorn installation. deploy-prod.yml
+# registers this Application from Git and ArgoCD reconciles it automatically.
+# The companion longhorn-backup Application installs host prerequisites on the
+# Elastic pool before those nodes can mount Longhorn volumes; CI is excluded.
 # =============================================================================
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -30,10 +15,8 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
   annotations:
     platform.izzywdev/gate: >
-      MANUAL SYNC ONLY. Do not add syncPolicy.automated until the node
-      prerequisites (open-iscsi/nfs-common//var/lib/longhorn) are installed and
-      longhorn-environment-check.sh passes on every node. See
-      docs/design/longhorn-storage.md.
+      Production changes are registered from Git and synced by deploy-prod.yml.
+      Elastic-node mount prerequisites are owned by the companion Argo app.
 spec:
   # Longhorn manager writes CRD conversion webhook config from its CA Secret;
   # the chart CRD templates omit it. Ignore this manager-owned field so Argo

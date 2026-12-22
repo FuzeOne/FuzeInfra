@@ -46,6 +46,7 @@ because Longhorn insists on these. See the `.template` for the sealing steps.
 | `recurringjob-hourly-incremental.yaml` | Hourly incremental `backup` RecurringJob, retaining 24 backups per volume. |
 | `observability-replica-settings.yaml` | GitOps reconciler keeping every current and future Longhorn volume at two replicas and a two-snapshot cap; enables cleanup of Longhorn-confirmed orphan replica data. |
 | `recurringjob-snapshots.yaml` | Daily snapshots with a six-hourly delete/purge job retaining at most the two newest snapshots per volume. |
+| `longhorn-node-prerequisites.yaml` | GitOps-managed Longhorn prerequisite installer for Elastic nodes only, enabling volume mounts there without placing replica disks on billing-reaped nodes. |
 
 All Longhorn volumes use two replicas and a maximum of two snapshots. A daily
 snapshot job creates recovery points; a six-hourly `snapshot-delete` job removes
@@ -69,7 +70,12 @@ The backup **target** itself is set in `argocd/applications/longhorn.yaml`
    `longhorn-s3-credentials.yaml`.
 3. Merge the `defaultBackupStore` change in `argocd/applications/longhorn.yaml`
    and sync the Longhorn app.
-4. `kubectl apply -f argocd/applications/longhorn-backup.yaml` and sync it.
+4. Register/sync `longhorn-backup` through Argo CD.
+
+That Argo sync runs the prerequisite installer on nodes labelled
+`fuzeinfra.io/pool=elastic`. The selector excludes both CI runners. Elastic nodes
+can mount Longhorn volumes, while their lack of replica disks keeps volume data
+on durable nodes that are not subject to billing cleanup.
 
 ## Verify
 
