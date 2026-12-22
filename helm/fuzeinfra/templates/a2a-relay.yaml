@@ -1,4 +1,4 @@
-{{- if .Values.a2aRelay.enabled }}
+{{- if and .Values.a2aRelay.enabled (not .Values.a2aApp.nestedApplication.enabled) }}
 {{- $root := . -}}
 {{- /*
   A2A WSS relay (agent-templates/orchestration/a2a_relay). Brokers cloud<->cloud

@@ -51,7 +51,9 @@ spec:
         - /spec/volumeClaimTemplates
   syncPolicy:
     automated:
-      prune: true
+      # Keep pruning disabled during the nested A2A ownership handoff. Restore
+      # it after fuzeinfra-a2a has adopted and verified the existing resources.
+      prune: false
       selfHeal: true
     # Annotate the Argo-created `fuzeinfra` namespace so CRIT-log alerts from
     # infra services resolve to this repo explicitly (grafana-crit-fix.yml reads

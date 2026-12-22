@@ -29,6 +29,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 CHART = REPO / "helm" / "fuzeinfra"
+A2A_CHART = REPO / "helm" / "fuzeinfra-a2a"
 POLICY_NAME = "fuzeinfra-edge-egress"
 LABEL = "fuzeinfra.io/egress-profile"
 
@@ -62,6 +63,22 @@ def _render(values: str) -> list:
         capture_output=True, text=True, check=True,
     ).stdout
     return [d for d in yaml.safe_load_all(out) if d]
+
+
+def _render_contabo_workloads() -> list:
+    """Render root-owned workloads and the nested A2A child together."""
+    root_docs = _render("values-contabo.yaml")
+    out = subprocess.run(
+        ["helm", "template", "fuzeinfra", str(A2A_CHART),
+         "--namespace", "fuzeinfra",
+         "-f", str(CHART / "values.yaml"),
+         "-f", str(CHART / "values-contabo.yaml"),
+         "-f", str(A2A_CHART / "values-contabo.yaml"),
+         "--set-file", f"a2aGateway.code={REPO / 'helm/fuzeinfra/files/a2a-gateway/gateway.mjs'}",
+         "--set-file", f"a2aRelay.code={REPO / 'helm/fuzeinfra/files/a2a-relay/relay.py'}"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return root_docs + [d for d in yaml.safe_load_all(out) if d]
 
 
 def _component(doc) -> str | None:
@@ -143,7 +160,7 @@ def test_cluster_ranges_are_excluded_and_nonempty():
 def test_every_edge_workload_carries_the_label():
     """A Deployment that loses the label silently leaves the policy's scope while
     the policy still renders correctly."""
-    docs = _render("values-contabo.yaml")
+    docs = _render_contabo_workloads()
     labelled = {
         _component(d) for d in docs
         if d.get("kind") == "Deployment"
@@ -156,7 +173,7 @@ def test_every_edge_workload_carries_the_label():
 def test_no_datastore_accidentally_joins_the_lockdown():
     """The inverse mistake: labelling a datastore would cut it off from the
     cluster it serves."""
-    docs = _render("values-contabo.yaml")
+    docs = _render_contabo_workloads()
     labelled = {
         _component(d) for d in docs
         if d.get("kind") in {"Deployment", "StatefulSet"}
