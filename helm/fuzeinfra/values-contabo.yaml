@@ -1732,3 +1732,8 @@ workloadIdentity:
 # Alert -> agent-session dispatcher: OFF (see values.yaml and the design doc).
 alertSessionDispatcher:
   enabled: false
+
+# Adopt headlamp beneath fuzeinfra-prod without changing its Application spec.
+nestedPlatformApplications:
+  headlamp:
+    enabled: true
