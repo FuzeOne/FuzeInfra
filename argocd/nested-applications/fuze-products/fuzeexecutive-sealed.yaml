@@ -1,3 +1,4 @@
+# Deliver the existing sealed registration credential to its namespace.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
