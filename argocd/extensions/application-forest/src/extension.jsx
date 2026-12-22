@@ -40,6 +40,13 @@ function statusColor(health, sync) {
   return "#8c959f";
 }
 
+function healthColor(health) {
+  if (health === "Healthy") return "#16804a";
+  if (health === "Progressing") return "#a75c07";
+  if (health === "Degraded") return "#bb3037";
+  return "#748399";
+}
+
 function NodeHandles({ direction = "vertical" }) {
   const target = direction === "horizontal" ? Position.Left : Position.Top;
   const source = direction === "horizontal" ? Position.Right : Position.Bottom;
@@ -52,14 +59,23 @@ function NodeHandles({ direction = "vertical" }) {
 function ApplicationNode({ data }) {
   const node = data.node;
   const color = statusColor(node.health, node.sync);
-  return h("div", { className: `forest-app-node${data.selected ? " selected" : ""}${data.searchMatch ? " search-match" : ""}${data.isRoot ? " root" : ""}`, style: { borderLeftColor: color } },
+  const healthTone = node.health.toLowerCase();
+  const state = node.sync === "OutOfSync" ? "Out of sync" : node.sync;
+  return h("div", { className: `forest-app-node${data.selected ? " selected" : ""}${data.searchMatch ? " search-match" : ""}${data.isRoot ? " root" : ""}`, style: { "--node-status": color }, "aria-label": `${node.name}, ${node.health}, ${state}` },
     h(NodeHandles, { direction: data.direction }),
-    h("div", { className: "forest-node-title" }, node.name),
-    h("div", { className: "forest-node-status" },
-      h("span", { className: "forest-status-dot", style: { backgroundColor: color } }), `${node.health} · ${node.sync}`),
-    h("div", { className: "forest-node-project" }, `Project: ${node.project}`),
-    h("div", { className: "forest-node-descendants" }, `${node.totalDescendants} descendants${data.collapsed ? " · collapsed" : ""}`),
-    node.totalDescendants ? h("div", { className: "forest-node-aggregate" }, `${node.descendantStatus.healthy} healthy · ${node.descendantStatus.problematic} degraded / out of sync · ${node.descendantStatus.unknown} unknown`) : null);
+    h("div", { className: "forest-node-topline" },
+      h("span", { className: "forest-node-symbol", "aria-hidden": true }, data.isRoot ? "◆" : "◇"),
+      h("div", { className: "forest-node-title" }, node.name),
+      data.isRoot ? h("span", { className: "forest-root-badge" }, "ROOT") : null),
+    h("div", { className: "forest-node-badges" },
+      h("span", { className: `forest-status-badge health ${healthTone}`, style: { "--health-status": healthColor(node.health) } }, h("span", { className: "forest-status-dot" }), node.health),
+      h("span", { className: `forest-status-badge sync ${node.sync === "OutOfSync" ? "out-of-sync" : node.sync.toLowerCase()}` }, state)),
+    h("div", { className: "forest-node-meta" },
+      h("span", null, h("span", { className: "forest-meta-label" }, "PROJECT"), node.project),
+      h("span", null, h("span", { className: "forest-meta-label" }, "NAMESPACE"), node.destination.namespace || "—")),
+    node.totalDescendants ? h("div", { className: "forest-node-aggregate" },
+      h("span", null, `${node.totalDescendants} descendant${node.totalDescendants === 1 ? "" : "s"}${data.collapsed ? " · hidden" : ""}`),
+      h("span", null, `${node.descendantStatus.healthy} healthy · ${node.descendantStatus.problematic} attention · ${node.descendantStatus.unknown} unknown`)) : null);
 }
 
 function ApplicationSetNode({ data }) {
@@ -71,7 +87,7 @@ function ProjectNode({ data }) {
   return h("div", { className: `forest-project-node${project.visible ? "" : " unverified"}` },
     h(NodeHandles, { direction: data.direction }),
     h("span", { className: "forest-project-icon" }, "◇"),
-    h("span", null, project.name),
+    h("span", { className: "forest-project-name" }, project.name),
     project.visible ? null : h("small", null, "not visible"));
 }
 
@@ -246,32 +262,52 @@ function ApplicationForest() {
 
   return h("main", { className: `application-forest density-${density}` },
     h("header", { className: "forest-header" },
-      h("div", null, h("h1", null, "Application Forest"), h("p", null, "Read-only topology from Applications and Argo CD ownership metadata.")),
-      h("div", { className: "forest-header-status" },
-        h("span", null, `${forest.apps.size} visible Applications`),
-        h("span", { className: "forest-summary healthy" }, `${counts.healthy} healthy`),
-        h("span", { className: `forest-summary ${counts.degraded ? "bad" : ""}` }, `${counts.degraded} degraded / out of sync`),
-        h("span", null, `${counts.unknown} unknown`))),
+      h("div", { className: "forest-brand" },
+        h("div", { className: "forest-brand-mark", "aria-hidden": true }, "✳"),
+        h("div", { className: "forest-heading-copy" },
+          h("div", { className: "forest-eyebrow" }, "ARGO CD · LIVE TOPOLOGY"),
+          h("h1", null, "Application Forest"),
+          h("p", null, "A clear view of how your Applications fit together."))),
+      h("div", { className: "forest-header-status", "aria-label": "Application status summary" },
+        h("div", { className: "forest-metric total" }, h("span", null, "Visible apps"), h("strong", null, String(forest.apps.size))),
+        h("div", { className: "forest-metric healthy" }, h("span", null, "Healthy"), h("strong", null, String(counts.healthy))),
+        h("div", { className: `forest-metric attention${counts.degraded ? " has-issues" : ""}` }, h("span", null, "Needs attention"), h("strong", null, String(counts.degraded))),
+        h("div", { className: "forest-metric unknown" }, h("span", null, "Unknown"), h("strong", null, String(counts.unknown))))),
     error ? h("div", { className: "forest-error", role: "alert" }, error) : null,
-    h("section", { className: "forest-toolbar" },
-      h("label", null, "Search", h("input", { value: query, onChange: event => setQuery(event.target.value), placeholder: "Application name" })),
-      h("label", null, "Project", h("select", { value: projectFilter, onChange: event => setProjectFilter(event.target.value) }, h("option", { value: "" }, "All projects"), projectOptions.map(name => h("option", { key: name, value: name }, name)))),
-      h("label", null, "Health", h("select", { value: healthFilter, onChange: event => setHealthFilter(event.target.value) }, h("option", { value: "" }, "All health"), ["Healthy", "Progressing", "Degraded", "Suspended", "Missing", "Unknown"].map(name => h("option", { key: name, value: name }, name)))),
-      h("label", null, "Sync", h("select", { value: syncFilter, onChange: event => setSyncFilter(event.target.value) }, h("option", { value: "" }, "All sync"), ["Synced", "OutOfSync", "Unknown"].map(name => h("option", { key: name, value: name }, name)))),
-      h("label", null, "Density", h("select", { value: density, onChange: event => setDensity(event.target.value) }, h("option", { value: "comfortable" }, "Comfortable"), h("option", { value: "compact" }, "Compact"))),
-      h("label", null, "Layout", h("select", { value: direction, onChange: event => setDirection(event.target.value) }, h("option", { value: "vertical" }, "Top to bottom"), h("option", { value: "horizontal" }, "Left to right"))),
-      h("label", null, "Root tree", h("select", { value: "", onChange: event => event.target.value && focus(event.target.value) }, h("option", { value: "" }, "Choose a root"), forest.roots.map(key => h("option", { key, value: key }, forest.apps.get(key)?.name || key)))),
-      h("label", { className: "forest-check" }, h("input", { type: "checkbox", checked: showProjects, onChange: event => setShowProjects(event.target.checked) }), "Show AppProjects"),
-      h("button", { onClick: () => { setFocusedKey(""); setSelectedKey(""); setSelectedProjectName(""); setSelectedSetKey(""); fit(); } }, "Forest"),
-      h("button", { onClick: fit }, "Fit"),
-      h("button", { onClick: expandAll }, "Expand all"),
-      h("button", { onClick: collapseAll }, "Collapse all"),
-      h("button", { onClick: refresh }, "Refresh"),
-      h("label", { className: "forest-check" }, h("input", { type: "checkbox", checked: autoRefresh, onChange: event => setAutoRefresh(event.target.checked) }), "Auto refresh")),
-    focusedKey ? h("div", { className: "forest-view-mode" }, `Focused branch: ${forest.apps.get(focusedKey)?.name || focusedKey}`, h("button", { onClick: () => setFocusedKey("") }, "Show full forest")) : null,
+    h("section", { className: "forest-toolbar", "aria-label": "Forest controls" },
+      h("div", { className: "forest-filters" },
+        h("label", { className: "forest-search-field" }, h("span", null, "Search applications"), h("input", { value: query, onChange: event => setQuery(event.target.value), placeholder: "Name or keyword", "aria-label": "Search applications" })),
+        h("label", null, h("span", null, "Project"), h("select", { value: projectFilter, onChange: event => setProjectFilter(event.target.value) }, h("option", { value: "" }, "All projects"), projectOptions.map(name => h("option", { key: name, value: name }, name)))),
+        h("label", null, h("span", null, "Health"), h("select", { value: healthFilter, onChange: event => setHealthFilter(event.target.value) }, h("option", { value: "" }, "All health"), ["Healthy", "Progressing", "Degraded", "Suspended", "Missing", "Unknown"].map(name => h("option", { key: name, value: name }, name)))),
+        h("label", null, h("span", null, "Sync"), h("select", { value: syncFilter, onChange: event => setSyncFilter(event.target.value) }, h("option", { value: "" }, "All sync"), ["Synced", "OutOfSync", "Unknown"].map(name => h("option", { key: name, value: name }, name))))),
+      h("div", { className: "forest-toolbar-side" },
+        h("div", { className: "forest-select-pair" },
+          h("label", null, h("span", null, "Root tree"), h("select", { value: forest.roots.includes(focusedKey) ? focusedKey : "", onChange: event => event.target.value && focus(event.target.value) }, h("option", { value: "" }, "Choose a root"), forest.roots.map(key => h("option", { key, value: key }, forest.apps.get(key)?.name || key)))),
+          h("label", null, h("span", null, "Layout"), h("select", { value: direction, onChange: event => setDirection(event.target.value) }, h("option", { value: "vertical" }, "Top to bottom"), h("option", { value: "horizontal" }, "Left to right"))),
+          h("label", null, h("span", null, "Density"), h("select", { value: density, onChange: event => setDensity(event.target.value) }, h("option", { value: "comfortable" }, "Comfortable"), h("option", { value: "compact" }, "Compact")))),
+        h("div", { className: "forest-toolbar-actions" },
+          h("button", { className: "forest-button forest-button-primary", onClick: () => { setFocusedKey(""); setSelectedKey(""); setSelectedProjectName(""); setSelectedSetKey(""); fit(); }, title: "Return to the full forest" }, "⌂  Full forest"),
+          h("button", { className: "forest-button", onClick: fit, title: "Fit the graph to the canvas" }, "↗  Fit"),
+          h("button", { className: "forest-button", onClick: expandAll, title: "Expand every subtree" }, "＋  Expand"),
+          h("button", { className: "forest-button", onClick: collapseAll, title: "Collapse every subtree" }, "−  Collapse"),
+          h("button", { className: "forest-button", onClick: refresh, title: "Refresh Applications now" }, "↻  Refresh"))),
+      h("div", { className: "forest-toolbar-toggles" },
+        h("label", { className: "forest-toggle" }, h("input", { type: "checkbox", checked: showProjects, onChange: event => setShowProjects(event.target.checked) }), h("span", null, "AppProjects")),
+        h("label", { className: "forest-toggle" }, h("input", { type: "checkbox", checked: autoRefresh, onChange: event => setAutoRefresh(event.target.checked) }), h("span", null, "Auto refresh")))),
+    focusedKey ? h("div", { className: "forest-view-mode" },
+      h("span", { className: "forest-view-mode-icon", "aria-hidden": true }, "⌖"),
+      h("span", null, "Focused on"), h("strong", null, forest.apps.get(focusedKey)?.name || focusedKey),
+      h("button", { onClick: () => setFocusedKey("") }, "Show full forest")) : null,
     h("div", { className: "forest-workspace" },
       h("section", { className: "forest-canvas", "aria-label": "Interactive Application topology graph" },
-        !error && forest.apps.size === 0 ? h("div", { className: "forest-empty" }, "No Applications are visible to this account. This may reflect Argo CD RBAC filtering.") : null,
+        h("div", { className: "forest-canvas-legend", "aria-label": "Status legend" },
+          h("span", null, h("i", { className: "healthy" }), "Healthy + synced"),
+          h("span", null, h("i", { className: "attention" }), "Needs attention"),
+          h("span", null, h("i", { className: "unknown" }), "Unknown")),
+        !error && forest.apps.size === 0 ? h("div", { className: "forest-empty" },
+          h("div", { className: "forest-empty-icon", "aria-hidden": true }, "◇"),
+          h("h2", null, "No Applications to show yet"),
+          h("p", null, "The current Argo CD account has no visible Applications. Check that you’re signed in and that your role can read Applications.")) : null,
         h(ReactFlow, { elements: [...elements.nodes, ...elements.edges], nodeTypes, onElementClick: onNodeClick, onNodeDoubleClick, onLoad: instance => { flowRef.current = instance; instance.fitView({ padding: 0.16 }); }, minZoom: 0.12, maxZoom: 1.6, zoomOnScroll: true, panOnScroll: true, nodesDraggable: false, nodesConnectable: false, elementsSelectable: true },
           h(MiniMap, { nodeColor: node => node.type === "project" ? "#8250df" : statusColor(node.data?.node?.health, node.data?.node?.sync), zoomable: true, pannable: true }),
           h(Controls, { showInteractive: false }),

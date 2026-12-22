@@ -27,6 +27,7 @@ function layoutForest(forest, options = {}) {
   const renderedEdgeIds = new Set();
   let xOffset = 0;
   const rankdir = direction === "horizontal" ? "LR" : "TB";
+  const appWidth = 258;
 
   for (const root of groups) {
     if (!visibleKeys.has(root)) continue;
@@ -34,7 +35,12 @@ function layoutForest(forest, options = {}) {
     const graph = new dagre.graphlib.Graph();
     graph.setDefaultEdgeLabel(() => ({}));
     graph.setGraph({ rankdir, nodesep: 48, ranksep: 82, marginx: 24, marginy: 24 });
-    for (const key of groupKeys) graph.setNode(key, { width: 226, height: 88 });
+    for (const key of groupKeys) {
+      const node = forest.apps.get(key);
+      // Keep Dagre's sibling spacing larger than the rendered card, including
+      // the extra aggregate row shown on Applications with descendants.
+      graph.setNode(key, { width: appWidth, height: node?.totalDescendants ? 160 : 128 });
+    }
     const groupSet = new Set(groupKeys);
     for (const edge of [...ownershipEdges, ...hierarchyEdges]) if (groupSet.has(edge.source.slice(4)) && groupSet.has(edge.target.slice(4))) graph.setEdge(edge.source.slice(4), edge.target.slice(4));
     dagre.layout(graph);
@@ -45,10 +51,11 @@ function layoutForest(forest, options = {}) {
       if (!node) continue;
       renderedAppKeys.add(key);
       const point = graph.node(key);
+      const dimensions = graph.node(key);
       nodes.push({
         id: node.id,
         type: "application",
-        position: { x: point.x - 113 + xOffset, y: point.y - 44 + 180 },
+        position: { x: point.x - dimensions.width / 2 + xOffset, y: point.y - dimensions.height / 2 + 180 },
         sourcePosition: direction === "horizontal" ? "right" : "bottom",
         targetPosition: direction === "horizontal" ? "left" : "top",
         data: { node, direction, selected: key === selectedKey, collapsed: collapsed.has(key), searchMatch: !!searchQuery && node.name.toLowerCase().includes(searchQuery.toLowerCase()), isRoot: !node.parentKeys.some(parent => forest.apps.has(parent)) },

@@ -7,7 +7,7 @@ spec:
   template:
     metadata:
       annotations:
-        fuzeone.io/application-forest-sha256: "dcafe0604152a8cf2be13c4bb2be64b76fecda9c2d03039f771a7c82ccee30d0"
+        fuzeone.io/application-forest-sha256: "fc35470cd1bd5ea871dc9ac2bf8bac34c89c714c0d9c340e27f8dfa997631a4f"
     spec:
       volumes:
         - name: application-forest-extension
