@@ -29,6 +29,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 CHART = REPO / "helm" / "fuzeinfra"
+A2A_CHART = REPO / "helm" / "fuzeinfra-a2a"
 POLICY_NAME = "fuzeinfra-edge-egress"
 LABEL = "fuzeinfra.io/egress-profile"
 
@@ -59,6 +60,26 @@ def _render(values: str) -> list:
         # advertised.listeners against it).
         ["helm", "template", "fuzeinfra", str(CHART),
          "--namespace", "fuzeinfra", "-f", str(CHART / values)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return [d for d in yaml.safe_load_all(out) if d]
+
+
+def _render_a2a(values: str = "values-contabo.yaml") -> list:
+    """Render the fuzeinfra-a2a child chart.
+
+    When a2aApp.nestedApplication.enabled is true in the main chart's
+    values-contabo.yaml, the a2a-gateway and a2a-relay workloads are owned by
+    this child chart instead of the root fuzeinfra chart.
+    """
+    if not A2A_CHART.exists():
+        return []
+    vf = A2A_CHART / values
+    if not vf.exists():
+        return []
+    out = subprocess.run(
+        ["helm", "template", "fuzeinfra", str(A2A_CHART),
+         "--namespace", "fuzeinfra", "-f", str(vf)],
         capture_output=True, text=True, check=True,
     ).stdout
     return [d for d in yaml.safe_load_all(out) if d]
@@ -142,8 +163,14 @@ def test_cluster_ranges_are_excluded_and_nonempty():
 
 def test_every_edge_workload_carries_the_label():
     """A Deployment that loses the label silently leaves the policy's scope while
-    the policy still renders correctly."""
-    docs = _render("values-contabo.yaml")
+    the policy still renders correctly.
+
+    Some edge workloads (a2a-gateway, a2a-relay) may live in the fuzeinfra-a2a
+    child chart when a2aApp.nestedApplication.enabled is true in the main chart's
+    prod values. We collect deployments from both charts so the check stays
+    meaningful regardless of which chart owns a workload.
+    """
+    docs = _render("values-contabo.yaml") + _render_a2a("values-contabo.yaml")
     labelled = {
         _component(d) for d in docs
         if d.get("kind") == "Deployment"
