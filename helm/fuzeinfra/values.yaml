@@ -329,6 +329,9 @@ a2aApp:
 fuzeProductsApp:
   nestedApplication:
     enabled: false
+arcRunnerApp:
+  nestedApplication:
+    enabled: false
 
 # Existing standalone platform Applications can be adopted by fuzeinfra-prod
 # one at a time. Their source manifests live under chart files so the rendered

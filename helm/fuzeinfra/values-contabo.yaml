@@ -9,6 +9,9 @@ a2aApp:
 fuzeProductsApp:
   nestedApplication:
     enabled: true
+arcRunnerApp:
+  nestedApplication:
+    enabled: true
 
 # Keep the staged Application tree while child Applications adopt the workloads.
 observability:
