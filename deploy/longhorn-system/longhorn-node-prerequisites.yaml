@@ -65,7 +65,24 @@ spec:
       - name: install-longhorn-prerequisites
         image: longhornio/longhorn-cli:v1.13.0
         imagePullPolicy: IfNotPresent
-        command: [longhornctl-local, install, preflight]
+        # Wait on host apt/dpkg work (for example first-boot cloud-init) before
+        # invoking the upstream installer. Its own lock retry is short; this
+        # bounded wait prevents a transient package-manager lock from leaving a
+        # node permanently unprepared.
+        command:
+        - /bin/sh
+        - -ec
+        - |
+          waited=0
+          while [ "$waited" -lt 900 ]; do
+            if ! grep -hE '^(apt|apt-get|dpkg|unattended-upgrade)$' /host/proc/[0-9]*/comm 2>/dev/null; then
+              break
+            fi
+            echo "host package manager is active; waiting 5s (${waited}/900)"
+            sleep 5
+            waited=$((waited + 5))
+          done
+          exec longhornctl-local install preflight
         env:
         - name: LOG_LEVEL
           value: info
