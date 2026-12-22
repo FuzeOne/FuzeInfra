@@ -1,0 +1,26 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "name": "fuzesocial-sealed",
+    "namespace": "argocd"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "fuzesocial",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "fuzesocial",
+    "source": {
+      "path": "deploy/contabo/sealed",
+      "repoURL": "https://github.com/FuzeOne/FuzeSocial.git",
+      "targetRevision": "master"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": false,
+        "selfHeal": true
+      }
+    }
+  }
+}
