@@ -4,11 +4,21 @@ metadata:
   name: argocd-server
   namespace: argocd
 spec:
+  replicas: 3
   template:
     metadata:
       annotations:
         fuzeone.io/application-forest-sha256: "fc35470cd1bd5ea871dc9ac2bf8bac34c89c714c0d9c340e27f8dfa997631a4f"
     spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: argocd-server
+              topologyKey: kubernetes.io/hostname
       volumes:
         - name: application-forest-extension
           configMap:
