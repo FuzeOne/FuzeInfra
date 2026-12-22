@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- /*
 ============================ Per-service Postgres provisioning ============================
 Declarative, GitOps-reconciled, idempotent provisioning of per-service Postgres
@@ -154,4 +155,6 @@ spec:
             requests: { cpu: 50m, memory: 64Mi }
             limits:   { cpu: 250m, memory: 128Mi }
 {{- end }}
+{{- end }}
+
 {{- end }}

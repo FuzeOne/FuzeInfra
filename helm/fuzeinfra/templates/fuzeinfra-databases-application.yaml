@@ -1,0 +1,32 @@
+{{- if .Values.databaseApp.nestedApplication.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuzeinfra-databases
+  # Do not cascade workload deletion when this nested Application is retired.
+  namespace: argocd
+spec:
+  project: fuzeinfra
+  sources:
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      path: helm/fuzeinfra-databases
+      helm:
+        releaseName: fuzeinfra
+        valueFiles:
+          - $fuzeinfra/helm/fuzeinfra/values.yaml
+          - $fuzeinfra/helm/fuzeinfra/values-contabo.yaml
+          - $fuzeinfra/helm/fuzeinfra-databases/values-contabo.yaml
+    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
+      targetRevision: main
+      ref: fuzeinfra
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fuzeinfra
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+{{- end }}

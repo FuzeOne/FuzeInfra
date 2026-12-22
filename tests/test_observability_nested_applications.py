@@ -12,6 +12,8 @@ ROOT_CHART = ROOT / "helm/fuzeinfra"
 NESTED_CHART = ROOT / "helm/fuzeinfra-monitoring"
 WORKLOAD_CHART = ROOT / "helm/fuzeinfra-monitoring-workloads"
 WORKLOAD_VALUES = ROOT / "helm/fuzeinfra-monitoring-workloads/values"
+DATABASE_CHART = ROOT / "helm/fuzeinfra-databases"
+DATABASE_VALUES = DATABASE_CHART / "values-contabo.yaml"
 BASE_VALUES = ROOT_CHART / "values.yaml"
 CONTABO_VALUES = ROOT_CHART / "values-contabo.yaml"
 GROUPS = ("core", "collectors", "exporters", "misc")
@@ -78,6 +80,8 @@ def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
         "observability.nestedApplications.enabled=false",
         "--set",
         "observability.nestedApplications.renderLegacyComponents=true",
+        "--set",
+        "databaseApp.nestedApplication.enabled=false",
         "--namespace",
         "fuzeinfra",
     )
@@ -102,7 +106,18 @@ def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
             assert key not in combined, f"{key} is rendered by both fuzeinfra-prod and {group}"
             combined[key] = doc
 
-    expected = _resource_map(legacy)
+    database = _render(
+        str(DATABASE_CHART),
+        "-f", str(BASE_VALUES),
+        "-f", str(CONTABO_VALUES),
+        "-f", str(DATABASE_VALUES),
+        "--namespace", "fuzeinfra",
+    )
+    for key, doc in _resource_map(database).items():
+        assert key not in combined, f"{key} is rendered by both fuzeinfra-prod and fuzeinfra-databases"
+        combined[key] = doc
+
+    expected = _resource_map(legacy, skip_applications=True)
     assert combined == expected, (
         f"nested rendering differs: missing={sorted(expected.keys() - combined.keys())}, "
         f"extra={sorted(combined.keys() - expected.keys())}, "

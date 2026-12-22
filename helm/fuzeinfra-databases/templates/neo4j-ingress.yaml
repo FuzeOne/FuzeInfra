@@ -1,0 +1,71 @@
+{{- if and .Values.ingress.enabled .Values.neo4j.enabled }}
+{{- /* The retry Middleware is a Traefik CRD (traefik.io/v1alpha1) — it only
+       exists on the Traefik-based ingress (prod / Contabo k3s). On nginx-based
+       clusters (kind, Docker Desktop) the CRD is absent, so render the Traefik
+       Middleware + its annotation only when the ingress class is traefik. */ -}}
+{{- $traefik := eq .Values.ingress.className "traefik" }}
+{{- if $traefik }}
+---
+# Traefik retry middleware for Neo4j's HTTP server.
+#
+# Neo4j's Jetty HTTP server returns 503 when it receives more concurrent
+# connections than its thread pool can handle during the initial Vite asset
+# burst (~30 parallel modulepreload requests on first page load).
+# Traefik retries the failed request so Neo4j returns 200 once a thread
+# frees up, which lets Cloudflare then cache the response for 1h.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: neo4j-retry
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+spec:
+  retry:
+    attempts: 4
+    initialInterval: 150ms
+{{- end }}
+
+---
+# Dedicated Ingress for Neo4j (HTTP UI + Bolt WebSocket). On Traefik the retry
+# middleware is wired in via annotation; on nginx the route is plain.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fuzeinfra-neo4j
+  labels:
+    {{- include "fuzeinfra.labels" . | nindent 4 }}
+  {{- if $traefik }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-neo4j-retry@kubernetescrd
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ include "fuzeinfra.host" (dict "root" . "sub" "neo4j") }}
+        - {{ include "fuzeinfra.host" (dict "root" . "sub" "neo4j-bolt") }}
+      secretName: fuzeinfra-tls
+  {{- end }}
+  rules:
+    - host: {{ include "fuzeinfra.host" (dict "root" . "sub" "neo4j") }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: fuzeinfra-neo4j
+                port:
+                  number: {{ .Values.neo4j.httpPort }}
+    - host: {{ include "fuzeinfra.host" (dict "root" . "sub" "neo4j-bolt") }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: fuzeinfra-neo4j
+                port:
+                  number: {{ .Values.neo4j.boltPort }}
+{{- end }}

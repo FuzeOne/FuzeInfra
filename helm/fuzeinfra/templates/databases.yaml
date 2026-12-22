@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- /* ============================ PostgreSQL ============================ */ -}}
 {{- if .Values.postgres.enabled }}
 apiVersion: v1
@@ -781,4 +782,6 @@ spec:
         resources:
           requests:
             storage: {{ .Values.mariadb.storage }}
+{{- end }}
+
 {{- end }}

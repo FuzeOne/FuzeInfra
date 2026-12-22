@@ -1,3 +1,4 @@
+{{- if not .Values.databaseApp.nestedApplication.enabled }}
 {{- if and .Values.ingress.enabled .Values.neo4j.enabled }}
 {{- /* The retry Middleware is a Traefik CRD (traefik.io/v1alpha1) — it only
        exists on the Traefik-based ingress (prod / Contabo k3s). On nginx-based
@@ -68,4 +69,6 @@ spec:
                 name: fuzeinfra-neo4j
                 port:
                   number: {{ .Values.neo4j.boltPort }}
+{{- end }}
+
 {{- end }}

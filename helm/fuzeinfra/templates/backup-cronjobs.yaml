@@ -93,7 +93,7 @@ Everything is gated OFF by default (`backups.enabled=false`).
 {{- end -}}
 {{- end -}}
 
-{{- if .Values.backups.enabled }}
+{{- if and .Values.backups.enabled (not .Values.databaseApp.nestedApplication.enabled) }}
 {{- $b := .Values.backups }}
 {{- if eq $b.sink "s3" }}
 {{- if not $b.s3.existingSecret }}

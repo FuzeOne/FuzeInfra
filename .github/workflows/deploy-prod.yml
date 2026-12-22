@@ -72,6 +72,13 @@ jobs:
       - name: Helm lint (contabo values)
         run: helm lint helm/fuzeinfra -f helm/fuzeinfra/values-contabo.yaml
 
+      - name: Helm lint nested database chart
+        run: |
+          helm lint helm/fuzeinfra-databases \
+            -f helm/fuzeinfra/values.yaml \
+            -f helm/fuzeinfra/values-contabo.yaml \
+            -f helm/fuzeinfra-databases/values-contabo.yaml
+
       - name: Helm lint nested monitoring charts
         run: |
           set -euo pipefail
@@ -101,6 +108,12 @@ jobs:
             | kubeconform -strict -ignore-missing-schemas
           helm template fuzeinfra helm/fuzeinfra-monitoring \
             --namespace argocd \
+            | kubeconform -strict -ignore-missing-schemas
+          helm template fuzeinfra helm/fuzeinfra-databases \
+            -f helm/fuzeinfra/values.yaml \
+            -f helm/fuzeinfra/values-contabo.yaml \
+            -f helm/fuzeinfra-databases/values-contabo.yaml \
+            --namespace fuzeinfra \
             | kubeconform -strict -ignore-missing-schemas
           helm template fuzeinfra helm/fuzeinfra \
             -f helm/fuzeinfra/values-contabo.yaml \

@@ -31,6 +31,7 @@ import pytest
 import yaml
 
 CHART = Path(__file__).resolve().parents[1] / "helm" / "fuzeinfra"
+DATABASE_CHART = Path(__file__).resolve().parents[1] / "helm" / "fuzeinfra-databases"
 RULES_DIR = CHART / "loki-rules"
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
@@ -66,7 +67,14 @@ def _rules():
 
 @pytest.fixture(scope="module")
 def prod():
-    return _render("-f", str(CHART / "values-contabo.yaml"))
+    docs = _render("-f", str(CHART / "values-contabo.yaml"))
+    child = subprocess.run(
+        ["helm", "template", "fuzeinfra", str(DATABASE_CHART), "--namespace", "fuzeinfra",
+         "-f", str(CHART / "values.yaml"), "-f", str(CHART / "values-contabo.yaml"),
+         "-f", str(DATABASE_CHART / "values-contabo.yaml")],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return docs + [d for d in yaml.safe_load_all(child) if d]
 
 
 def test_rules_exist():
