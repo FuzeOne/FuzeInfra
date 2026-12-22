@@ -50,9 +50,9 @@ spec:
       jsonPointers:
         - /spec/volumeClaimTemplates
   syncPolicy:
-    # Observability ownership migration is staged. Keep this root manual until
-    # the child Applications have adopted their resources and ownership is
-    # verified; deploy-prod requests explicit syncs without prune.
+    automated:
+      prune: true
+      selfHeal: true
     # Annotate the Argo-created `fuzeinfra` namespace so CRIT-log alerts from
     # infra services resolve to this repo explicitly (grafana-crit-fix.yml reads
     # fuzeinfra.io/owner-repo off the emitting namespace to pick the issue repo).

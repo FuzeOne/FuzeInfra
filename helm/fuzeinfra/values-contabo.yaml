@@ -3,9 +3,9 @@ observability:
   nestedApplications:
     enabled: true
     renderLegacyComponents: false
-    childrenAutomated: false
-    childrenPrune: false
-    childrenSelfHeal: false
+    childrenAutomated: true
+    childrenPrune: true
+    childrenSelfHeal: true
 
 # =============================================================================
 # Contabo VPS (k3s single-node) overlay
