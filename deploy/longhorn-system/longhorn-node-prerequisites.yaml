@@ -75,7 +75,7 @@ spec:
         - |
           waited=0
           while [ "$waited" -lt 900 ]; do
-            if ! grep -hE '^(apt|apt-get|dpkg|unattended-upgrade)$' /host/proc/[0-9]*/comm 2>/dev/null; then
+            if ! grep -hE '^(apt|apt-get|dpkg|unattended-upgr)$' /host/proc/[0-9]*/comm 2>/dev/null; then
               break
             fi
             echo "host package manager is active; waiting 5s (${waited}/900)"
