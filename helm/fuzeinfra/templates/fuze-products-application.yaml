@@ -1,0 +1,26 @@
+{{- if .Values.fuzeProductsApp.nestedApplication.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fuze-products
+  namespace: argocd
+spec:
+  project: fuzeinfra
+  source:
+    repoURL: https://github.com/FuzeOne/FuzeInfra.git
+    targetRevision: main
+    path: argocd/nested-applications/fuze-products
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      selfHeal: true
+      # Keep Application CRs when a child is removed so its finalizer cannot
+      # cascade-delete production workloads during an ownership rollback.
+      prune: false
+    syncOptions:
+      - ServerSideApply=true
+{{- end }}
