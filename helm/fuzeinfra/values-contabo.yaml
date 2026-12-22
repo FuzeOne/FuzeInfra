@@ -12,6 +12,9 @@ fuzeProductsApp:
 arcRunnerApp:
   nestedApplication:
     enabled: true
+nestedPlatformApplications:
+  litellm:
+    enabled: true
 
 # Keep the staged Application tree while child Applications adopt the workloads.
 observability:
