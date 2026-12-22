@@ -330,6 +330,20 @@ fuzeProductsApp:
   nestedApplication:
     enabled: false
 
+# Existing standalone platform Applications can be adopted by fuzeinfra-prod
+# one at a time. Their source manifests live under chart files so the rendered
+# Application specs remain unchanged during the ownership handoff.
+nestedPlatformApplications:
+  harbor: { enabled: false }
+  headlamp: { enabled: false }
+  litellm: { enabled: false }
+  longhorn: { enabled: false }
+  longhorn-backup: { enabled: false }
+  opencost: { enabled: false }
+  opencost-node-pricing: { enabled: false }
+  vault: { enabled: false }
+  vault-transit: { enabled: false }
+
 # =============================================================================
 # Service definitions. Each block: enabled, image, resources, storage size.
 # =============================================================================
