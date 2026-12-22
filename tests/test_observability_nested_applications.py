@@ -10,16 +10,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_CHART = ROOT / "helm/fuzeinfra"
 NESTED_CHART = ROOT / "helm/fuzeinfra-monitoring"
-WORKLOAD_CHART = ROOT / "helm/fuzeinfra-observability/workloads"
-WORKLOAD_VALUES = ROOT / "helm/fuzeinfra-observability/values"
+WORKLOAD_CHART = ROOT / "helm/fuzeinfra-monitoring-workloads"
+WORKLOAD_VALUES = ROOT / "helm/fuzeinfra-monitoring-workloads/values"
 BASE_VALUES = ROOT_CHART / "values.yaml"
 CONTABO_VALUES = ROOT_CHART / "values-contabo.yaml"
 GROUPS = ("core", "collectors", "exporters", "misc")
 APPLICATIONS = {
-    "core": "fuzeinfra-observability-core",
-    "collectors": "fuzeinfra-observability-collectors",
-    "exporters": "fuzeinfra-observability-exporters",
-    "misc": "fuzeinfra-observability-misc",
+    "core": "fuzeinfra-monitoring-core",
+    "collectors": "fuzeinfra-monitoring-collectors",
+    "exporters": "fuzeinfra-monitoring-exporters",
+    "misc": "fuzeinfra-monitoring-misc",
 }
 
 
@@ -119,10 +119,10 @@ def test_four_child_applications_and_workload_assignments() -> None:
         spec = app["spec"]
         assert spec["project"] == "fuzeinfra"
         assert spec["destination"]["namespace"] == "fuzeinfra"
-        assert spec["sources"][0]["path"] == "helm/fuzeinfra-observability/workloads"
+        assert spec["sources"][0]["path"] == "helm/fuzeinfra-monitoring-workloads"
         assert spec["sources"][0]["helm"]["releaseName"] == "fuzeinfra"
         assert spec["sources"][0]["helm"]["valueFiles"][-1] == (
-            f"$fuzeinfra/helm/fuzeinfra-observability/values/{group}.yaml"
+            f"$fuzeinfra/helm/fuzeinfra-monitoring-workloads/values/{group}.yaml"
         )
         assert "automated" not in spec["syncPolicy"]
         assert spec["syncPolicy"]["syncOptions"] == [
