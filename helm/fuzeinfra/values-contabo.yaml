@@ -23,6 +23,8 @@ nestedPlatformApplications:
     enabled: true
   vault:
     enabled: true
+  vault-transit:
+    enabled: true
 
 # Keep the staged Application tree while child Applications adopt the workloads.
 observability:
