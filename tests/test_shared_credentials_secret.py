@@ -44,6 +44,9 @@ def _render(*value_files, extra=None):
     argv = ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra"]
     for v in value_files:
         argv += ["-f", str(CHART / v)]
+    # This fixture checks the original root workload templates; child-chart
+    # manifest equivalence and exclusive ownership are covered separately.
+    argv += ["--set", "databaseApp.nestedApplication.enabled=false"]
     if extra:
         argv += extra
     out = subprocess.run(argv, capture_output=True, text=True, check=True).stdout

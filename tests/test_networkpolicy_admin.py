@@ -88,7 +88,8 @@ def _render(values: str) -> list:
         # advertised.listeners against it).
         ["helm", "template", "fuzeinfra", str(CHART),
          "--namespace", "fuzeinfra", "-f", str(CHART / values),
-         "--set", "observability.nestedApplications.renderLegacyComponents=true"],
+         "--set", "observability.nestedApplications.renderLegacyComponents=true",
+         "--set", "databaseApp.nestedApplication.enabled=false"],
         capture_output=True, text=True, check=True,
     ).stdout
     return [d for d in yaml.safe_load_all(out) if d]

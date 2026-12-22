@@ -18,6 +18,9 @@ def render(*sets: str, contabo: bool = True) -> list[dict]:
     cmd = ["helm", "template", "t", str(CHART), "-n", "fuzeinfra"]
     if contabo:
         cmd += ["-f", str(CHART / "values-contabo.yaml")]
+    # Exercise the root-chart resource template as a rollback/fallback path.
+    # Production child ownership equivalence is covered by the nested-app tests.
+    cmd += ["--set", "databaseApp.nestedApplication.enabled=false"]
     for s in sets:
         cmd += ["--set", s]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout

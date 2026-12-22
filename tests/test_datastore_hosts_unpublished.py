@@ -38,6 +38,9 @@ def _render(overlay: str) -> list[dict]:
     cmd = ["helm", "template", "fuzeinfra", str(CHART), "-n", "fuzeinfra"]
     if overlay != "values.yaml":
         cmd += ["-f", str(CHART / overlay)]
+    # This test protects host behavior from the root chart fallback; the nested
+    # ownership split is checked separately in test_databases_nested_application.py.
+    cmd += ["--set", "databaseApp.nestedApplication.enabled=false"]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
     return [doc for doc in yaml.safe_load_all(out) if doc]
 
