@@ -144,10 +144,10 @@ spec:
         #
         # URL form s3://<bucket>@<region>/<path>: region is a required label only
         # (`default`); the real endpoint and bucket-scoped credential come from
-        # the dedicated Secret in longhorn-system.
+        # the Git-managed `longhorn-s3` Secret in longhorn-system.
         defaultBackupStore:
           backupTarget: s3://fuzeone-longhorn-backup@default/longhorn
-          backupTargetCredentialSecret: longhorn-s3-fuzeone-longhorn-backup
+          backupTargetCredentialSecret: longhorn-s3
           # How often Longhorn re-reads the backupstore (0 = disabled polling).
           pollInterval: 300
         # LONGHORN IS NOW THE CLUSTER DEFAULT. This was `false`, with local-path

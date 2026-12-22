@@ -64,8 +64,7 @@ spec:
     automated:
       prune: true
       selfHeal: true
-# Prune removed backup/snapshot jobs from Git; sync ordering is handled by
-# deploy-prod.yml after the Longhorn controller.
+    # Prune removed backup/snapshot jobs from Git; deploy-prod.yml orders syncs.
     syncOptions:
       - ServerSideApply=true
     retry:
