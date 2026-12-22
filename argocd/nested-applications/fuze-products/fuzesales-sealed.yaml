@@ -1,0 +1,29 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "name": "fuzesales-sealed",
+    "namespace": "argocd"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "fuzesales",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "default",
+    "source": {
+      "path": "deploy/sealed-secrets",
+      "repoURL": "https://github.com/FuzeOne/FuzeSales.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": false,
+        "selfHeal": true
+      },
+      "syncOptions": [
+        "CreateNamespace=true"
+      ]
+    }
+  }
+}
