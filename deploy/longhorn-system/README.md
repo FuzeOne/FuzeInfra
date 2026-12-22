@@ -43,15 +43,17 @@ because Longhorn insists on these. See the `.template` for the sealing steps.
 |------|------|
 | `longhorn-s3-credentials.yaml.template` | Sealing instructions (no secret). The real `longhorn-s3-credentials.yaml` is produced offline and committed next to it. |
 | `recurringjob-hourly-incremental.yaml` | The only recurring volume backup job: hourly incremental backups retained in Contabo S3 for 14 days. |
+| `recurringjob-snapshot-cleanup.yaml` | Hourly cleanup only; it creates no snapshots and retains one newest local backup anchor per volume. |
 | `observability-replica-settings.yaml` | GitOps reconciler keeping every current and future Longhorn volume at two replicas, allowing two internal snapshots for backup headroom, cleaning recurring backup snapshots, and enabling cleanup of Longhorn-confirmed orphan replica data. |
 | `longhorn-node-prerequisites.yaml` | GitOps-managed Longhorn prerequisite installer for Elastic nodes only, enabling volume mounts there without placing replica disks on billing-reaped nodes. |
 
-There is no recurring in-cluster snapshot job. Longhorn must create an internal
+There is no recurring snapshot-creation job. Longhorn must create an internal
 snapshot to make each point-in-time backup; it cannot operate with a literal
 zero-snapshot ceiling. The reconciler sets the ceiling to two and enables
-Longhorn's recurring-backup snapshot cleanup, which keeps the latest backup
-anchor and removes the superseded one after a successful run. Backups are
-incremental and stored in Contabo S3, with 14 days of hourly recovery points.
+Longhorn's recurring-backup snapshot cleanup. A separate hourly cleanup job
+retains one local backup anchor per volume and prunes older local snapshots.
+Backups are incremental and stored in Contabo S3, with 14 days of hourly
+recovery points.
 The Prometheus chart's former TSDB snapshot upload CronJob remains disabled in
 the Contabo overlay.
 

@@ -19,8 +19,8 @@
 #   * observability-replica-settings.yaml — enforce two replicas and a two
 #     snapshot ceiling for backup headroom, clean backup snapshots, and remove
 #     confirmed orphan data.
-#   * no recurring snapshot job — volume backups are the only scheduled recovery
-#     operation and are stored off-cluster in Contabo S3.
+#   * recurringjob-snapshot-cleanup.yaml — hourly cleanup only; it creates no
+#     snapshots and retains one newest local backup anchor per volume.
 #   * longhorn-node-prerequisites.yaml — mount prerequisites on Elastic nodes only;
 #     CI nodes are excluded and replicas remain on durable disks.
 #   (`*.template` files are ignored by Argo's directory reader.)
@@ -64,8 +64,8 @@ spec:
     automated:
       prune: true
       selfHeal: true
-    # Prune removed backup/snapshot jobs from Git; sync ordering is handled by
-    # deploy-prod.yml after the Longhorn controller.
+# Prune removed backup/snapshot jobs from Git; sync ordering is handled by
+# deploy-prod.yml after the Longhorn controller.
     syncOptions:
       - ServerSideApply=true
     retry:
