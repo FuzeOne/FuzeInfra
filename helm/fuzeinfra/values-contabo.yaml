@@ -6,6 +6,10 @@ a2aApp:
   nestedApplication:
     enabled: true
 
+fuzeProductsApp:
+  nestedApplication:
+    enabled: true
+
 # Keep the staged Application tree while child Applications adopt the workloads.
 observability:
   nestedApplications:
