@@ -10,6 +10,7 @@ on:
     paths:
       - 'helm/**'
       - 'deploy/sealed-secrets/**'
+      - 'deploy/longhorn-system/**'
       # Any Application or AppProject manifest — the registration step below globs
       # both directories, so listing files individually only risks going stale.
       - 'argocd/applications/**'
@@ -323,3 +324,54 @@ jobs:
             exit 1
           fi
           echo "all syncs landed"
+
+      # Longhorn Backup depends on CRDs delivered by the Longhorn Application.
+      # Sync these two serially so the backup app cannot race CRD establishment.
+      - name: Sync Longhorn apps in dependency order
+        run: |
+          set -euo pipefail
+          export KUBECONFIG=/tmp/kubeconfig
+          kubectl config set-context --current --namespace=argocd
+          argocd login --core
+
+          for app in longhorn longhorn-backup; do
+            phase=$(kubectl -n argocd get application "$app" \
+                      -o jsonpath='{.status.operationState.phase}' 2>/dev/null || echo "")
+            if [ "$phase" = "Running" ]; then
+              op_rev=$(kubectl -n argocd get application "$app" \
+                         -o jsonpath='{.status.operationState.syncResult.revision}' 2>/dev/null || echo "")
+              if [ -n "$op_rev" ] && [ "$op_rev" != "$GITHUB_SHA" ]; then
+                echo "::warning::$app has a stale Running operation at ${op_rev:0:7}; terminating it"
+                argocd app terminate-op "$app" --core || true
+                sleep 2
+              fi
+            fi
+
+            kubectl -n argocd annotate application "$app" \
+              argocd.argoproj.io/refresh=hard --overwrite
+            kubectl -n argocd patch application "$app" --type merge \
+              -p '{"operation":{"initiatedBy":{"username":"ci"},"sync":{}}}'
+            echo "sync triggered for $app"
+
+            if ! argocd app wait "$app" --core --operation --sync \
+                 --timeout "$SYNC_WAIT_TIMEOUT"; then
+              echo "::error::$app did not sync within ${SYNC_WAIT_TIMEOUT}s"
+              kubectl -n argocd get application "$app" -o jsonpath='
+          sync:      {.status.sync.status}
+          health:    {.status.health.status}
+          phase:     {.status.operationState.phase}
+          message:   {.status.operationState.message}
+          revision:  {.status.sync.revision}
+          ' 2>/dev/null || true
+              echo
+              exit 1
+            fi
+
+            health=$(kubectl -n argocd get application "$app" \
+                       -o jsonpath='{.status.health.status}' 2>/dev/null || echo Unknown)
+            if [ "$health" = Healthy ]; then
+              echo "$app synced and healthy"
+            else
+              echo "::warning::$app is Synced but health=$health"
+            fi
+          done
