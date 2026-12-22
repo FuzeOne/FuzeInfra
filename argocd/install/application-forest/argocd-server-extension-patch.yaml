@@ -4,17 +4,21 @@ metadata:
   name: argocd-server
   namespace: argocd
 spec:
+  replicas: 3
   template:
     metadata:
       annotations:
         fuzeone.io/application-forest-sha256: "fc35470cd1bd5ea871dc9ac2bf8bac34c89c714c0d9c340e27f8dfa997631a4f"
     spec:
-      # Keep the single Argo CD web server on the currently reliable control
-      # plane. When core-2/core-3 stop reporting, the ClusterIP loses its only
-      # Ready endpoint and Cloudflare returns 502 before the pod can be evicted.
       nodeSelector:
         kubernetes.io/os: linux
-        kubernetes.io/hostname: fuze-core-1
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: argocd-server
+              topologyKey: kubernetes.io/hostname
       volumes:
         - name: application-forest-extension
           configMap:
