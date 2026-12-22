@@ -327,6 +327,7 @@ a2aApp:
     enabled: false
 
 fuzeProductsApp:
+arcRunnerApp:
   nestedApplication:
     enabled: false
 
