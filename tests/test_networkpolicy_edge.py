@@ -29,6 +29,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 CHART = REPO / "helm" / "fuzeinfra"
+A2A_CHART = REPO / "helm" / "fuzeinfra-a2a"
 POLICY_NAME = "fuzeinfra-edge-egress"
 LABEL = "fuzeinfra.io/egress-profile"
 
@@ -59,6 +60,27 @@ def _render(values: str) -> list:
         # advertised.listeners against it).
         ["helm", "template", "fuzeinfra", str(CHART),
          "--namespace", "fuzeinfra", "-f", str(CHART / values)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return [d for d in yaml.safe_load_all(out) if d]
+
+
+def _render_a2a_contabo() -> list:
+    """Render the A2A child chart with contabo values.
+
+    When a2aApp.nestedApplication.enabled is true (values-contabo.yaml), the
+    a2a-gateway and a2a-relay Deployments move from the parent chart into this
+    child chart. The edge-egress tests that look for those Deployments must
+    include the child chart's render so the lockdown invariant stays enforced.
+    """
+    out = subprocess.run(
+        ["helm", "template", "fuzeinfra", str(A2A_CHART),
+         "--namespace", "fuzeinfra",
+         "-f", str(CHART / "values.yaml"),
+         "-f", str(CHART / "values-contabo.yaml"),
+         "-f", str(A2A_CHART / "values-contabo.yaml"),
+         "--set-file", f"a2aGateway.code={CHART}/files/a2a-gateway/gateway.mjs",
+         "--set-file", f"a2aRelay.code={CHART}/files/a2a-relay/relay.py"],
         capture_output=True, text=True, check=True,
     ).stdout
     return [d for d in yaml.safe_load_all(out) if d]
@@ -142,8 +164,14 @@ def test_cluster_ranges_are_excluded_and_nonempty():
 
 def test_every_edge_workload_carries_the_label():
     """A Deployment that loses the label silently leaves the policy's scope while
-    the policy still renders correctly."""
-    docs = _render("values-contabo.yaml")
+    the policy still renders correctly.
+
+    a2a-gateway and a2a-relay may live in the nested fuzeinfra-a2a child chart
+    when a2aApp.nestedApplication.enabled is true (values-contabo.yaml). Include
+    both renders so the lockdown invariant is enforced regardless of which chart
+    owns the Deployment.
+    """
+    docs = _render("values-contabo.yaml") + _render_a2a_contabo()
     labelled = {
         _component(d) for d in docs
         if d.get("kind") == "Deployment"
