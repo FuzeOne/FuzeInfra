@@ -31,6 +31,7 @@ import pytest
 import yaml
 
 CHART = Path(__file__).resolve().parents[1] / "helm" / "fuzeinfra"
+DB_CHART = CHART.parent / "fuzeinfra-databases"
 RULES_DIR = CHART / "loki-rules"
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
@@ -44,6 +45,16 @@ def _render(*args):
     out = subprocess.run(
         ["helm", "template", "fuzeinfra", str(CHART), "--namespace", "fuzeinfra",
          "--set", "observability.nestedApplications.renderLegacyComponents=true", *args],
+        capture_output=True, text=True, check=True).stdout
+    return [d for d in yaml.safe_load_all(out) if d]
+
+
+def _render_db(*args):
+    """Render the fuzeinfra-databases child chart if it exists on disk."""
+    if not DB_CHART.is_dir():
+        return []
+    out = subprocess.run(
+        ["helm", "template", "fuzeinfra", str(DB_CHART), "--namespace", "fuzeinfra", *args],
         capture_output=True, text=True, check=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 
@@ -201,8 +212,16 @@ def test_every_selected_stream_is_produced_by_the_chart(prod):
 def test_own_namespace_selectors_name_real_workloads(prod):
     """`app`/`container` on a fuzeinfra stream must match a rendered pod, or a dead-man
     rule like PrometheusSilent fires forever (or never) for a typo."""
+    # On Contabo, databases are owned by the nested fuzeinfra-databases Application
+    # and are absent from the root render. Include those pods so database-targeting
+    # Loki alerts (e.g. PostgresVolumeCorrupted) can still be validated.
+    all_docs = list(prod) + _render_db(
+        "-f", str(CHART / "values.yaml"),
+        "-f", str(CHART / "values-contabo.yaml"),
+        "-f", str(DB_CHART / "values-contabo.yaml"),
+    )
     pods = []
-    for d in prod:
+    for d in all_docs:
         tpl = (d.get("spec") or {}).get("template")
         if d["kind"] == "CronJob":  # e.g. the volume-fsck watchdog's pods
             tpl = d["spec"]["jobTemplate"]["spec"]["template"]

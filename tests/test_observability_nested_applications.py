@@ -44,12 +44,15 @@ def _key(doc: dict) -> tuple[str, str, str, str]:
     )
 
 
-def _resource_map(documents: list[dict], *, skip_applications: bool = False) -> dict:
+def _resource_map(documents: list[dict], *, skip_applications: bool = False, skip_app_names=None) -> dict:
     result = {}
     for doc in documents:
         key = _key(doc)
         if skip_applications and key[1] == "Application":
-            continue
+            # When skip_app_names is given, skip only those named Applications;
+            # otherwise skip all Applications.
+            if skip_app_names is None or key[3] in skip_app_names:
+                continue
         assert key not in result, f"duplicate rendered resource: {key}"
         result[key] = doc
     return result
@@ -94,7 +97,10 @@ def test_nested_render_is_identical_and_has_single_resource_owners() -> None:
     )
 
     owners: dict[tuple[str, str, str, str], str] = {}
-    combined = _resource_map(root, skip_applications=True)
+    # Skip only the monitoring Applications that are replaced by child workgroups
+    # in this test. Other root-owned Applications (e.g. fuzeinfra-databases) must
+    # remain in combined so they match the legacy render.
+    combined = _resource_map(root, skip_applications=True, skip_app_names={"fuzeinfra-monitoring"})
     for group in GROUPS:
         for key, doc in _resource_map(_child(group)).items():
             assert key not in owners, f"{key} is rendered by {owners.get(key)} and {group}"
