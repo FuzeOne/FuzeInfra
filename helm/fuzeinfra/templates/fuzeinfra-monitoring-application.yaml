@@ -21,8 +21,10 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
-  # Keep this parent manual during the Application ownership handoff.
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - ServerSideApply=true
 {{- end }}
