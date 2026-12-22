@@ -12,8 +12,9 @@ kind: Application
 metadata:
   name: {{ $group.name }}
   namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
+  # Deliberately omit the resources finalizer. This lets a renamed child App be
+  # replaced without cascading deletion of the workloads it manages; the new
+  # App can adopt those same resources under the stable Helm release name.
 spec:
   project: fuzeinfra
   sources:
