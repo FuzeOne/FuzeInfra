@@ -1,0 +1,49 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "name": "fuzecontact-prod",
+    "namespace": "argocd"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "fuzecontact",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "default",
+    "source": {
+      "helm": {
+        "releaseName": "fuzecontact",
+        "valueFiles": [
+          "values-contabo.yaml"
+        ]
+      },
+      "path": "helm/fuzecontact",
+      "repoURL": "https://github.com/FuzeOne/FuzeContact.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      },
+      "managedNamespaceMetadata": {
+        "annotations": {
+          "fuzeinfra.io/owner-repo": "FuzeOne/FuzeContact"
+        }
+      },
+      "retry": {
+        "backoff": {
+          "duration": "15s",
+          "factor": 2,
+          "maxDuration": "5m"
+        },
+        "limit": 5
+      },
+      "syncOptions": [
+        "CreateNamespace=true",
+        "ServerSideApply=true"
+      ]
+    }
+  }
+}
