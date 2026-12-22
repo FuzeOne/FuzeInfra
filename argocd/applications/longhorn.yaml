@@ -131,10 +131,8 @@ spec:
         # It does NOT protect against volume corruption or an all-replicas-lost
         # event (the 2026-09-07 class, when fuzeinfra-prometheus-data went
         # faulted with zero recoverable replicas). `defaultBackupStore` wires the
-        # `default` BackupTarget to the dedicated `fuzeone-longhorn-backup` bucket.
-        # Longhorn system backups always use this default target. The older
-        # `fuzeinfra-backups` target is not used for new backups because its
-        # credential currently fails.
+        # `default` BackupTarget to the dedicated `fuzeone-longhorn-backup` bucket
+        # using the Git-managed `longhorn-s3` SealedSecret refreshed by CI.
         #
         # Unlike `defaultSettings`, `defaultBackupStore` IS reconciled by the
         # chart on upgrade/sync (it manages the backup-target settings), so this
