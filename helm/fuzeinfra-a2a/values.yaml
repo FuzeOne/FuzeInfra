@@ -1,0 +1,6 @@
+a2aGateway:
+  enabled: false
+  code: ""
+a2aRelay:
+  enabled: false
+  code: ""

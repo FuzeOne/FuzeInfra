@@ -54,6 +54,12 @@ jobs:
           helm lint helm/fuzeinfra --namespace fuzeinfra
           helm lint helm/fuzeinfra --namespace fuzeinfra -f helm/fuzeinfra/values-local.yaml
           helm lint helm/fuzeinfra --namespace fuzeinfra -f helm/fuzeinfra/values-aws.yaml
+          helm lint helm/fuzeinfra-a2a \
+            -f helm/fuzeinfra/values.yaml \
+            -f helm/fuzeinfra/values-contabo.yaml \
+            -f helm/fuzeinfra-a2a/values-contabo.yaml \
+            --set-file a2aGateway.code=helm/fuzeinfra/files/a2a-gateway/gateway.mjs \
+            --set-file a2aRelay.code=helm/fuzeinfra/files/a2a-relay/relay.py
           helm lint helm/litellm
           helm lint helm/litellm -f helm/litellm/values-local.yaml
           helm lint helm/litellm -f helm/litellm/values-contabo.yaml
@@ -120,6 +126,16 @@ jobs:
                   -schema-location 'file:///tmp/k8s-schemas/{{.NormalizedKubernetesVersion}}-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json'
             echo "::endgroup::"
           done
+
+          helm template fuzeinfra helm/fuzeinfra-a2a \
+            -f helm/fuzeinfra/values.yaml \
+            -f helm/fuzeinfra/values-contabo.yaml \
+            -f helm/fuzeinfra-a2a/values-contabo.yaml \
+            --set-file a2aGateway.code=helm/fuzeinfra/files/a2a-gateway/gateway.mjs \
+            --set-file a2aRelay.code=helm/fuzeinfra/files/a2a-relay/relay.py \
+            --namespace fuzeinfra \
+            | kubeconform -strict -summary -kubernetes-version 1.29.0 -ignore-missing-schemas \
+                -schema-location 'file:///tmp/k8s-schemas/{{.NormalizedKubernetesVersion}}-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json'
 
       # The LiteLLM gateway is a separate chart with its own Argo Application
       # (argocd/applications/litellm.yaml). Its `enabled` gate defaults to false

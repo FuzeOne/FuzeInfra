@@ -322,6 +322,10 @@ databaseApp:
   nestedApplication:
     enabled: false
 
+a2aApp:
+  nestedApplication:
+    enabled: false
+
 # =============================================================================
 # Service definitions. Each block: enabled, image, resources, storage size.
 # =============================================================================
