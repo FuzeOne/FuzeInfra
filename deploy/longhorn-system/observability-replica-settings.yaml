@@ -28,6 +28,9 @@ data:
         # {"v1":"3","v2":"3"}), not as a scalar integer string.
         "default-replica-count": '{"v1":"2","v2":"2"}',
         "snapshot-max-count": "2",
+        # Recurring backups require an internal snapshot while copying to S3.
+        # Keep only the most recent backup anchor; no separate snapshot schedule.
+        "auto-cleanup-recurring-job-backup-snapshot": "true",
         "orphan-resource-auto-deletion": "replica-data",
         "orphan-resource-auto-deletion-grace-period": "300",
     }
@@ -97,6 +100,7 @@ rules:
   resourceNames:
   - default-replica-count
   - snapshot-max-count
+  - auto-cleanup-recurring-job-backup-snapshot
   - orphan-resource-auto-deletion
   - orphan-resource-auto-deletion-grace-period
   verbs: [get, patch]

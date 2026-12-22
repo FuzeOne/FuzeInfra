@@ -46,7 +46,9 @@ spec:
           defaultDataPath: /var/lib/longhorn
           # Two replicas across DISTINCT nodes. Soft anti-affinity OFF = hard spread.
           defaultReplicaCount: 2
-          # Hard ceiling for each new volume; GitOps volume policy updates existing volumes.
+          # Longhorn requires snapshot headroom for backup operations. Keep this
+          # at two; the recurring backup job retains only its newest local anchor.
+          # No standalone in-cluster snapshot schedule is configured.
           snapshotMaxCount: 2
           replicaSoftAntiAffinity: false
           # Keep disk-level soft anti-affinity enabled. Longhorn's replica

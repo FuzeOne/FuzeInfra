@@ -48,6 +48,14 @@ spec:
         app: longhorn-elastic-prerequisites
     spec:
       serviceAccountName: longhorn-elastic-prerequisites
+      # Non-privileged containers default to a non-root identity. The upstream
+      # preflight init container explicitly overrides this to root below.
+      securityContext:
+        runAsNonRoot: true
+      # These host namespaces and the privileged init container match the
+      # upstream Longhorn v1.13.0 package-manager preflight installer. It runs
+      # systemd tasks and installs host packages/modules through /host. Keep the
+      # privileged execution limited to the init container and Elastic nodes.
       hostNetwork: true
       hostPID: true
       dnsPolicy: ClusterFirstWithHostNet
@@ -85,6 +93,9 @@ spec:
               fieldPath: spec.nodeName
         securityContext:
           privileged: true
+          runAsNonRoot: false
+          runAsUser: 0
+          allowPrivilegeEscalation: true
         resources:
           requests:
             cpu: 50m
@@ -101,6 +112,15 @@ spec:
         image: longhornio/longhorn-cli:v1.13.0
         imagePullPolicy: IfNotPresent
         command: [cat, /shared/output.json]
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
         resources:
           requests:
             cpu: 5m
@@ -112,6 +132,15 @@ spec:
       - name: keep-node-ready
         image: registry.k8s.io/pause:3.1
         imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65535
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
         resources:
           requests:
             cpu: 1m

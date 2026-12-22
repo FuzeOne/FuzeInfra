@@ -42,35 +42,29 @@ because Longhorn insists on these. See the `.template` for the sealing steps.
 | File | What |
 |------|------|
 | `longhorn-s3-credentials.yaml.template` | Sealing instructions (no secret). The real `longhorn-s3-credentials.yaml` is produced offline and committed next to it. |
-| `recurringjob-daily-backup.yaml` | Nightly `backup` RecurringJob on the `default` group → every volume. |
-| `recurringjob-hourly-incremental.yaml` | Hourly incremental `backup` RecurringJob, retaining 24 backups per volume. |
-| `observability-replica-settings.yaml` | GitOps reconciler keeping every current and future Longhorn volume at two replicas and a two-snapshot cap; enables cleanup of Longhorn-confirmed orphan replica data. |
-| `recurringjob-snapshots.yaml` | Daily snapshots with a six-hourly delete/purge job retaining at most the two newest snapshots per volume. |
+| `recurringjob-hourly-incremental.yaml` | The only recurring volume backup job: hourly incremental backups retained in Contabo S3 for 14 days. |
+| `observability-replica-settings.yaml` | GitOps reconciler keeping every current and future Longhorn volume at two replicas, allowing two internal snapshots for backup headroom, cleaning recurring backup snapshots, and enabling cleanup of Longhorn-confirmed orphan replica data. |
 | `longhorn-node-prerequisites.yaml` | GitOps-managed Longhorn prerequisite installer for Elastic nodes only, enabling volume mounts there without placing replica disks on billing-reaped nodes. |
 
-All Longhorn volumes use two replicas and a maximum of two snapshots. A daily
-snapshot job creates recovery points; a six-hourly `snapshot-delete` job removes
-and purges snapshots beyond the two newest. Longhorn's hard snapshot limit is
-also set to two. Off-cluster incremental backups remain enabled and are stored
-in Contabo S3. The Prometheus chart's former TSDB snapshot upload CronJob remains
-disabled in the Contabo overlay.
+There is no recurring in-cluster snapshot job. Longhorn must create an internal
+snapshot to make each point-in-time backup; it cannot operate with a literal
+zero-snapshot ceiling. The reconciler sets the ceiling to two and enables
+Longhorn's recurring-backup snapshot cleanup, which keeps the latest backup
+anchor and removes the superseded one after a successful run. Backups are
+incremental and stored in Contabo S3, with 14 days of hourly recovery points.
+The Prometheus chart's former TSDB snapshot upload CronJob remains disabled in
+the Contabo overlay.
 
 The backup **target** itself is set in `argocd/applications/longhorn.yaml`
 (`defaultBackupStore`), not here, because that is a Longhorn-chart value.
 
-## Enable sequence (human-gated, GitOps)
+## Delivery (GitOps)
 
-1. Longhorn controller installed + healthy (sync `argocd/applications/longhorn.yaml`).
-2. Seal the credential. Either **hands-off** — run the
-   `seal-longhorn-s3.yml` workflow (`gh workflow run seal-longhorn-s3.yml`),
-   which fetches the Contabo Object Storage key pair via the API using the
-   repo's existing Contabo API secrets, seals it offline, and opens an
-   auto-merging PR (no human handles plaintext) — or **manually** offline per
-   `longhorn-s3-credentials.yaml.template`. Either way, commit the encrypted
-   `longhorn-s3-credentials.yaml`.
-3. Merge the `defaultBackupStore` change in `argocd/applications/longhorn.yaml`
-   and sync the Longhorn app.
-4. Register/sync `longhorn-backup` through Argo CD.
+The sealed S3 credential and backup target are declared in Git. On merge,
+`deploy-prod.yml` registers both Argo Applications and syncs the Longhorn
+controller before the backup application. Argo prunes recurring jobs removed
+from this directory. No kubectl apply or manual host package installation is
+part of this flow.
 
 That Argo sync runs the prerequisite installer on nodes labelled
 `fuzeinfra.io/pool=elastic`. The selector excludes both CI runners. Elastic nodes
@@ -83,8 +77,8 @@ on durable nodes that are not subject to billing cleanup.
 # Target reachable (AVAILABLE must be true):
 kubectl -n longhorn-system get backuptarget default
 # RecurringJob present:
-kubectl -n longhorn-system get recurringjob daily-backup
-# Force one run instead of waiting for 04:40 UTC, then watch backups appear:
+kubectl -n longhorn-system get recurringjob ari-hourly-incremental
+# Watch for the next scheduled off-cluster backup:
 kubectl -n longhorn-system get backups
 ```
 
@@ -93,7 +87,5 @@ Also confirm from the public read path (job log) with `cluster-query.yml`:
 
 ## Rollback
 
-Delete the `longhorn-backup` Application (`kubectl delete -f
-argocd/applications/longhorn-backup.yaml`) and revert `defaultBackupStore` in
-`argocd/applications/longhorn.yaml`. Existing backups in the bucket are retained;
-volumes keep serving from their replicas regardless.
+Revert the relevant manifests in Git and let Argo CD sync the change. Existing
+backups in the bucket are retained; volumes keep serving from their replicas.

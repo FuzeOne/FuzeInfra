@@ -1,5 +1,5 @@
 # =============================================================================
-# ArgoCD Application — Longhorn S3 backup wiring (credential + RecurringJobs).
+# ArgoCD Application — Longhorn S3 backup wiring (credential + RecurringJob).
 #
 # deploy-prod.yml registers this Application from Git and triggers its Argo sync
 # whenever the Longhorn app or deploy/longhorn-system manifests change.
@@ -14,11 +14,13 @@
 # WHAT IT SYNCS (deploy/longhorn-system/):
 #   * longhorn-s3-credentials.yaml  — the SealedSecret `longhorn-s3` (produced
 #     OFFLINE by a human from the *.template; absent until then — see the README).
-#   * recurringjob-daily-backup.yaml and recurringjob-hourly-incremental.yaml
-#     — nightly and hourly incremental backups.
+#   * recurringjob-hourly-incremental.yaml — hourly incremental backups, retained
+#     in Contabo S3 for 14 days. It is the only recurring volume backup job.
 #   * observability-replica-settings.yaml — enforce two replicas and a two
-#     snapshot limit for every Longhorn volume, and clean confirmed orphan data.
-#   * recurringjob-snapshots.yaml — daily snapshots with a two-snapshot rotation.
+#     snapshot ceiling for backup headroom, clean backup snapshots, and remove
+#     confirmed orphan data.
+#   * no recurring snapshot job — volume backups are the only scheduled recovery
+#     operation and are stored off-cluster in Contabo S3.
 #   * longhorn-node-prerequisites.yaml — mount prerequisites on Elastic nodes only;
 #     CI nodes are excluded and replicas remain on durable disks.
 #   (`*.template` files are ignored by Argo's directory reader.)
@@ -59,7 +61,11 @@ spec:
     server: https://kubernetes.default.svc
     namespace: longhorn-system
   syncPolicy:
-    # Production deploy workflow orders this after the Longhorn controller.
+    automated:
+      prune: true
+      selfHeal: true
+    # Prune removed backup/snapshot jobs from Git; sync ordering is handled by
+    # deploy-prod.yml after the Longhorn controller.
     syncOptions:
       - ServerSideApply=true
     retry:
