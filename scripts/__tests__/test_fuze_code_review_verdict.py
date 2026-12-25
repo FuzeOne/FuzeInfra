@@ -385,7 +385,7 @@ class AvailabilityOutageTests(unittest.TestCase):
         self.assertEqual(r["check"], "pass")
 
     def test_outage_body_says_no_review_was_performed(self):
-        # Truthful text (izzywdev/FuzeFront#1266): a passing outage is announced as a missing
+        # Truthful text (FuzeOne/FuzeFront#1266): a passing outage is announced as a missing
         # review, never as a pass that reads like a clean one.
         r = V.decide("failure", "", NONCE, [], mode="failed", availability=True)
         body = V.render_body(r, mode="failed", vendor="none")
@@ -504,7 +504,7 @@ class ReadyGatingTests(unittest.TestCase):
 
 
 class OutagePathSensitivityTests(unittest.TestCase):
-    """The outage exception is narrowed by path (mirrored from izzywdev/FuzeFront#1266): no
+    """The outage exception is narrowed by path (mirrored from FuzeOne/FuzeFront#1266): no
     review + a CI/governance or deploy-surface path = outage_blocking, check FAIL."""
 
     def test_outage_on_sensitive_path_blocks(self):
