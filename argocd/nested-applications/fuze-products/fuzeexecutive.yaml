@@ -23,7 +23,7 @@ spec:
       selfHeal: true
     managedNamespaceMetadata:
       annotations:
-        fuzeinfra.io/owner-repo: izzywdev/FuzeExecutive
+        fuzeinfra.io/owner-repo: FuzeOne/FuzeExecutive
     retry:
       backoff:
         duration: 15s

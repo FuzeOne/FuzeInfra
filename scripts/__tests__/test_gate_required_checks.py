@@ -14,7 +14,7 @@ tree is the thing this whole family of gates exists to stop.
       ARC pool: queues forever, so required contexts never report. Its sanctioned
       cure — a hosted-default budget-fallback chooser (§2.2) — is proven fit here
       too, and its failure modes (a chooser hardcoded onto the pool it chooses
-      (izzywdev/FuzeSDLC#266), a missing chooser) red.
+      (FuzeOne/FuzeSDLC#266), a missing chooser) red.
   C4  gate-code-review — report-only by design and self-hosted — drifting into a
       required list.
   C5a a policy claiming `can_fail: true` for a job that ends in `|| true`.
@@ -85,7 +85,7 @@ CLEAN_JOB = """\
 # A required job routed through a hosted-default budget-fallback chooser (§2.2):
 # GitHub-hosted by default, the self-hosted `fuzesdlc` pool only when the Actions
 # budget is exhausted. The chooser itself keeps a hosted default and NEVER runs on
-# the pool it chooses (izzywdev/FuzeSDLC#266); the emitted fallback pool is what must
+# the pool it chooses (FuzeOne/FuzeSDLC#266); the emitted fallback pool is what must
 # be in allowed_self_hosted_runners.
 FALLBACK_JOB = """\
     name: Harden Gate
@@ -108,7 +108,7 @@ FALLBACK_JOB = """\
               npm run lint
     """
 
-# The izzywdev/FuzeSDLC#266 bug: the chooser itself is stamped onto the self-hosted
+# The FuzeOne/FuzeSDLC#266 bug: the chooser itself is stamped onto the self-hosted
 # pool it chooses. When that pool is down the chooser cannot start, so every job that
 # `needs:` it queues forever behind a decision that can never be made. This must red
 # EVEN when the pool is allowlisted — the allowlist sanctions the emitted FALLBACK arm,
@@ -294,7 +294,7 @@ class GateRequiredChecksTest(unittest.TestCase):
         self.assertFalse([e for e in errors if "C3" in e], f"budget-fallback must pass C3; got {errors}")
 
     def test_C3_chooser_on_the_pool_it_chooses_fails(self):
-        """izzywdev/FuzeSDLC#266: the chooser itself is stamped onto the self-hosted
+        """FuzeOne/FuzeSDLC#266: the chooser itself is stamped onto the self-hosted
         pool it chooses. If that pool is down the chooser cannot start, so every job
         that needs it queues forever. This must red EVEN when the pool is allowlisted —
         the allowlist sanctions the emitted fallback ARM, not the chooser's own

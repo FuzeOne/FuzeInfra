@@ -862,7 +862,7 @@ def org(org_id):
     return jsonify({})
 """
 
-WHEEL_REQ = ("fuzefront-auth @ https://github.com/izzywdev/FuzeFront/releases/"
+WHEEL_REQ = ("fuzefront-auth @ https://github.com/FuzeOne/FuzeFront/releases/"
              "download/auth-py-v1.0.0/fuzefront_auth-1.0.0-py3-none-any.whl\n")
 
 
