@@ -394,7 +394,7 @@ jobs:
           # workflows:write token would let malicious PR-head content push a workflow that
           # reads repository secrets. `workflows`, `actions` and `administration` are
           # deliberately NOT granted here. (fuze-auto-pr.yml already scopes its own mint; this
-          # closes the same gap on the coder mint — FuzeOne/FuzeFront#1699 Codex security P1.)
+          # closes the same gap on the coder mint — izzywdev/FuzeFront#1699 Codex security P1.)
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
