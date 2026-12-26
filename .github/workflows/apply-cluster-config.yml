@@ -29,6 +29,7 @@ on:
       - 'argocd/cluster-bootstrap/**'
       - 'argocd/cluster-settings/**'
       - 'argocd/notifications/**'
+      - '.github/workflows/apply-cluster-config.yml'
   workflow_dispatch: {}
 
 permissions:
@@ -151,6 +152,77 @@ jobs:
             -f argocd/cluster-settings/
           echo "Applied argocd/cluster-settings/ (server-side)."
           echo "argocd-server reads oidc.config on demand; RBAC is hot-reloaded."
+
+      # The user/repository transfer left a small set of ARC EphemeralRunner CRs
+      # targeting the former owner. Their registration requests return 404, and
+      # the registration finalizer then blocks deletion of the old scale set.
+      # This runs through the same cluster-config GitOps workflow, and only clears
+      # that finalizer after verifying the exact old URL, no runner ID, and no pod.
+      # Once the old CRs disappear, the current org-level scale sets recreate them
+      # from argocd/applications/arc-runners.yaml.
+      - name: Recover stale Mendys ARC runner registrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          namespace=arc-runners
+          registration_finalizer=ephemeralrunner.actions.github.com/runner-registration-finalizer
+
+          clear_registration_finalizer() {
+            local name="$1" expected_url="$2" expected_deleting="$3"
+            local object live_url deletion_timestamp runner_id pod finalizer_index patch
+
+            object=$(kubectl get ephemeralrunner "$name" -n "$namespace" --ignore-not-found -o json)
+            if [[ -z "$object" ]]; then
+              echo "$name is already absent; no cleanup needed."
+              return 0
+            fi
+
+            live_url=$(jq -r '.spec.githubConfigUrl // ""' <<<"$object")
+            deletion_timestamp=$(jq -r '.metadata.deletionTimestamp // ""' <<<"$object")
+            runner_id=$(jq -r '.status.runnerId // ""' <<<"$object")
+            if [[ "$live_url" != "$expected_url" ]]; then
+              echo "::error::Refusing to alter $name: unexpected GitHub config URL $live_url"
+              return 1
+            fi
+            if [[ "$expected_deleting" == true && -z "$deletion_timestamp" ]]; then
+              echo "::error::Refusing to alter $name: expected an object already being deleted"
+              return 1
+            fi
+            if [[ "$expected_deleting" == false && -n "$deletion_timestamp" ]]; then
+              echo "::error::Refusing to alter $name: unexpected deletion already in progress"
+              return 1
+            fi
+            if [[ -n "$runner_id" ]]; then
+              echo "::error::Refusing to alter $name: GitHub runner ID $runner_id is registered"
+              return 1
+            fi
+            pod=$(kubectl get pod "$name" -n "$namespace" --ignore-not-found -o name)
+            if [[ -n "$pod" ]]; then
+              echo "::error::Refusing to alter $name: runner pod $pod still exists"
+              return 1
+            fi
+            finalizer_index=$(jq -r --arg f "$registration_finalizer"               '.metadata.finalizers // [] | to_entries[] | select(.value == $f) | .key' <<<"$object" | head -n 1)
+            if [[ -z "$finalizer_index" ]]; then
+              echo "$name has no runner-registration finalizer; leaving it alone."
+              return 0
+            fi
+
+            patch=$(jq -cn --arg url "$expected_url" --arg f "$registration_finalizer"               --arg path "/metadata/finalizers/$finalizer_index"               '[{"op":"test","path":"/spec/githubConfigUrl","value":$url},
+                {"op":"test","path":$path,"value":$f},
+                {"op":"remove","path":$path}]')
+            kubectl patch ephemeralrunner "$name" -n "$namespace" --type=json -p "$patch"
+            echo "Cleared the stuck registration finalizer on $name."
+          }
+
+          clear_registration_finalizer             mendysrobotics-v4fbz-runner-czz97             https://github.com/izzywdev/MendysRobotics true
+          clear_registration_finalizer             mendysrobotics-v4fbz-runner-xcgf4             https://github.com/izzywdev/MendysRobotics true
+
+          # This WP runner was not deleting, but it has the same old target and
+          # no pod/runner ID. Clear only its stale registration finalizer, then
+          # delete the unregistered CR so the live listener can request a fresh
+          # runner from the organization-scoped configuration.
+          clear_registration_finalizer             mendysroboticswp-mrdws-runner-8sgr9             https://github.com/izzywdev/MendysRoboticsWP false
+          kubectl delete ephemeralrunner mendysroboticswp-mrdws-runner-8sgr9             -n "$namespace" --ignore-not-found --wait=false
 
       - name: Apply argocd/notifications
         run: |
