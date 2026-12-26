@@ -217,12 +217,11 @@ jobs:
           clear_registration_finalizer             mendysrobotics-v4fbz-runner-czz97             https://github.com/izzywdev/MendysRobotics true
           clear_registration_finalizer             mendysrobotics-v4fbz-runner-xcgf4             https://github.com/izzywdev/MendysRobotics true
 
-          # This WP runner was not deleting, but it has the same old target and
-          # no pod/runner ID. Clear only its stale registration finalizer, then
-          # delete the unregistered CR so the live listener can request a fresh
-          # runner from the organization-scoped configuration.
-          clear_registration_finalizer             mendysroboticswp-mrdws-runner-8sgr9             https://github.com/izzywdev/MendysRoboticsWP false
+          # This WP runner has the same old target and no pod/runner ID. Mark
+          # it terminating first so ARC will not restore the registration
+          # finalizer, then clear that finalizer so deletion can finish.
           kubectl delete ephemeralrunner mendysroboticswp-mrdws-runner-8sgr9             -n "$namespace" --ignore-not-found --wait=false
+          clear_registration_finalizer             mendysroboticswp-mrdws-runner-8sgr9             https://github.com/izzywdev/MendysRoboticsWP true
 
       - name: Apply argocd/notifications
         run: |
