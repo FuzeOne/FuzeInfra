@@ -1,13 +1,11 @@
-{{- if .Values.fuzeProductsApp.nestedApplication.enabled }}
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: fuze-products
   namespace: argocd
   annotations:
-    # Stage a safe transfer to a top-level registration. If the parent stops
-    # rendering this Application before the new root owns it, Argo must keep
-    # the existing Application CR and ignore it as an extra resource.
+    # Preserve the existing Application while fuzeinfra-prod stops rendering it.
+    # The parent ignores this retained object once it is removed from the chart.
     argocd.argoproj.io/sync-options: Prune=false
     argocd.argoproj.io/compare-options: IgnoreExtraneous
 spec:
@@ -24,9 +22,6 @@ spec:
   syncPolicy:
     automated:
       selfHeal: true
-      # Keep Application CRs when a child is removed so its finalizer cannot
-      # cascade-delete production workloads during an ownership rollback.
       prune: false
     syncOptions:
       - ServerSideApply=true
-{{- end }}

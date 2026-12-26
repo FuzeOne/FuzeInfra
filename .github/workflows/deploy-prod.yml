@@ -40,11 +40,13 @@ jobs:
     env:
       # The apps this workflow kicks AND waits on. Single source of truth so the
       # trigger loop and the wait step can never drift apart.
-      # FuzeInfra-owned Applications only. Consumer apps (e.g. fuzequality) carry
+      # FuzeInfra-owned Applications only. fuze-products is a direct root app;
+      # LiteLLM is nested under fuzeinfra-prod and is not a standalone sync target.
+      # Consumer apps (e.g. fuzequality) carry
       # selfHeal and converge on their own; gating this deploy on their sync state
       # let one consumer app's failed hook (a stuck kafka-topics Job) freeze the
       # whole FuzeInfra deploy signal — see #682. Their health is theirs to own.
-      SYNC_APPS: "fuzeinfra-prod sealed-secrets fuzeinfra-sealed-secrets arc-selfheal litellm"
+      SYNC_APPS: "fuzeinfra-prod fuze-products sealed-secrets fuzeinfra-sealed-secrets arc-selfheal"
       # Per-app budget for reaching Synced. 600s (10 min) to accommodate first-boot
       # of newly-provisioned stateful services (e.g. Neo4j fresh PVC + image pull
       # + DB bootstrap easily exceeds 5 min on cold start).
@@ -375,3 +377,44 @@ jobs:
             exit 1
           fi
           echo "all syncs landed"
+
+      # fuze-products is now registered directly by argocd/applications/ rather
+      # than rendered by helm/fuzeinfra. Wait for the parent chart sync above,
+      # then remove its old tracking annotation so it is a true sibling of
+      # fuzeinfra-prod and is not mistaken for a child on the Argo tree.
+      - name: Release fuze-products from FuzeInfra parent tracking
+        run: |
+          set -euo pipefail
+          export KUBECONFIG=/tmp/kubeconfig
+
+          expected_revision="$GITHUB_SHA"
+          root_revision=$(kubectl -n argocd get application fuzeinfra-prod \
+            -o jsonpath='{.status.sync.revision}')
+          root_sync=$(kubectl -n argocd get application fuzeinfra-prod \
+            -o jsonpath='{.status.sync.status}')
+          if [ "$root_revision" != "$expected_revision" ] || [ "$root_sync" != "Synced" ]; then
+            echo "::error::fuzeinfra-prod has not synced $expected_revision; refusing the ownership handoff"
+            exit 1
+          fi
+
+          owner=$(kubectl -n argocd get application fuze-products \
+            -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}')
+          if [ "$owner" = "fuzeinfra-prod:argoproj.io/Application:argocd/fuze-products" ]; then
+            kubectl -n argocd annotate application fuze-products \
+              argocd.argoproj.io/tracking-id-
+          elif [ -n "$owner" ]; then
+            echo "::error::fuze-products has unexpected tracking owner '$owner'"
+            exit 1
+          fi
+
+          owner=$(kubectl -n argocd get application fuze-products \
+            -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/tracking-id}')
+          sync=$(kubectl -n argocd get application fuze-products \
+            -o jsonpath='{.status.sync.status}')
+          health=$(kubectl -n argocd get application fuze-products \
+            -o jsonpath='{.status.health.status}')
+          if [ -n "$owner" ] || [ "$sync" != "Synced" ] || [ "$health" != "Healthy" ]; then
+            echo "::error::ownership verification failed (owner='$owner', sync='$sync', health='$health')"
+            exit 1
+          fi
+          echo "fuze-products is a root Application and is Synced/Healthy"
