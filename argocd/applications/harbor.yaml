@@ -64,9 +64,43 @@ spec:
           enabled: true
         metrics:
           enabled: true
+        database:
+          internal:
+            # The chart's built-in permission fixer runs as UID 999 and masks
+            # chmod failures. Repair ownership as root after it, then restore
+            # PostgreSQL's required private mode before the database starts.
+            # Harbor chart v1.16.0's template uses the key spelling below.
+            extrInitContainers:
+              - name: repair-postgres-data-permissions
+                image: goharbor/harbor-db:v2.12.0
+                imagePullPolicy: IfNotPresent
+                command: ["/bin/sh", "-ec"]
+                args:
+                  - if [ -d /var/lib/postgresql/data/pgdata/pg15 ]; then chown -R 999:999 /var/lib/postgresql/data/pgdata/pg15 && chmod 700 /var/lib/postgresql/data/pgdata/pg15; fi
+                securityContext:
+                  runAsUser: 0
+                  runAsGroup: 0
+                  runAsNonRoot: false
+                  allowPrivilegeEscalation: false
+                  privileged: false
+                  capabilities:
+                    drop: [ALL]
+                    add: [CHOWN, FOWNER, DAC_OVERRIDE]
+                  seccompProfile:
+                    type: RuntimeDefault
+                volumeMounts:
+                  - name: database-data
+                    mountPath: /var/lib/postgresql/data
   destination:
     server: https://kubernetes.default.svc
     namespace: harbor
+  # Kubernetes defaults this policy to Retain/Retain on live StatefulSets,
+  # while Harbor chart 1.16.0 omits the field from rendered manifests.
+  ignoreDifferences:
+    - group: apps
+      kind: StatefulSet
+      jsonPointers:
+        - /spec/persistentVolumeClaimRetentionPolicy
   syncPolicy:
     automated:
       prune: true
@@ -74,3 +108,4 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      - RespectIgnoreDifferences=true
