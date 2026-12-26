@@ -95,12 +95,17 @@ ACCEPT = [
     # used to forbid both while parse_image allowed them.
     "ghcr.io/izzywdev/x:_leading_underscore",
     "ghcr.io/izzywdev/x:1_2_3",
+    # Re-homed packages: the FuzeOne org is the second (and only other) allowed owner.
+    "ghcr.io/fuzeone/fuzeplan:1.2.3",
+    "ghcr.io/fuzeone/mendysrobotics/backend:1.11.28",
 ]
 
 REJECT = [
     # Another org: the whole point of anchoring the gate.
     "ghcr.io/someoneelse/x:1",
     "ghcr.io/izzywdevil/x:1",
+    "ghcr.io/fuzeonex/x:1",
+    "ghcr.io/FuzeOne/x:1",
     # Not an exact tag.
     "ghcr.io/izzywdev/x",
     "ghcr.io/izzywdev/x:",
