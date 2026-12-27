@@ -106,6 +106,10 @@ spec:
             value: "high-priority-runner"
           - name: githubConfigSecret
             value: arc-fuzeone-org-runners
+          - name: template.spec.containers[0].image
+            value: ghcr.io/izzywdev/fuzeinfra-arc-runner:2.339.1
+          - name: template.spec.initContainers[0].image
+            value: ghcr.io/izzywdev/fuzeinfra-arc-runner:2.339.1
           - name: maxRunners
             value: "4"
           - name: minRunners
