@@ -30,3 +30,22 @@ services:
   # nginx directly, so skip it in CI.
   nginx:
     profiles: ["reverse-proxy"]
+
+  # apache/airflow:2.7.0 is on Docker Hub and repeatedly hits the unauthenticated
+  # pull rate limit (HTTP 429), causing the entire docker-compose up to abort.
+  # The pattern mirrors the minio fix above: assign all five Airflow services to
+  # an inactive profile so they are not started (and not pulled) in CI.
+  airflow-init:
+    profiles: ["workflow"]
+
+  airflow-webserver:
+    profiles: ["workflow"]
+
+  airflow-scheduler:
+    profiles: ["workflow"]
+
+  airflow-worker:
+    profiles: ["workflow"]
+
+  airflow-flower:
+    profiles: ["workflow"]
