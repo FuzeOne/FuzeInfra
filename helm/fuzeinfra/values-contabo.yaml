@@ -231,6 +231,32 @@ kafka:
   sasl:
     enabled: false
 prometheus:
+  # Prefer elastic workers for the TSDB, while keeping the durable control
+  # planes eligible if worker capacity or volume attachment is unavailable.
+  affinity: &monitoringWorkerPreference
+    nodeAffinity: &monitoringWorkerNodeAffinity
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: fuzeinfra.io/pool
+                operator: In
+                values: [elastic]
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: fuzeinfra.io/pool
+                operator: In
+                values: [elastic]
+  nodeSelector: {}
+  tolerations: &monitoringWorkerToleration
+    - key: fuzeinfra.io/elastic
+      operator: Equal
+      value: "true"
+      effect: PreferNoSchedule
   openCostScrape:
     enabled: true
   vaultScrape:
@@ -252,19 +278,8 @@ prometheus:
       MEUCICgZVtWgG1hP3ti0nklGVPP+7oseePZLHsuSleT9MmanAiEAx0D469M3RJjj
       i3a8g/9AQwGUm/dCL6bxb20s9gJOP2U=
       -----END CERTIFICATE-----
-  # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
-  # durable nodes, so Longhorn registers node.longhorn.io objects only there;
-  # a stateful pod scheduled onto an ephemeral elastic node can NEVER attach
-  # its volume (FailedAttachVolume: node.longhorn.io "..." not found).
-  # ALSO pinned to the monitoring node (fuzeinfra.io/role=monitoring, applied by
-  # scripts/label-durable-nodes.sh). That node is designated the LOWEST-priority
-  # holder of the API floating VIP, so heavy TSDB/chunk I/O never shares a disk
-  # with the etcd that is actively serving the API. On 2026-09-06 Loki sat on the
-  # API node, starved etcd ("apply request took too long ... read-only range"),
-  # and the apiserver refused connections cluster-wide.
-  nodeSelector:
-    node.longhorn.io/create-default-disk: "true"
-    fuzeinfra.io/role: monitoring
+  # Prefer elastic workers for Prometheus; control-plane nodes remain eligible
+  # only as fallback when worker capacity or volume attachment is unavailable.
   # 40Gi (was 20Gi). 2026-11-05: the TSDB volume hit "no space left on device";
   # every scrape, rule append and head compaction failed. retention.size (15GB)
   # bounds blocks + WAL but NOT <tsdb>/snapshots, and the nightly backup's
@@ -310,6 +325,9 @@ volumeFsck:
     enabled: true
     dryRun: true
 grafana:
+  affinity: *monitoringWorkerPreference
+  nodeSelector: {}
+  tolerations: *monitoringWorkerToleration
   serviceDashboards:
     api-vip-keepalived:
       namespace: fuzeinfra
@@ -591,19 +609,11 @@ kafkaUi:
 #      commit it, let Argo sync.
 #   3. Flip loki.s3.enabled -> true here, commit, let Argo sync.
 loki:
-  # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
-  # durable nodes, so Longhorn registers node.longhorn.io objects only there;
-  # a stateful pod scheduled onto an ephemeral elastic node can NEVER attach
-  # its volume (FailedAttachVolume: node.longhorn.io "..." not found).
-  # ALSO pinned to the monitoring node (fuzeinfra.io/role=monitoring, applied by
-  # scripts/label-durable-nodes.sh). That node is designated the LOWEST-priority
-  # holder of the API floating VIP, so heavy TSDB/chunk I/O never shares a disk
-  # with the etcd that is actively serving the API. On 2026-09-06 Loki sat on the
-  # API node, starved etcd ("apply request took too long ... read-only range"),
-  # and the apiserver refused connections cluster-wide.
-  nodeSelector:
-    node.longhorn.io/create-default-disk: "true"
-    fuzeinfra.io/role: monitoring
+  # Prefer elastic workers for Loki while retaining the control-plane fallback
+  # specified by the shared monitoring placement policy above.
+  affinity: *monitoringWorkerPreference
+  nodeSelector: {}
+  tolerations: *monitoringWorkerToleration
   # 20Gi, not the 5Gi base default — and as of the Deployment conversion this
   # value is ENFORCED rather than aspirational.
   #
@@ -683,18 +693,18 @@ loki:
     existingSecret: "loki-s3"
 
 tempo:
+  affinity: *monitoringWorkerPreference
+  nodeSelector: {}
+  tolerations: *monitoringWorkerToleration
   distributed:
     enabled: true
   # Keep the legacy trace store available during the 24-hour retention window.
-  # Same reasoning as prometheus/loki above: pin to a durable Longhorn node so
-  # the PVC can attach, and to the monitoring node so trace-ingest I/O doesn't
-  # share a disk with the etcd serving the API VIP.
-  nodeSelector:
-    node.longhorn.io/create-default-disk: "true"
-    fuzeinfra.io/role: monitoring
   storage: 20Gi
 
 otelCollector:
+  affinity: *monitoringWorkerNodeAffinity
+  nodeSelector: {}
+  tolerations: *monitoringWorkerToleration
   # The chart prefers separate nodes and keeps one receiver available during drains.
   replicas: 2
 
@@ -1615,14 +1625,11 @@ nodeConfigurator:
     enabled: true
     replicas: 2
 
-# Stateful services not otherwise overridden here still need the durable pin.
+# Alertmanager prefers worker nodes and keeps control-plane fallback available.
 alertmanager:
-  # Pin to durable Longhorn-disk nodes. longhorn-manager only runs on the 3
-  # durable nodes, so Longhorn registers node.longhorn.io objects only there;
-  # a stateful pod scheduled onto an ephemeral elastic node can NEVER attach
-  # its volume (FailedAttachVolume: node.longhorn.io "..." not found).
-  nodeSelector:
-    node.longhorn.io/create-default-disk: "true"
+  affinity: *monitoringWorkerPreference
+  nodeSelector: {}
+  tolerations: *monitoringWorkerToleration
   # ADDITIVE GitHub @fuze routing. Prod holds CRIT_BRIDGE_TOKEN in
   # fuzeinfra-tunnel-secrets already (same token Grafana uses for crit-alert), so
   # enabling the file mount here needs no new secret. Critical alerts fan out to
@@ -1673,14 +1680,11 @@ chromadb:
   nodeSelector:
     node.longhorn.io/create-default-disk: "true"
 
-# Pin kube-state-metrics to a DURABLE (VLAN) node. It had been landing on
-# autoscaler-managed elastic nodes, which are billing-reaped out from under it and
-# whose kubelet the API server cannot reach — `kubectl logs` there fails with
-# `proxy error ... dialing <ip>:10250, code 502`, so the component was both
-# evictable-at-random and impossible to debug. Same selector the databases use.
+# kube-state-metrics follows the shared worker preference with control-plane fallback.
 kubeStateMetrics:
-  nodeSelector:
-    node.longhorn.io/create-default-disk: "true"
+  affinity: *monitoringWorkerPreference
+  nodeSelector: {}
+  tolerations: *monitoringWorkerToleration
   # This is the only cluster running Longhorn, so it is the only overlay where
   # the CustomResourceState collector has Volume CRs to read. It produces
   # longhorn_crd_volume_{replicas_desired,robustness,state}, which back the two

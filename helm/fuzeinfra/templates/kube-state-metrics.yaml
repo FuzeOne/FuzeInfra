@@ -239,6 +239,10 @@ spec:
           configMap:
             name: fuzeinfra-kube-state-metrics-crs
       {{- end }}
+      {{- with .Values.kubeStateMetrics.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.kubeStateMetrics.nodeSelector }}
       # PLACEMENT IS OPERATIONAL, NOT COSMETIC. kube-state-metrics is a monitoring
       # control-plane component and must not sit on an autoscaler-managed elastic node:
