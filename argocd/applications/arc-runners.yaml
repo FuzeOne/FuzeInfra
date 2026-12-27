@@ -1,4 +1,5 @@
 # ARC runner scale sets managed by FuzeInfra GitOps.
+# Mendys-Robotics uses one org-wide pool with four prewarmed runners.
 # FuzeOne repositories use only the organization-scoped low- and high-priority
 # scale sets. The three Mendys scale sets are organization-scoped to the
 # Mendys-Robotics org (repos moved off izzywdev) and authenticate with the
@@ -37,9 +38,11 @@ spec:
           - name: githubConfigSecret
             value: arc-mendys-org-runners
           - name: maxRunners
-            value: "5"
+            value: "4"
           - name: minRunners
-            value: "0"
+            value: "4"
+          - name: template.spec.containers[0].image
+            value: "ghcr.io/izzywdev/fuzeinfra-arc-runner:runner-2.339.1-local-recovery-20261227"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values
@@ -63,118 +66,6 @@ spec:
       # objects via ServerSideApply. Pruning during that first reconcile could
       # delete every runner set at once and take all repos' CI down. Flip to
       # true once a clean sync has been observed for all 8.
-      prune: false
-    syncOptions:
-      - CreateNamespace=true
-      - ServerSideApply=true
-    retry:
-      limit: 5
-      backoff:
-        duration: 10s
-        factor: 2
-        maxDuration: 3m
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: arc-runners-mendysroboticswp
-  namespace: argocd
-  labels:
-    app.kubernetes.io/part-of: arc-runners
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
-spec:
-  project: fuzeinfra
-  sources:
-    - repoURL: ghcr.io/actions/actions-runner-controller-charts
-      chart: gha-runner-scale-set
-      targetRevision: "0.14.2"
-      helm:
-        releaseName: mendysroboticswp
-        valueFiles:
-          - $values/runners/arc/runner-scale-set-values.yaml
-        parameters:
-          - name: githubConfigUrl
-            value: "https://github.com/Mendys-Robotics"
-          - name: runnerScaleSetName
-            value: "mendysroboticswp"
-          - name: githubConfigSecret
-            value: arc-mendys-org-runners
-          - name: maxRunners
-            value: "5"
-          - name: minRunners
-            value: "0"
-    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
-      targetRevision: main
-      ref: values
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: arc-runners
-  ignoreDifferences:
-    - group: actions.github.com
-      kind: EphemeralRunnerSet
-      jsonPointers:
-        - /spec/replicas
-        - /spec/patchID
-  syncPolicy:
-    automated:
-      selfHeal: true
-      prune: false
-    syncOptions:
-      - CreateNamespace=true
-      - ServerSideApply=true
-    retry:
-      limit: 5
-      backoff:
-        duration: 10s
-        factor: 2
-        maxDuration: 3m
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: arc-runners-mendysroboticsscrapers
-  namespace: argocd
-  labels:
-    app.kubernetes.io/part-of: arc-runners
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
-spec:
-  project: fuzeinfra
-  sources:
-    - repoURL: ghcr.io/actions/actions-runner-controller-charts
-      chart: gha-runner-scale-set
-      targetRevision: "0.14.2"
-      helm:
-        releaseName: mendysroboticsscrapers
-        valueFiles:
-          - $values/runners/arc/runner-scale-set-values.yaml
-        parameters:
-          - name: githubConfigUrl
-            value: "https://github.com/Mendys-Robotics"
-          - name: runnerScaleSetName
-            value: "mendysroboticsscrapers"
-          - name: githubConfigSecret
-            value: arc-mendys-org-runners
-          - name: maxRunners
-            value: "5"
-          - name: minRunners
-            value: "0"
-    - repoURL: https://github.com/FuzeOne/FuzeInfra.git
-      targetRevision: main
-      ref: values
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: arc-runners
-  ignoreDifferences:
-    - group: actions.github.com
-      kind: EphemeralRunnerSet
-      jsonPointers:
-        - /spec/replicas
-        - /spec/patchID
-  syncPolicy:
-    automated:
-      selfHeal: true
       prune: false
     syncOptions:
       - CreateNamespace=true
