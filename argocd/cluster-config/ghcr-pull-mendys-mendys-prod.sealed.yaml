@@ -1,0 +1,14 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: ghcr-pull-mendys
+  namespace: mendys-prod
+spec:
+  encryptedData:
+    .dockerconfigjson: AgAoaHoyer9w+KZm+oCyo3crp4jyMv11n3DaAYRK2/P+kxpefibh83cyMOD3R+b+isdfTNYJpEjOKp6TgLAtXylcfLOjiNZ6fPvjw9E9wuw3gu9xtBwXTAJfU4a030JpJAzL7RmQ1SX/ekhohnOhigmM3DJDliKB7Vy55OMryzbs7vWZeiy+u8tlo2zfiqlk1Jhznafq1A6H+w+am7OUy8FFYYXCAeX2CPS7HLByTdrEKP0tHvnUoul4gr1wmSKBW42XvuyJAwaZkSQJAY+oMPH5VSImstNY5uTxo/p6+W3s5kcq9/Xf/z/QI4+c/iFaYpgRr4j+orgr53KVgnPVvGs061rrvto/25FCQzplpdzne6vtfjywvK561CfHlUfk37GsCyQCLEkCaEyDurVJyFQRDRGKSm5MZaQTAZp0BInA2r63KY+JRAjHqCeHf2TFMQHsCfDQFTmXxZX0nET/FlyG8+vkLTmMJkrtaKdXRTHqy05vKYt354f2fVJUXu5GkVNzDbBmLYct5j16bGoPBHJJ9vTkzaP6Bw6+0wt3hPmJn71GDXqfXcZN4d+j81wBKgnJ7AieDUjdxGuX5ArLvRHV1wTRvDiykS7KGzweuDLlLBpNYCTt1uDx/rBytRCHQYj1xWSuVFxWFbohHx376o/PNTNmwrfjz6vDoXLN2/DM0CdXzXeTzv1ijTWwN7vhlsqniMS5OyvQnjxAzqCFyFLY38F7jmt/yMge+vJq9s/Z6IVKkJM6ZMqC8QGqPyX65jMzVKFnM+7F0Z4zYjiBucdkSQXoQXDNOOEeBkQ6mH3eaie8yBqB6GFG3Nw9IxSG9lzfsf1+L25JjDi4eqMjb+JCm7gS2lkHFq2Saai2vcMnERQystCavpX4EhKRcNYHouTTB0+/UbdUWD2pi2bKODi4BUZSQik2fLpyBslQrOr0QAw=
+  template:
+    metadata:
+      name: ghcr-pull-mendys
+      namespace: mendys-prod
+    type: kubernetes.io/dockerconfigjson
