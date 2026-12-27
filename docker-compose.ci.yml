@@ -30,3 +30,11 @@ services:
   # nginx directly, so skip it in CI.
   nginx:
     profiles: ["reverse-proxy"]
+
+  # The main compose file uses a GHCR mirror for Loki so local/prod pulls are
+  # not subject to Docker Hub rate limits.  The CI runner has no GHCR login
+  # step, so pulling ghcr.io/* fails with "unauthorized" and aborts the entire
+  # docker-compose up.  Override to the canonical Docker Hub image in CI; the
+  # grafana/* namespace on Docker Hub is public and does not require auth.
+  loki:
+    image: grafana/loki:2.9.0
