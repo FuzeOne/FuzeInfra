@@ -446,7 +446,7 @@ services:
 
   # Loki
   loki:
-    image: grafana/loki:2.9.0
+    image: ghcr.io/fuzeone/infra-mirror/grafana-loki:2.9.0
     container_name: fuzeinfra-loki
     ports:
       - "3100:3100"
