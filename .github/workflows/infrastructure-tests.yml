@@ -16,6 +16,7 @@ permissions:
   checks: write
   pull-requests: write
   actions: read
+  packages: read
 
 jobs:
   test-infrastructure:
@@ -116,6 +117,13 @@ jobs:
         docker info
         docker ps
         echo "Docker daemon is running and accessible"
+
+    - name: Log in to GHCR
+      uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Create Docker network
       run: docker network create FuzeInfra
