@@ -30,3 +30,18 @@ services:
   # nginx directly, so skip it in CI.
   nginx:
     profiles: ["reverse-proxy"]
+
+  # grafana/loki on Docker Hub is rate-limited (429 Too Many Requests) on
+  # GitHub Actions runners, aborting the entire docker-compose up (exit 18).
+  # alloy and otel-collector both have depends_on: loki and cannot start
+  # without it. No CI "must-pass" step checks Loki/Alloy/otel-collector ports;
+  # the service-dependent tests that exercise them are all continue-on-error.
+  # Skip all three the same way minio is skipped.
+  loki:
+    profiles: ["log-aggregation"]
+
+  alloy:
+    profiles: ["log-aggregation"]
+
+  otel-collector:
+    profiles: ["log-aggregation"]
