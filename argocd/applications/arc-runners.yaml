@@ -1,12 +1,9 @@
 # ARC runner scale sets managed by FuzeInfra GitOps.
 # Mendys-Robotics uses one org-wide pool with four prewarmed runners.
-# FuzeOne repositories use only the organization-scoped low- and high-priority
-# scale sets. The three Mendys scale sets are organization-scoped to the
-# Mendys-Robotics org (repos moved off izzywdev) and authenticate with the
-# Mendys-Robotics-owned ARC app via Secret arc-mendys-org-runners
-# (deploy/sealed-secrets/arc-mendys-org-runners.yaml). Their scale-set names are
-# unchanged, so `runs-on: mendysrobotics` / `mendysroboticswp` keep matching.
-# The shared values file is runners/arc/runner-scale-set-values.yaml.
+# FuzeOne repositories use the organization-scoped low- and high-priority
+# scale sets. Mendys authenticates with its ARC app secret and pulls the
+# organization-owned runner image using the arc-runners ghcr-mendys-pull
+# SealedSecret. The shared values file is runners/arc/runner-scale-set-values.yaml.
 # ARC owns EphemeralRunnerSet replica counts; Argo ignores that runtime field.
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -42,7 +39,9 @@ spec:
           - name: minRunners
             value: "4"
           - name: template.spec.containers[0].image
-            value: "ghcr.io/izzywdev/fuzeinfra-arc-runner:runner-2.339.1-local-recovery-20261227"
+            value: "ghcr.io/mendys-robotics/fuzeinfra-arc-runner:2.339.1"
+          - name: template.spec.imagePullSecrets[0].name
+            value: "ghcr-mendys-pull"
     - repoURL: https://github.com/FuzeOne/FuzeInfra.git
       targetRevision: main
       ref: values

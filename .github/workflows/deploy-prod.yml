@@ -195,6 +195,14 @@ jobs:
             echo "registered $app"
           done
 
+          # These two Mendys scale sets were consolidated into the single
+          # org-wide arc-runners-mendysrobotics pool. Their Application manifests
+          # are removed from argocd/applications/arc-runners.yaml; delete the
+          # old Argo Applications here so their finalizers remove the old sets.
+          kubectl -n argocd delete application \
+            arc-runners-mendysroboticswp arc-runners-mendysroboticsscrapers \
+            --ignore-not-found --wait=true --timeout=2m
+
           # If an Argo Application has a Running sync operation from a previous
           # commit, `kubectl patch` to start a new sync is silently ignored —
           # the old operation must complete or be terminated first. This caused a
