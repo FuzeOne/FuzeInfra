@@ -105,6 +105,13 @@ spec:
       kind: StatefulSet
       jsonPointers:
         - /spec/persistentVolumeClaimRetentionPolicy
+    # Harbor chart 1.16.0 renders rollingUpdate: null for Recreate, which the
+    # Kubernetes API rejects. Preserve the live rollout strategy and manage it
+    # explicitly after this app config is applied.
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/strategy
   syncPolicy:
     automated:
       prune: true
