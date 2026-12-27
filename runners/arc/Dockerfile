@@ -33,13 +33,12 @@
 
 # Pinned by digest for reproducibility / supply-chain hardening. The trailing
 # tag comment tracks the human-readable ref. Base is Ubuntu 24.04.
-FROM ghcr.io/actions/actions-runner@sha256:e5496277be5d09bc968b3d64911b74e219ac4a3f2edce956a3ecf9271bea1ef4
-# ^ ghcr.io/actions/actions-runner:2.337.0 (latest as of 2026-09-27). Was 2.335.1:
-# with DISABLE_RUNNER_UPDATE=1 the runner cannot self-update, so once GitHub
-# stopped accepting 2.335.1 every runner exited 7 ("outdated"), ARC marked each
-# EphemeralRunnerSet/AutoscalingRunnerSet phase=Outdated (sticky) and tore the
-# scale set down — the 2026-09-27 fleet-wide listener-absent outage (#1199).
-# Keep this base current; a stale pin here takes down every scale set at once.
+FROM ghcr.io/actions/actions-runner@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
+# ^ ghcr.io/actions/actions-runner:2.339.1 (released 2026-12-16). ARC 0.14.2
+# marks a scale set Outdated when the runner exits 7 after GitHub rejects an
+# obsolete runner version. Do not disable the runner self-updater in the scale
+# set template; this pinned image gives each pod the current runner and lets it
+# self-update if GitHub advances its minimum before the image is rebuilt.
 
 USER root
 

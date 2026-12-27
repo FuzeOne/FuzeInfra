@@ -150,9 +150,8 @@ template:
             cpu: "2"
             memory: 2Gi
         env:
-          # Prevent the runner from self-updating (image version is the pin).
-          - name: DISABLE_RUNNER_UPDATE
-            value: "1"
+          # Allow the runner's built-in updater to cover GitHub minimum-version
+          # rollouts between pinned image rebuilds.
           # Previously injected automatically by the `containerMode: dind`
           # shorthand (see gha-runner-scale-set.dind-runner-container in the
           # upstream chart) — now that the podspec is explicit these have to

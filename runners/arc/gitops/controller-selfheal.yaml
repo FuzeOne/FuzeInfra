@@ -56,6 +56,16 @@
 #      the missing pod(s) — this is a symptom fix; the recurring node
 #      instability behind it still needs separate ops attention.
 #
+#   3c. ARC 0.14.2 SCALE SET WEDGED OUTDATED (2026-12-27) — after an Actions
+#      service failure during a scale-set update, ARC can finish deleting its
+#      listener and EphemeralRunnerSet but leave AutoscalingRunnerSet.status
+#      Outdated with ghost runner counts. Reapplying Helm or deleting/recreating
+#      the object only revives it briefly. Check 3c resets status only when the
+#      set is Outdated AND no EphemeralRunnerSet, EphemeralRunner, or runner Pod
+#      exists for that set. ARC then registers a fresh scale-set ID and rebuilds
+#      the listener. This is deliberately narrower than a controller restart or
+#      object deletion, and never touches a set with runners that could own jobs.
+#
 #   4. A RUNNER POD HUNG ON A JOB HOLDS A maxRunners SLOT (2026-08-27) — the
 #      other three checks are about pods that never START; this is a pod that
 #      starts, picks up a job, and then never FINISHES. ARC runners are
@@ -134,10 +144,16 @@ rules:
   # CR itself still counts against the EphemeralRunnerSet's replica total, so
   # deleting it is what frees that scale set to request a working runner.
   - {apiGroups: ["actions.github.com"], resources: ["ephemeralrunners"], verbs: ["get","list","delete"]}
+  # Check 3c confirms no EphemeralRunnerSet remains before resetting a stale
+  # AutoscalingRunnerSet status, so it can never clear status under a live set.
+  - {apiGroups: ["actions.github.com"], resources: ["ephemeralrunnersets"], verbs: ["get","list"]}
   # autoscalingrunnersets: check 3b diffs the desired scale-set list against
   # the actual listener pods to catch a listener that is absent entirely
   # (not just stuck Terminating, which check 3 already covers).
   - {apiGroups: ["actions.github.com"], resources: ["autoscalingrunnersets"], verbs: ["get","list"]}
+  # Check 3c resets only the status subresource of an Outdated scale set after
+  # confirming that no ERS, EphemeralRunner, or runner Pod exists for it.
+  - {apiGroups: ["actions.github.com"], resources: ["autoscalingrunnersets/status"], verbs: ["get","patch"]}
   # Node patch access for check 1: auto-repair missing fuzeinfra.io/pool=ci label
   # and the fuzeinfra.io/ci=true:NoSchedule taint when they are absent from the
   # expected CI node(s). CRIT is still emitted so the incident is visible in logs.
@@ -415,6 +431,50 @@ spec:
                       else
                         echo "CRIT ARC listener-absent-cooldown: NOT restarting the controller - it has only been running ${ctrl_age}s of the ${CONTROLLER_COOLDOWN_SECS}s cooldown, so it is still inside the window it needs to reconcile every scale set and recreate the missing listener(s). Restarting again HERE is precisely what made the 2026-09-27 outage self-sustaining (19/22 listeners absent >24h, controller never older than the 15m cron). Leaving it alone to converge. If the listeners are STILL absent once the cooldown has elapsed, the controller cannot recreate them unaided - read 'kubectl -n arc-systems logs deployment/arc-controller-gha-rs-controller' and fix the cause instead of restarting."
                       fi
+                    fi
+                  fi
+
+                  # ---- check 3c: ARC 0.14.2 Outdated status wedge ----
+                  # A 0.14.2 controller bug can finish removing an old listener
+                  # and EphemeralRunnerSet, then leave status.phase=Outdated and
+                  # stale runner counts. Recreating the ARS is not sufficient;
+                  # clearing status.phase and ghost counts lets ARC re-register
+                  # the scale set and create a fresh listener.
+                  #
+                  # Safety gate: only patch an Outdated set when it owns no live
+                  # EphemeralRunnerSet, EphemeralRunner, or Pod. That excludes
+                  # any pool that could still be executing a job. If any list
+                  # fails, skip the check rather than infer that the set is empty.
+                  sets_json=$(kubectl get autoscalingrunnersets -n arc-runners -o json 2>/dev/null)
+                  ers_json=$(kubectl get ephemeralrunnersets -n arc-runners -o json 2>/dev/null)
+                  runners_json=$(kubectl get ephemeralrunners -n arc-runners -o json 2>/dev/null)
+                  runner_pods_json=$(kubectl get pods -n arc-runners -o json 2>/dev/null)
+
+                  if [ -z "$sets_json" ] || [ -z "$ers_json" ] || [ -z "$runners_json" ] || [ -z "$runner_pods_json" ]; then
+                    echo "warn arc-outdated: could not inspect all ARC resources; skipping status recovery"
+                  else
+                    outdated=$(printf '%s' "$sets_json" | jq -r '.items[] | select(.status.phase == "Outdated") | .metadata.name')
+                    if [ -z "$outdated" ]; then
+                      echo "ok arc-outdated: no AutoscalingRunnerSet is wedged Outdated"
+                    else
+                      for set in $outdated; do
+                        ers_count=$(printf '%s' "$ers_json" | jq -r --arg set "$set" '[.items[] | select(.metadata.labels["actions.github.com/scale-set-name"] == $set)] | length')
+                        runner_count=$(printf '%s' "$runners_json" | jq -r --arg set "$set" '[.items[] | select(.metadata.labels["actions.github.com/scale-set-name"] == $set)] | length')
+                        pod_count=$(printf '%s' "$runner_pods_json" | jq -r --arg set "$set" '[.items[] | select(.metadata.labels["actions.github.com/scale-set-name"] == $set)] | length')
+                        if [ "$ers_count" != "0" ] || [ "$runner_count" != "0" ] || [ "$pod_count" != "0" ]; then
+                          echo "CRIT ARC outdated-active: $set is Outdated but still has ERS=$ers_count EphemeralRunners=$runner_count Pods=$pod_count; leaving its status untouched to protect active work"
+                          crit=1
+                          continue
+                        fi
+
+                        if kubectl patch autoscalingrunnerset -n arc-runners "$set" --subresource=status --type=merge -p '{"status":{"phase":"Pending","currentRunners":0,"pendingEphemeralRunners":0,"runningEphemeralRunners":0}}' >/dev/null; then
+                          echo "CRIT ARC outdated-recovered: reset stale Outdated status on $set with no runner resources; ARC is re-registering the scale set"
+                          crit=1
+                        else
+                          echo "CRIT ARC outdated-recovery-failed: status reset failed for $set"
+                          crit=1
+                        fi
+                      done
                     fi
                   fi
 

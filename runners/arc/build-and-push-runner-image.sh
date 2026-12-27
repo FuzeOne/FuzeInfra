@@ -14,7 +14,8 @@
 #   echo "$GHCR_TOKEN" | docker login ghcr.io -u izzywdev --password-stdin
 #   runners/arc/build-and-push-runner-image.sh [TAG]
 #
-# TAG defaults to a UTC datestamp; :latest is always updated too.
+# TAG defaults to the runner version pinned in Dockerfile; do not publish or
+# consume :latest. ARC scale sets must use the exact runner version tag.
 # Requires: docker (with buildx), a GHCR login with packages:write, AND (for a
 # brand-new package) a token permitted to CREATE the package — a plain GitHub
 # App installation token cannot create one, so first publish via the build
@@ -25,14 +26,13 @@
 set -euo pipefail
 
 IMAGE="${IMAGE:-ghcr.io/izzywdev/fuzeinfra-arc-runner}"
-TAG="${1:-$(date -u +%Y-%m-%d)}"
+TAG="${1:-2.339.1}"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "Building $IMAGE:$TAG (+ :latest) from $DIR/Dockerfile"
+echo "Building $IMAGE:$TAG from $DIR/Dockerfile"
 docker buildx build \
   --file "$DIR/Dockerfile" \
   --tag "$IMAGE:$TAG" \
-  --tag "$IMAGE:latest" \
   --push \
   "$DIR"
 
