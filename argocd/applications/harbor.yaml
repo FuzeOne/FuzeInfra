@@ -73,7 +73,8 @@ spec:
             # The chart's built-in permission fixer runs as UID 999 and masks
             # chmod failures. Repair ownership as root after it, then restore
             # PostgreSQL's required private mode before the database starts.
-            # Harbor chart v1.16.0's template uses the key spelling below.
+            # Harbor chart v1.16.0 confirms this spelling in values.yaml:912 and
+            # templates/database/database-ss.yaml:67 (the rendered template consumes it).
             extrInitContainers:
               - name: repair-postgres-data-permissions
                 image: goharbor/harbor-db:v2.12.0
