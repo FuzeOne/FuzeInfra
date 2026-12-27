@@ -326,9 +326,6 @@ a2aApp:
   nestedApplication:
     enabled: false
 
-fuzeProductsApp:
-  nestedApplication:
-    enabled: false
 arcRunnerApp:
   nestedApplication:
     enabled: false
