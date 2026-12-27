@@ -1,0 +1,14 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: ghcr-mendys-pull
+  namespace: arc-runners
+spec:
+  encryptedData:
+    .dockerconfigjson: AgBY0DQdGYKdqw852yJE9ShgcA/SyZugVN9gHs809CAu9JCt2IeEG7IQ26Yr9z+e4dcV/eOcFvMmfVAU9Uy5xPub/IHnPVAyZi24ufce3tY2dqQxMqq5Oh9HWdIic50uhj47NtBbGhUG6wyewzr2cGF7WFYTgbRm219mFOIRWR8Cb2x1syoEdiEa0BVzMPp2vbsyHuspNkmWba7pMas23XRI6HfIK0O9oy+mQ7W/26Lmkhh7E+uAkfnwJgys7ZVS8nW4LpwH/JU2q8FW2R7wsT0nXDX4Yyh6GISmPxjNbOOcgmaFF+6xldwH7xAbXtFr4UgX/2mlLoByix0s6K6F7IPgEJk3XLTQMt9I34ci7nVIxqPU/rNuhvaIpWNwFf2NQziXr+8xWB/CBaQkBlM21/6hprEhUM3AGRrguqur1+9ZTVzuySYhpDUi9UuNCj7vh8EjeZRozLGDGswvAaZ3+TMYoaXKwKstD9+8OGRsfKHgUtWv52fAYPiXAzQDXbtKEpIZ33pTsTX8uLSVHJ7BxzD8yUHBBvzoUb+32NGZcXU0JRsfS0+RtSeCW/yOPnorQZ2BPwrU4DrC+HYd1wijWAaFPSMg+qJV0oKrf6pCI2bfmJIH+krgxtaNTm6Fay8If9RGdIMZ7ULNM+dWFQ/GcjisWivVtAWxAIzo8HzByPL5ozZpK3XLkItpdUqRxZLhUd7q1xeRF+XtTsFYDi3HYZwOmRpcPK9XB1HGb8u7Y+4849Ln58aZQnrXCKG4B9FbzVYkr7a8naeyQkKfWBjF460Eqy2vCQUde3b76KGV67AvhsPa8V7+unxkWq5QVRy6YJzMW7wlLZq8qdEWeBVQ6tOYaXOM+M2gTuC95Rte4TFuOtToaw+O7D1L68+ejQ8wE51abWlPobbGbhSVGkzIB5/45GmB+59NlwWcTxmjDi9ynQw=
+  template:
+    metadata:
+      name: ghcr-mendys-pull
+      namespace: arc-runners
+    type: kubernetes.io/dockerconfigjson
