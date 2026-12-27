@@ -308,6 +308,10 @@ spec:
             - name: rules-discovered
               mountPath: /etc/prometheus/rules-discovered
         {{- end }}
+      {{- with .Values.prometheus.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.prometheus.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -421,6 +425,10 @@ spec:
         # Removing this label silently removes that protection.
         fuzeinfra.io/ingress-profile: admin
     spec:
+      {{- with .Values.alertmanager.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.alertmanager.nodeSelector }}
       # Pin to durable (Longhorn-disk) nodes. Longhorn only registers a
       # node.longhorn.io object for nodes running longhorn-manager; a pod
@@ -428,7 +436,13 @@ spec:
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.alertmanager.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+        {{- include "fuzeinfra.durableTolerationItem" $ | nindent 8 }}
+      {{- else }}
       {{- include "fuzeinfra.durableToleration" $ | nindent 6 }}
+      {{- end }}
       containers:
         - name: alertmanager
           image: {{ .Values.alertmanager.image }}
@@ -919,6 +933,10 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+      {{- with .Values.loki.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.loki.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
