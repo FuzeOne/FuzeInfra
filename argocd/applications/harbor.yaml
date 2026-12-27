@@ -98,13 +98,66 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: harbor
-  # Kubernetes defaults this policy to Retain/Retain on live StatefulSets,
-  # while Harbor chart 1.16.0 omits the field from rendered manifests.
+  # Kubernetes defaults and prunes empty or default-valued fields in each
+  # Harbor StatefulSet. Scope every pointer to the exact affected workload.
   ignoreDifferences:
     - group: apps
       kind: StatefulSet
+      name: harbor-database
+      namespace: harbor
       jsonPointers:
         - /spec/persistentVolumeClaimRetentionPolicy
+        - /spec/volumeClaimTemplates/0/apiVersion
+        - /spec/volumeClaimTemplates/0/kind
+        - /spec/volumeClaimTemplates/0/spec/volumeMode
+        - /spec/volumeClaimTemplates/0/status
+        - /spec/template/spec/containers/0/volumeMounts/0/subPath
+        - /spec/template/spec/containers/0/livenessProbe/failureThreshold
+        - /spec/template/spec/containers/0/livenessProbe/successThreshold
+        - /spec/template/spec/containers/0/readinessProbe/failureThreshold
+        - /spec/template/spec/containers/0/readinessProbe/successThreshold
+        - /spec/template/spec/initContainers/0/resources
+        - /spec/template/spec/initContainers/0/terminationMessagePath
+        - /spec/template/spec/initContainers/0/terminationMessagePolicy
+        - /spec/template/spec/initContainers/0/volumeMounts/0/subPath
+        - /spec/template/spec/initContainers/1/resources
+        - /spec/template/spec/initContainers/1/terminationMessagePath
+        - /spec/template/spec/initContainers/1/terminationMessagePolicy
+        - /spec/template/spec/initContainers/1/volumeMounts/0/subPath
+    - group: apps
+      kind: StatefulSet
+      name: harbor-redis
+      namespace: harbor
+      jsonPointers:
+        - /spec/persistentVolumeClaimRetentionPolicy
+        - /spec/volumeClaimTemplates/0/apiVersion
+        - /spec/volumeClaimTemplates/0/kind
+        - /spec/volumeClaimTemplates/0/spec/volumeMode
+        - /spec/volumeClaimTemplates/0/status
+        - /spec/template/spec/containers/0/volumeMounts/0/subPath
+        - /spec/template/spec/containers/0/livenessProbe/failureThreshold
+        - /spec/template/spec/containers/0/livenessProbe/successThreshold
+        - /spec/template/spec/containers/0/livenessProbe/timeoutSeconds
+        - /spec/template/spec/containers/0/readinessProbe/failureThreshold
+        - /spec/template/spec/containers/0/readinessProbe/successThreshold
+        - /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+    - group: apps
+      kind: StatefulSet
+      name: harbor-trivy
+      namespace: harbor
+      jsonPointers:
+        - /spec/persistentVolumeClaimRetentionPolicy
+        - /spec/volumeClaimTemplates/0/apiVersion
+        - /spec/volumeClaimTemplates/0/kind
+        - /spec/volumeClaimTemplates/0/spec/volumeMode
+        - /spec/volumeClaimTemplates/0/status
+        - /spec/template/spec/containers/0/livenessProbe/timeoutSeconds
+        - /spec/template/spec/containers/0/readinessProbe/timeoutSeconds
+        - /spec/template/spec/containers/0/ports/0/protocol
+        - /spec/template/spec/containers/0/volumeMounts/0/readOnly
+        - /spec/template/spec/containers/0/volumeMounts/0/subPath
+        - /spec/template/spec/containers/0/env/0/value
+        - /spec/template/spec/containers/0/env/1/value
     # Harbor 1.16.0 templates random secrets and certificates when Argo's Helm
     # render cannot use lookup() against the live cluster. Keep the existing
     # values and ignore only those generated keys plus their pod checksums.
