@@ -347,6 +347,10 @@ nestedPlatformApplications:
   vault: { enabled: false }
   vault-transit: { enabled: false }
 
+arcRunnerApp:
+  nestedApplication:
+    enabled: false
+
 # =============================================================================
 # Service definitions. Each block: enabled, image, resources, storage size.
 # =============================================================================
