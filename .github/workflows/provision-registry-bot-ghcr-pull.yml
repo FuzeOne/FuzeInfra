@@ -67,7 +67,8 @@ jobs:
           # scripts/verify_ghcr_pull.py's own parse_image has always accepted the nested
           # form ((?:/[a-z0-9._-]+)*); the two validators simply disagreed, and the stricter
           # one won. This brings the gate in line with the script it guards.
-          # Still anchored to ghcr.io/izzywdev/ and still an EXACT tag -- the point of the
+          # Anchored to ghcr.io/izzywdev/ or ghcr.io/fuzeone/ (packages are being re-homed
+          # to the FuzeOne org) and still an EXACT tag -- the point of the
           # gate is that this credential is never pointed at another org or a floating ref.
           # Tag grammar is OCI's, matching parse_image: a leading underscore and
           # underscores inside are legal, and the whole tag is <=128 chars. The gate used
@@ -75,7 +76,7 @@ jobs:
           # too. tests/test_provision_registry_bot_gate.py asserts the two layers accept
           # exactly the same set, which is the invariant that actually matters -- whichever
           # layer is stricter silently decides what can be provisioned.
-          [[ "$IMAGE" =~ ^ghcr\.io/izzywdev/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] || { echo '::error::image must be an exact ghcr.io/izzywdev package tag (nested paths allowed)'; exit 1; }
+          [[ "$IMAGE" =~ ^ghcr\.io/(izzywdev|fuzeone)/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] || { echo '::error::image must be an exact ghcr.io/izzywdev or ghcr.io/fuzeone package tag (nested paths allowed)'; exit 1; }
           umask 077
           jq -n --arg username "$GHCR_PULL_USERNAME" --arg token "$GHCR_PULL_TOKEN" \
             '{auths:{"ghcr.io":{username:$username,password:$token,auth:(($username + ":" + $token)|@base64)}}}' \

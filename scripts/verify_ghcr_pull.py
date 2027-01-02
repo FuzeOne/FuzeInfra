@@ -29,12 +29,14 @@ def parse_image(image):
         # it -- the two validators disagreeing is the defect class that stopped
         # mendys-prod being provisioned at all (FuzeInfra#1415). Nested segments stay
         # legal; MendysRobotics publishes ghcr.io/izzywdev/mendysrobotics/<service>.
-        r"ghcr\.io/(izzywdev/[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*)"
+        # Two owners only: izzywdev (pre-migration) and fuzeone (where packages are
+        # being re-homed). Anything else stays rejected -- the anchor is the point.
+        r"ghcr\.io/((?:izzywdev|fuzeone)/[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*)"
         r":([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})",
         image,
     )
     if not match:
-        raise ProbeError("Image must be ghcr.io/izzywdev/<package>:<tag>")
+        raise ProbeError("Image must be ghcr.io/{izzywdev,fuzeone}/<package>:<tag>")
     return match.groups()
 
 
