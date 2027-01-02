@@ -10,7 +10,8 @@ step, and once in `scripts/verify_ghcr_pull.py`'s `parse_image`. The two grammar
 
 The workflow's gate allowed only a single path segment, so every nested image was rejected
 before the probe could run. That is not hypothetical: MendysRobotics publishes
-`ghcr.io/izzywdev/mendysrobotics/<service>`, not a flat `ghcr.io/izzywdev/<repo>`, so
+`ghcr.io/mendys-robotics/mendysrobotics/<service>` (and legacy FuzeOne images under
+`ghcr.io/izzywdev/`), not a flat package path, so
 `mendys-prod` could not be provisioned through this workflow AT ALL -- while the namespace
 sat with no GHCR credential and ~20 workloads in ImagePullBackOff for 17 days
 (FuzeInfra#1415, MendysRobotics#903). Both validators were individually defensible; the
@@ -88,6 +89,7 @@ ACCEPT = [
     "ghcr.io/izzywdev/fuzeplan:1.2.3",
     # The case the drift blocked. Keep it first among the nested ones.
     "ghcr.io/izzywdev/mendysrobotics/backend:1.11.28",
+    "ghcr.io/mendys-robotics/mendysrobotics/backend:1.11.24",
     "ghcr.io/izzywdev/mendysrobotics/consumer-crawler:2.0.0",
     "ghcr.io/izzywdev/a/b/c:v1",
     "ghcr.io/izzywdev/fuze-runner:sha-abc123",
@@ -100,6 +102,7 @@ ACCEPT = [
 REJECT = [
     # Another org: the whole point of anchoring the gate.
     "ghcr.io/someoneelse/x:1",
+    "ghcr.io/mendys-roboticsil/x:1",
     "ghcr.io/izzywdevil/x:1",
     # Not an exact tag.
     "ghcr.io/izzywdev/x",
